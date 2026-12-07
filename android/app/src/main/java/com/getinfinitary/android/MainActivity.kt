@@ -61,6 +61,7 @@ import com.getinfinitary.android.ui.InfinitaryTheme
 import com.getinfinitary.android.ui.JoinScreen
 import com.getinfinitary.android.ui.LocalDark
 import com.getinfinitary.android.ui.LocalPalette
+import com.getinfinitary.android.ui.NoticePill
 import com.getinfinitary.android.ui.SettingsScreen
 import com.getinfinitary.android.ui.TasksScreen
 import com.getinfinitary.android.ui.Type
@@ -70,9 +71,10 @@ import com.getinfinitary.android.ui.reachWords
 
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
-    /** The card a notification's tap named, until Home shows it. */
-    private var card by mutableStateOf<String?>(null)
-    /** A widget or shortcut tap's link, until what it names is shown (docs/android.md, "The widget and the shortcuts"). */
+    /**
+     * A widget, shortcut or notification tap's link, until what it names is shown (docs/android.md, "The widget and the
+     * shortcuts" and "Card notifications").
+     */
     private var opened by mutableStateOf<GlanceLink?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +91,13 @@ class MainActivity : ComponentActivity() {
             var notice by remember { mutableStateOf<String?>(null) }
             // The made-up computer, looked at from the first screen: never kept, so a relaunch starts at the first screen again.
             var sample by remember { mutableStateOf(false) }
-            fun keep(next: KeptMacs) { kept = next; saved.kept = next; appearance.forget(next.all.map { it.pin }.toSet()) }
+            fun keep(next: KeptMacs) {
+                // A computer left or forgotten takes its notifications with it; no other computer's are touched.
+                (kept.all.map { it.pin } - next.all.map { it.pin }.toSet()).forEach { Notices.forget(this@MainActivity, it) }
+                kept = next; saved.kept = next; appearance.forget(next.all.map { it.pin }.toSet())
+                // The service listens to every kept computer: it reads the list again, or stops with none left.
+                if (NoticeService.running) NoticeService.keep(this@MainActivity)
+            }
             // A widget tap names a computer by its pin: it shows first, then the card or task opens on it. A pin the phone
             // no longer keeps ends at Home.
             LaunchedEffect(opened) {
@@ -100,11 +108,14 @@ class MainActivity : ComponentActivity() {
             // A computer that removed this phone is forgotten alone (Connection saved that): what is left shows, with a line
             // saying which one removed it, or the Removed screen when none is left.
             DisposableEffect(Unit) {
-                Connection.onRemoved = { name ->
+                Connection.onRemoved = { name, shown ->
                     kept = saved.kept
-                    removed = kept.shown == null
-                    notice = if (kept.shown == null) null else getString(R.string.phoneModelRemovedShowingNext).fill("computer" to name)
-                    adding = false
+                    // A computer listened to in the background that removed this phone leaves the list with nothing else moving.
+                    if (shown) {
+                        removed = kept.shown == null
+                        notice = if (kept.shown == null) null else getString(R.string.phoneModelRemovedShowingNext).fill("computer" to name)
+                        adding = false
+                    }
                 }
                 onDispose { Connection.onRemoved = null }
             }
@@ -127,9 +138,9 @@ class MainActivity : ComponentActivity() {
                     if (joined != null) {
                         // Each computer shown starts afresh: its own tab, cards and connection.
                         key(joined.pin) {
-                            val toCard = card ?: (opened as? GlanceLink.Card)?.takeIf { it.computer == joined.pin }?.id
+                            val toCard = (opened as? GlanceLink.Card)?.takeIf { it.computer == joined.pin }?.id
                             val toTask = (opened as? GlanceLink.Task)?.takeIf { it.computer == joined.pin }?.id
-                            Joined(joined, kept, appearance, toCard, notice, { notice = null }, { card = null; if (opened is GlanceLink.Card) opened = null },
+                            Joined(joined, kept, appearance, toCard, notice, { notice = null }, { if (opened is GlanceLink.Card) opened = null },
                                 openTask = toTask, focusMessage = opened == GlanceLink.Message, toHome = opened == GlanceLink.Home, onLinked = { opened = null },
                                 onShow = { keep(kept.show(it)); notice = null }, onAdd = { adding = true }, onRename = { keep(kept.updated(joined.copy(name = it))) }, onForgetShown = {
                                     keep(kept.forgetShown()); removed = false; notice = null
@@ -160,12 +171,11 @@ class MainActivity : ComponentActivity() {
         take(intent)
     }
 
-    /** What a launch asks: a widget or shortcut link, a notification's card, or a join link. */
+    /** What a launch asks: a widget, shortcut or notification link, or a join link. */
     private fun take(intent: Intent?) {
         val glance = GlanceLink.of(intent?.data)
         opened = glance
         link = if (glance == null) intent?.dataString else null
-        card = intent?.getStringExtra(Notices.EXTRA_CARD)
     }
 
     // On screen, Home shows each card itself: no notification is raised, and the ones waiting in the shade are read.
@@ -240,11 +250,15 @@ private fun Joined(
             }
         }
         notice?.let { Callout(it, modifier = Modifier.fillMaxWidth().clickable(onClick = onNoticeRead).padding(horizontal = DesignTokens.space4)) }
+        // Home shows each card itself; the other tabs hear of a new card or an answered reply in the notice.
+        Connection.inApp?.takeIf { tab != Tab.Home && !sample }?.let { news ->
+            NoticePill(news, onOpen = { shown = news.cardId; Connection.inApp = null }, onDismiss = { if (Connection.inApp == news) Connection.inApp = null })
+        }
         Box(Modifier.weight(1f).imePadding()) {
             when (tab) {
                 Tab.Home -> HomeScreen(session, pointed, focusMessage, onFocused = onLinked) { shown = null; onOpened() }
                 Tab.Tasks -> TasksScreen(session, openTask, onTaskOpened = onLinked) { shown = it }
-                Tab.Activity -> ActivityScreen(session)
+                Tab.Activity -> ActivityScreen(session) { shown = it }
                 Tab.Settings -> SettingsScreen(session, kept, appearance, onShow, onAdd,
                     onLeave = { session.leave(); onForgetShown() }, onForget = onForgetShown)
             }
