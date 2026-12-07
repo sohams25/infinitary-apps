@@ -27,7 +27,7 @@ class GlanceTest {
     private val projects = listOf(JSONObject("""{"id":"p1","key":"WEB","name":"Website"}"""))
     private fun glance(tasks: List<JSONObject>, cards: List<JSONObject>) = Glance.of(studio, tasks, projects, cards, 1_764_000_000.0)
 
-    // The review of the Android core found the widget naming a task-less note "null" after the record was read back.
+    // The record keeps an absent task, key and project as JSON null, which must read back as absent, never as "null".
     @Test
     fun aCardWithNoTaskNamesNoTaskKeyOrProjectAfterTheRecordIsReadBack() {
         val glance = glance(emptyList(), listOf(card("n1", ""","taskId":null""", actions = "[]")))

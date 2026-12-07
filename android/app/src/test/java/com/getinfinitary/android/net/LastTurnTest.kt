@@ -28,7 +28,7 @@ class LastTurnTest {
         assertEquals("Started it.", turn.previous?.reply)
     }
 
-    // The review of the Android core found the strip showing `you`, which carries the file's preview line.
+    // `you` carries the preview line the desktop writes for a file; the strip shows what was typed instead.
     @Test
     fun aFileSentFromTheDesktopShowsTheTypedWordsElseItsName() {
         val withWords = LastTurn.of(JSONObject("""{"you":"Read this\n[attached file: notes.txt, 2 KB]","files":[{"name":"notes.txt","bytes":2048}],"words":"Read this","reply":null}"""))!!
