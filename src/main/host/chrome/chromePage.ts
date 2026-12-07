@@ -36,8 +36,20 @@ import type { CdpPipe } from "./cdpPipe";
 const SETTLE_MS = 10_000;
 /** A screenshot must finish before the browser command's overall deadline. */
 const CAPTURE_MS = 5_000;
+/**
+ * How long a minimized Linux window is given to answer a screenshot before
+ * it is restored for one. Under a screencast it answers in well under a
+ * tenth of a second; a window manager whose iconified windows never answer
+ * costs each screenshot this long.
+ */
+const MINIMIZED_CAPTURE_MS = 2_000;
 
-async function withinCapture<T>(action: (signal: AbortSignal) => Promise<T>): Promise<T> {
+class CaptureUnanswered extends Error {}
+
+async function withinCapture<T>(
+  action: (signal: AbortSignal) => Promise<T>,
+  bound = CAPTURE_MS,
+): Promise<T> {
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -45,8 +57,8 @@ async function withinCapture<T>(action: (signal: AbortSignal) => Promise<T>): Pr
       action(abort.signal),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error("the browser window did not answer the screenshot")),
-          CAPTURE_MS,
+          () => reject(new CaptureUnanswered("the browser window did not answer the screenshot")),
+          bound,
         );
       }),
     ]);
@@ -542,9 +554,12 @@ export async function driveChromePage(input: ChromePageInput): Promise<ChromePag
     ...commands,
     capture: async (options) => {
       if (!input.restoreForCapture) return withinCapture(() => commands.capture(options));
-      // On Linux an iconified window still sends screencast frames, but may
-      // never answer a PNG capture. Restore without asking for focus, and put
-      // it back even if the capture fails. Leave an already shown window alone.
+      // On Linux an iconified window draws no frame for a document it has
+      // not drawn yet, and a PNG capture waits for one; it does draw while a
+      // screencast is asked for. So the capture runs under a screencast, and
+      // the window stays off the person's screen. Only a window that still
+      // does not answer is restored, without asking for focus, and put back
+      // even if the capture fails. An already shown window is left alone.
       const { windowId, bounds } = await withinCapture(() =>
         pipe.send<{
           windowId: number;
@@ -552,6 +567,15 @@ export async function driveChromePage(input: ChromePageInput): Promise<ChromePag
         }>("Browser.getWindowForTarget", { targetId }),
       );
       if (bounds.windowState !== "minimized") return withinCapture(() => commands.capture(options));
+      if (!state.watcher) screencast(send, state);
+      try {
+        return await withinCapture(() => commands.capture(options), MINIMIZED_CAPTURE_MS);
+      } catch (error) {
+        if (!(error instanceof CaptureUnanswered)) throw error;
+      } finally {
+        // A watcher that started meanwhile keeps the stream it asked for.
+        if (!state.watcher && !closed) void send("Page.stopScreencast").catch(() => undefined);
+      }
       const setWindow = (windowState: string) =>
         withinCapture(async (signal) => {
           await pipe.send("Browser.setWindowBounds", { windowId, bounds: { windowState } });

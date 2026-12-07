@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "linux-chrome-screenshot-no-window",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's screenshot on Linux no longer flashes a Chrome window",
+      "body": "On Linux, when a crewmate took a picture of a page in its browser running in Google Chrome or Microsoft Edge, a whole browser window appeared on your screen for a moment and closed again, often just before a card updated. The picture is now taken with the window kept out of sight.",
+      "noPicture": "The fix removes a window that appeared for a fraction of a second; the screen after it looks as it did before.",
+      "noDocsSite": "The crew's browser page does not describe the browser's window during a screenshot, so nothing on it changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

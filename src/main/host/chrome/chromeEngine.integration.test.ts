@@ -348,8 +348,21 @@ describe.skipIf(!chrome)("Google Chrome as the task browser's second engine", ()
     expect({ width: facts.width, height: facts.height }).toEqual({ width: 1280, height: 800 });
     const reading = running.pages()[0];
     expect(await reading?.shown()).toBe(false);
-    const picture = await page.capture({ fullPage: false });
+    // A screenshot never puts Chrome's window on the screen, even for a
+    // moment: on Linux it used to flash a whole Chrome window before each
+    // card a crewmate raised with a picture of its page.
+    const seen: boolean[] = [];
+    let capturing = true;
+    const watching = (async () => {
+      while (capturing) seen.push((await reading?.shown()) ?? true);
+    })();
+    const picture = await page.capture({ fullPage: false }).finally(() => {
+      capturing = false;
+    });
+    await watching;
     expect(picture).toMatchObject({ width: 1280, height: 800 });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(true);
     expect(await reading?.shown()).toBe(false);
     page.close();
     await running.stop();
