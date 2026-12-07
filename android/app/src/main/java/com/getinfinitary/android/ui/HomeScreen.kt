@@ -137,7 +137,11 @@ private fun CardPage(session: Session, card: JSONObject) {
     var noteFailures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // A card whose actions or offer change is drawn afresh, so its buttons and what a press says are never stale.
     val web = remember(card.optString("id"), card.optString("body"), card.optJSONArray("actions")?.toString(), card.opt("offerId")?.toString()) {
-        CardWebView(context, session, card).apply { onHeight = { height = it } }
+        CardWebView(context, session, card).apply {
+            onHeight = { height = it }
+            beginChange = { if (busy) false else { busy = true; true } }
+            endChange = { busy = false }
+        }
     }
     DisposableEffect(web) { onDispose { web.close() } }
     val colors = LocalColorTheme.current
@@ -406,7 +410,7 @@ private fun RoundRows(round: Round, working: Boolean, modifier: Modifier = Modif
     val palette = LocalPalette.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Text(round.you.ifBlank { stringResource(R.string.phoneComposerPictureOnly) }, style = Type.callout, color = palette.text, maxLines = 1,
+            Text(round.you ?: stringResource(R.string.phoneComposerPictureOnly), style = Type.callout, color = palette.text, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(0.75f).wrapContentWidth(Alignment.End)
                     .background(palette.raised, RoundedCornerShape(14.dp)).padding(horizontal = DesignTokens.space3, vertical = 4.dp))

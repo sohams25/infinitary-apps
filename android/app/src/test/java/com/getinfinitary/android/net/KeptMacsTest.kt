@@ -38,6 +38,16 @@ class KeptMacsTest {
         assertEquals(kept, kept.show("not-kept"))
     }
 
+    // A welcome's addresses were lost on relaunch because nothing saved them (review of the Android core).
+    @Test
+    fun aComputerThatAnswersElsewhereKeepsItsNewAddressesShownOrNot() {
+        val moved = listOf("100.82.4.30:47120", "192.168.1.12:47120")
+        val kept = KeptMacs(studio).joined(office)
+        assertEquals(office.copy(addresses = moved), kept.readdressed(office.pin, moved).shown)
+        assertEquals(listOf(studio.copy(addresses = moved)), kept.readdressed(studio.pin, moved).others)
+        assertEquals(kept, kept.readdressed("not-kept", moved))
+    }
+
     @Test
     fun joiningAComputerAgainReplacesItsRecordInsteadOfAddingASecond() {
         val renamed = office.copy(name = "Work laptop")

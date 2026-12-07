@@ -105,7 +105,7 @@ class JoinLinkTest {
     @Test
     fun triesTheTypedAddressFirstAtTheLinksPortThenTailscaleThenTheRest() {
         // A Mac's link names its LAN address first and its Tailscale address among the others; a phone that typed the
-        // Tailscale name still meets the Mac there before any other route (the goal's same-VPN case).
+        // Tailscale name still meets the Mac there before any other route (the same-VPN case).
         val link = parse("infinitary://join?as=view&at=192.168.1.20:47623&key=$key&code=$code&also=100.101.102.103:47623,studio.local:47623")
         assertEquals(listOf("100.101.102.103:47623", "192.168.1.20:47623", "studio.local:47623"), link.routes)
         val typed = link.trying(link.typedAddress("macbook-pro.tail1a2b3.ts.net", damaged))

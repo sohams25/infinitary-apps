@@ -11,7 +11,7 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 
 /**
- * The goal's "a pinned key": the phone trusts its computer by the SHA-256 SPKI pin a link names and nothing else
+ * The pinned key: the phone trusts its computer by the SHA-256 SPKI pin a link names and nothing else
  * (docs/devices.md, "Keys"). The two certificates are throwaway P-256 ones made with OpenSSL for this test, and each pin
  * is what OpenSSL worked out from its certificate (`openssl x509 -pubkey | openssl pkey -pubin -outform der | sha256`,
  * written base64url without padding), so the phone's reading is checked against another tool's.

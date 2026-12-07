@@ -4,6 +4,7 @@ import android.net.Uri
 import com.getinfinitary.android.net.objects
 import com.getinfinitary.android.net.openStack
 import com.getinfinitary.android.ui.TaskGroup
+import com.getinfinitary.android.ui.text
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,8 +58,8 @@ data class Glance(
             Glance(
                 computer, record.getDouble("at"), record.getInt("waiting"), record.getInt("working"), record.getInt("open"),
                 record.getJSONArray("cards").objects().take(CARD_LIMIT).map {
-                    GlanceCard(it.getString("id"), it.optString("task").ifEmpty { null }, it.optString("key").ifEmpty { null },
-                        it.getString("title"), GlanceAsk.entries.first { ask -> ask.code == it.getString("ask") }, it.optString("project").ifEmpty { null })
+                    GlanceCard(it.getString("id"), it.text("task"), it.text("key"),
+                        it.getString("title"), GlanceAsk.entries.first { ask -> ask.code == it.getString("ask") }, it.text("project"))
                 },
                 record.getJSONArray("tasks").objects().take(TASK_LIMIT).map { GlanceTask(it.getString("id"), it.getString("key"), it.getString("title")) },
             )
@@ -86,8 +87,8 @@ data class Glance(
             return Glance(
                 computer, at, waiting, working, stack.size,
                 stack.take(CARD_LIMIT).map { card ->
-                    val task = byId[card.optString("taskId")]
-                    GlanceCard(card.optString("id"), card.optString("taskId").ifEmpty { null }, task?.optString("key")?.ifEmpty { null },
+                    val task = card.text("taskId")?.let(byId::get)
+                    GlanceCard(card.optString("id"), card.text("taskId"), task?.text("key"),
                         card.optString("title"), ask(card), task?.let { names[it.optString("projectId")] })
                 },
                 // Tasks written at the same moment keep the board's order, so the widget's rows hold still between writes.

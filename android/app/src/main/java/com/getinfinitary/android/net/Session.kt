@@ -55,7 +55,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     // Built when first dialed: the sample never needs the phone's key or the network.
     private val transport by lazy { PinnedTransport(mac.pin, pairing = false) }
     @Volatile private var socket: WebSocket? = null
-    /** Where the phone dials its computer, the address that answered last first; a welcome refreshes it. */
+    /** The computer's addresses, the one that answered last first; a welcome refreshes it, and a dial tries Tailscale ones first. */
     private var routes: List<String> = mac.addresses
     /** Told when a welcome changed where the computer answers, so the kept record follows. */
     var onRoutes: (List<String>) -> Unit = {}
@@ -327,9 +327,32 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         }
     }
 
+    /**
+     * A read that events make stale, asked once however many events came: while a catch-up replays, after it lands, and
+     * otherwise once the read already out has answered, so a replay of many events costs one read, not one each.
+     */
+    private inner class Reread(private val read: suspend () -> Unit) {
+        private var stale = false
+        private var reading = false
+
+        fun mark() { stale = true; ask() }
+
+        fun ask() {
+            if (!stale || reading || catchingUp) return
+            stale = false; reading = true
+            scope.launch {
+                try { runCatching { read() } } finally { reading = false; ask() }
+            }
+        }
+    }
+
+    private val lastTurnReread = Reread { readLastTurn() }
+    private val feedReread = Reread { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) }
+
     /** The catch-up has landed: the screens stop saying so, and a computer that asks hears how long it took to show. */
     private fun caughtUp() {
         catchingUp = false
+        lastTurnReread.ask(); feedReread.ask()
         if (shownSent || sample != null || CATCH_UP_SHOWN !in homeChanges) return
         shownSent = true
         socket?.send(JSONObject().put("t", "shown").put("ms", (System.currentTimeMillis() - helloSent).coerceAtLeast(0)).toString())
@@ -350,8 +373,8 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
                 if (type in SettingsPages.EVENTS) settingsRevision++
                 (payload as? JSONObject)?.takeIf { type == "firstmate_state" && it.has("busy") }?.let { firstmateBusy = it.optBoolean("busy") }
                 // The last turn changes when the captain's words land, when the first mate replies and when its turn starts or ends.
-                if (type in LAST_TURN_EVENTS) scope.launch { runCatching { readLastTurn() } }
-                scope.launch { runCatching { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) } }
+                if (type in LAST_TURN_EVENTS) lastTurnReread.mark()
+                feedReread.mark()
             }
         }
     }
@@ -475,8 +498,11 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         delta.optJSONArray("projects")?.let { projects.clear(); projects.addAll(it.objects()) }
     }
 
-    /** One request on the connection; the computer's answer, or a refusal naming why. */
-    suspend fun invoke(channel: String, args: JSONArray, waits: Boolean = true): Any? {
+    /**
+     * One request on the connection; the computer's answer, or a refusal naming why. The waiting requests and their
+     * numbers belong to the main thread, where frames are read, so a caller on another thread is moved there.
+     */
+    suspend fun invoke(channel: String, args: JSONArray, waits: Boolean = true): Any? = withContext(Dispatchers.Main.immediate) {
         if (sample == null && socket == null) throw PhoneError(R.string.phoneJoinUnavailable)
         val id = ++nextId
         val waiter = CompletableDeferred<Any?>()
@@ -487,18 +513,18 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
             throw PhoneError(R.string.phoneJoinUnavailable)
         }
         // A browser sign-in waits for the person, so it is answered whenever it ends and never timed out.
-        return try { if (waits) withTimeout(30_000) { waiter.await() } else waiter.await() } finally { pending.remove(id) }
+        try { if (waits) withTimeout(30_000) { waiter.await() } else waiter.await() } finally { pending.remove(id) }
     }
 
     /** A change: refused here while the computer is out of reach or lets this phone only read. */
-    suspend fun change(channel: String, args: JSONArray, waits: Boolean = true): Any? {
+    suspend fun change(channel: String, args: JSONArray, waits: Boolean = true): Any? = withContext(Dispatchers.Main.immediate) {
         changeRefusal(reach, access)?.let { throw PhoneError(it) }
         // Sent once and never again: an answer lost after the frame left reads as unconfirmed, and nothing retries it.
         val answer = try { invoke(channel, args, waits) } catch (_: TimeoutCancellationException) { throw PhoneError(R.string.phoneJoinUnconfirmed) }
         if (answer is JSONObject && answer.has("ok") && !answer.optBoolean("ok")) {
             throw PhoneError(R.string.phoneSessionChangeFailed, answer.optString("text").ifEmpty { null })
         }
-        return answer
+        answer
     }
 
     /** Leave: the computer takes this phone off its list, and the phone forgets it. */

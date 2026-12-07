@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The goal's "confirms the SSH fingerprint and refuses one that changed". The fingerprints below are what OpenSSH's
+ * The SSH join confirms the computer's fingerprint and refuses one that changed. The fingerprints below are what OpenSSH's
  * `ssh-keygen -lf` printed for two throwaway keys made for this test, so the phone's words match what a person compares.
  */
 class HostKeyTest {

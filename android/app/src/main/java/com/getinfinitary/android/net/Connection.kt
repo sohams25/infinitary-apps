@@ -35,6 +35,8 @@ object Connection {
         return Session(app, mac, if (sample) SampleHome(app) else null) { removed(app, mac) }.also {
             if (!sample) {
                 it.onNews = shown::deliver
+                // A welcome's addresses outlive the app, so a computer whose address changed is still reached on relaunch.
+                it.onRoutes = { routes -> Saved(app).let { saved -> saved.kept = saved.kept.readdressed(mac.pin, routes) } }
                 // The Home Screen widget's record follows this connection; the sample writes nothing (docs/android.md).
                 glance = GlanceWriter(app, it).also { writer -> writer.start() }
             }

@@ -42,13 +42,15 @@
             <!-- The launcher's long-press shortcuts: the iPhone's three Shortcuts actions. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- What a shortcut asks: a small dialog over whatever the person was doing, never a screen of the app. -->
+        <!-- What a shortcut asks: a small dialog over whatever the person was doing, never a screen of the app. A turn or a
+             theme change redraws it in place, so a message being sent keeps its send and says how it ended. -->
         <activity
             android:name=".ShortcutActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- The Home Screen widget: what Home shows, at a glance. It holds no connection; every tap opens the app. -->
         <receiver android:name=".glance.GlanceWidget" android:exported="false" android:label="Infinitary">
