@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -227,7 +229,8 @@ private fun TabStrip(words: Words, tabs: List<TaskRecordRules.Tab>, shown: Strin
     Row(Modifier.fillMaxWidth().padding(horizontal = DesignTokens.space5), horizontalArrangement = Arrangement.spacedBy(DesignTokens.space5)) {
         for (each in tabs) {
             val current = each.id == shown
-            Column(Modifier.heightIn(min = 44.dp).clickable { onTab(each.id) }, verticalArrangement = Arrangement.Center) {
+            // The underline spans its own tab's words: without the intrinsic width, its full width takes the whole row.
+            Column(Modifier.width(IntrinsicSize.Max).heightIn(min = 44.dp).clickable { onTab(each.id) }, verticalArrangement = Arrangement.Center) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(each.label(words), style = Type.callout, color = if (current) palette.text else palette.secondary)
                     if (each is TaskRecordRules.Tab.Cards) Text(each.count.toString(), style = Type.micro, color = palette.muted)

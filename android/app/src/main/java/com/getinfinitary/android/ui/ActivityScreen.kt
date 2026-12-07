@@ -74,7 +74,10 @@ fun ActivityScreen(session: Session, onShowCard: (String) -> Unit = {}) {
         return
     }
     // The session holds the feed newest first; a reversed list puts it at the bottom.
-    val keys = lineKeys(session.feed)
+    // One copy of the feed for both the rows and their keys: the list reads its items again after newer lines arrive,
+    // and keys worked out from an older read of a live feed then run short of the rows it reads.
+    val lines = session.feed.toList()
+    val keys = remember(lines) { lineKeys(lines) }
     val list = rememberLazyListState()
     var shownNewest by remember { mutableStateOf(keys.firstOrNull()) }
     if (keys.firstOrNull() != shownNewest) {
@@ -84,7 +87,7 @@ fun ActivityScreen(session: Session, onShowCard: (String) -> Unit = {}) {
         shownNewest = keys.firstOrNull()
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(DesignTokens.space4)) {
-        itemsIndexed(session.feed, key = { index, _ -> keys[index] }) { _, line ->
+        itemsIndexed(lines, key = { index, _ -> keys[index] }) { _, line ->
             val key = line.str("taskKey")
             val task = key?.let { k -> session.tasks.firstOrNull { it.optString("key") == k } }
             Row(

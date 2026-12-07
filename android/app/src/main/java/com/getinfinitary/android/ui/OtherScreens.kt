@@ -1,5 +1,6 @@
 package com.getinfinitary.android.ui
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -292,11 +293,16 @@ private fun NotificationsRow(session: Session) {
         }
         // Notifications rest on the listening connections, which Android's battery optimization may end in the background.
         val power = context.getSystemService(PowerManager::class.java)
-        val limited = remember(Foreground.resumes) { !power.isIgnoringBatteryOptimizations(context.packageName) }
+        // Android's own question is a dialog over the app, which pauses it without stopping it, so the row reads the
+        // answer again on every resume rather than on the app's return to the front alone.
+        var resumed by remember { mutableIntStateOf(0) }
+        LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose { } }
+        val limited = remember(resumed) { !power.isIgnoringBatteryOptimizations(context.packageName) }
         if (on && limited && !session.isSample) {
             HorizontalDivider(color = palette.line)
-            Row(Modifier.padding(DesignTokens.space4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
-                Text(stringResource(R.string.phoneSettingsBatteryLimited), style = Type.callout, color = palette.secondary, modifier = Modifier.weight(1f))
+            // The button's words are long in every language, so it sits under the sentence rather than beside it.
+            Column(Modifier.fillMaxWidth().padding(DesignTokens.space4), verticalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
+                Text(stringResource(R.string.phoneSettingsBatteryLimited), style = Type.callout, color = palette.secondary)
                 ChoiceButton(stringResource(R.string.phoneSettingsBatteryAllow), Choice.Secondary) {
                     // Android's own question names the app and offers Allow or Deny; a phone that refuses it opens the list instead.
                     val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))

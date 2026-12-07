@@ -186,9 +186,17 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Foreground.visible = true
         Foreground.resumes++
-        Connection.read()
         // Back in front: a kept connection is checked and a waiting redial goes now, before the person asks.
         Connection.look()
+    }
+
+    // Read on resume, not on start: Android hands a stopped activity a notification's tap only after onStart. A tap on
+    // another kept computer's notification opens that computer, which reads its own on showing; the computer shown until
+    // now is not on screen then, so what it raised stays in the shade.
+    override fun onResume() {
+        super.onResume()
+        val to = when (val link = opened) { is GlanceLink.Card -> link.computer; is GlanceLink.Task -> link.computer; else -> null }
+        if (to == null || to == Saved(this).kept.shown?.pin) Connection.read()
     }
 
     override fun onStop() {

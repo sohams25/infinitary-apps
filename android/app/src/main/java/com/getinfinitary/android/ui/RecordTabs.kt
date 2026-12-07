@@ -63,11 +63,11 @@ fun RecordInfo(words: Words, task: BoardTask, json: JSONObject, board: List<JSON
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             fun taskByKey(key: String) = board.firstOrNull { it.optString("key") == key }
             task.parentId?.let { id -> board.firstOrNull { it.optString("id") == id } }?.let { parent ->
-                FactRow(words(R.string.phoneRecordPartOf)) { Keys(listOf(parent.optString("key")), ::taskByKey, onKey) }
+                FactRow(words(R.string.phoneRecordPartOf), keys = true) { Keys(listOf(parent.optString("key")), ::taskByKey, onKey) }
             }
-            if (task.blockedBy.isNotEmpty()) FactRow(words(R.string.phoneRecordWaitsOn)) { Keys(task.blockedBy, ::taskByKey, onKey) }
+            if (task.blockedBy.isNotEmpty()) FactRow(words(R.string.phoneRecordWaitsOn), keys = true) { Keys(task.blockedBy, ::taskByKey, onKey) }
             val blocks = json.optJSONArray("blocks")?.let { list -> (0 until list.length()).map { list.optString(it) } }.orEmpty()
-            if (blocks.isNotEmpty()) FactRow(words(R.string.phoneRecordHoldsUp)) { Keys(blocks, ::taskByKey, onKey) }
+            if (blocks.isNotEmpty()) FactRow(words(R.string.phoneRecordHoldsUp), keys = true) { Keys(blocks, ::taskByKey, onKey) }
             task.children?.takeIf { it.total > 0 }?.let { children ->
                 FactRow(words(R.string.phoneRecordParts)) {
                     Text(words(R.string.phoneRecordPartsClosed, "closed" to children.closed, "total" to children.total), style = Type.callout, color = palette.text)
@@ -133,9 +133,10 @@ private fun AttentionBox(attention: TaskRecordRules.Attention) {
 }
 
 @Composable
-private fun FactRow(label: String, value: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Micro(label, Modifier.width(LABEL_WIDTH).padding(top = 3.dp))
+private fun FactRow(label: String, keys: Boolean = false, value: @Composable () -> Unit) {
+    // A row of keys gives each key a 44 dp touch target with the key at its middle, so its label sits at that middle too.
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = if (keys) Alignment.CenterVertically else Alignment.Top) {
+        Micro(label, Modifier.width(LABEL_WIDTH).padding(top = if (keys) 0.dp else 3.dp))
         Column(Modifier.weight(1f)) { value() }
     }
 }
