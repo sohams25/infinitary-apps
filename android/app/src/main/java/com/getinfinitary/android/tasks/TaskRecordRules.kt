@@ -91,6 +91,16 @@ object TaskRecordRules {
     }
 
     /** Why a start could not begin, which the bar says above its buttons, as the Mac's says it between Drop task and Try again. */
+    /**
+     * The record's Project fact (`PhoneRecord.projectFact` on the iPhone, the Mac's `projectFact`): the project's name, with
+     * the repository the task works in when the project has several, and the repository alone when the board names no project.
+     */
+    fun projectFact(words: Words, task: BoardTask, project: Board.Project?): String? {
+        val repository = task.repo?.name ?: return project?.name
+        if (project == null) return repository
+        return if ((project.repos?.size ?: 0) > 1) words(R.string.cardRecordProjectRepository, "project" to project.name, "repository" to repository) else project.name
+    }
+
     fun startNotice(words: Words, task: BoardTask): String? = task.startNotice?.let { words(R.string.phoneRecordStartFailed, "reason" to it) }
 
     /** `plain` for a start in flight, `quiet` for every other reason. */

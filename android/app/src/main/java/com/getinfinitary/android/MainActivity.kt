@@ -49,6 +49,7 @@ import com.getinfinitary.android.glance.GlanceStore
 import com.getinfinitary.android.net.Connection
 import com.getinfinitary.android.net.JoinedMac
 import com.getinfinitary.android.net.KeptMacs
+import com.getinfinitary.android.net.NoticeKind
 import com.getinfinitary.android.net.SampleHome
 import com.getinfinitary.android.ui.ActivityScreen
 import com.getinfinitary.android.ui.DesignTokens
@@ -56,6 +57,7 @@ import com.getinfinitary.android.ui.Callout
 import com.getinfinitary.android.ui.Dot
 import com.getinfinitary.android.ui.HomeScreen
 import com.getinfinitary.android.ui.Icons
+import com.getinfinitary.android.ui.REPLY_NOTICE_MS
 import com.getinfinitary.android.ui.Appearance
 import com.getinfinitary.android.ui.InfinitaryTheme
 import com.getinfinitary.android.ui.JoinScreen
@@ -68,6 +70,7 @@ import com.getinfinitary.android.ui.Type
 import com.getinfinitary.android.ui.fill
 import com.getinfinitary.android.ui.reachColor
 import com.getinfinitary.android.ui.reachWords
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
@@ -250,6 +253,11 @@ private fun Joined(
             }
         }
         notice?.let { Callout(it, modifier = Modifier.fillMaxWidth().clickable(onClick = onNoticeRead).padding(horizontal = DesignTokens.space4)) }
+        // A reply's notice leaves on its own after its wait, on whichever tab is up when the wait ends.
+        LaunchedEffect(Connection.inAppHeard) {
+            val heard = Connection.inApp ?: return@LaunchedEffect
+            if (heard.kind == NoticeKind.Reply) { delay(REPLY_NOTICE_MS); if (Connection.inApp === heard) Connection.inApp = null }
+        }
         // Home shows each card itself; the other tabs hear of a new card or an answered reply in the notice.
         Connection.inApp?.takeIf { tab != Tab.Home && !sample }?.let { news ->
             NoticePill(news, onOpen = { shown = news.cardId; Connection.inApp = null }, onDismiss = { if (Connection.inApp == news) Connection.inApp = null })

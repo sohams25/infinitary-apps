@@ -283,6 +283,8 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
                 val catchUp = if (sample != null) Numbering.CatchUp.Reload else numbering.welcome(frame) ?: run { socket?.cancel(); return }
                 access = if (frame.optString("access") == "full") "full" else "read"
                 home = homeReads(frame)
+                // Each connection's first board read leaves the closed rows out again, as the iPhone's welcome does.
+                closedRowsWanted = false
                 features = HomeFeatures.of(frame)
                 homeChanges = frame.changeNames()
                 if (!features.groupsCrew) crewGrouping = "computer"
@@ -513,7 +515,8 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         val byId = tasks.associateBy { it.optString("id") }.toMutableMap()
         removed.forEach(byId::remove)
         upserts.forEach { byId[it.optString("id")] = it }
-        tasks.clear(); tasks.addAll(byId.values)
+        // The Mac's board order, which the task list's ties fall back on: oldest first, then by id.
+        tasks.clear(); tasks.addAll(byId.values.sortedWith(compareBy<JSONObject> { it.optDouble("createdAt", 0.0) }.thenBy { it.optString("id") }))
         // A row the delta brings or takes off is no longer one the first read left out (the Mac's `applyTaskBoardDelta`).
         closedLeftOut = closedLeftOut?.let { left -> leftOutLess(left, removed + upserts.map { it.optString("id") }) }
         delta.optJSONArray("projects")?.let { projects.clear(); projects.addAll(it.objects()) }

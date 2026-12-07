@@ -35,6 +35,9 @@ object Connection {
      * notification's place (docs/ios.md, "Changes show at the tap", the in-app notice); null once read or gone.
      */
     var inApp by mutableStateOf<CardNotice?>(null)
+    /** Moves with each news [inApp] shows, so a reply's notice that repeats the last one's words still gets its own wait. */
+    var inAppHeard by mutableStateOf(0)
+        private set
 
     fun open(context: Context, mac: JoinedMac, sample: Boolean = false): Session {
         val app = context.applicationContext
@@ -48,6 +51,8 @@ object Connection {
         return Session(app, mac, if (sample) SampleHome(app) else null) { removed(app, mac) }.also {
             if (!sample) {
                 val shown = Notices(app, mac.pin, it::computerName, quietInFront = true).also { notices = it }
+                // Shown on screen, such as after a tap on its notification, its cards are on Home: what waited in the shade is read.
+                if (Foreground.visible) shown.clear()
                 it.onNews = { news -> shown.deliver(news); heard(news) }
                 it.onRoutes = readdress(app, mac)
                 // The Home Screen widget's record follows this connection; the sample writes nothing (docs/android.md).
@@ -93,7 +98,7 @@ object Connection {
     private fun heard(news: CardNews) {
         val showing = inApp
         if (showing != null && showing.cardId in news.gone) inApp = null
-        if (Foreground.visible) news.notices.lastOrNull()?.let { inApp = it }
+        if (Foreground.visible) news.notices.lastOrNull()?.let { inApp = it; inAppHeard++ }
     }
 
     /** Gives back a holder of [held]; a holder of a connection that another computer's replaced has nothing to give back. */

@@ -70,20 +70,28 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
     var opened by remember { mutableStateOf(row) }
     val id = opened.optString("id")
     val shownRow = session.tasks.firstOrNull { it.optString("id") == id } ?: opened
-    var detail by remember { mutableStateOf<JSONObject?>(null) }
-    var crew by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var live by remember { mutableStateOf<JSONObject?>(null) }
-    var unreadable by remember { mutableStateOf(false) }
+    var detail by remember(id) { mutableStateOf<JSONObject?>(null) }
+    var crew by remember(id) { mutableStateOf<List<JSONObject>?>(null) }
+    var live by remember(id) { mutableStateOf<JSONObject?>(null) }
+    var unreadable by remember(id) { mutableStateOf(false) }
     var now by remember { mutableStateOf(System.currentTimeMillis().toDouble()) }
     var tab by remember(id) { mutableStateOf("info") }
     var busy by remember { mutableStateOf<String?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var dropping by remember { mutableStateOf<TaskRecord.End?>(null) }
-    var stopping by remember { mutableStateOf(false) }
-    var steer by remember { mutableStateOf("") }
-    var held by remember { mutableStateOf<HeldSteer?>(null) }
-    // The board row keeps the record current between reads; the record's own read adds what the board leaves out.
-    val task = detail?.takeIf { it.optString("id") == id && it.optDouble("updatedAt", 0.0) >= shownRow.optDouble("updatedAt", 0.0) } ?: shownRow
+    var problem by remember(id) { mutableStateOf<String?>(null) }
+    var dropping by remember(id) { mutableStateOf<TaskRecord.End?>(null) }
+    var stopping by remember(id) { mutableStateOf(false) }
+    var steer by remember(id) { mutableStateOf("") }
+    var held by remember(id) { mutableStateOf<HeldSteer?>(null) }
+    // The board row keeps the record current between reads; the record's own read adds what the board leaves out, such as
+    // its cards and activity, so a newer board row is laid over the last read rather than replacing it.
+    val task = remember(detail, shownRow) {
+        val read = detail?.takeIf { it.optString("id") == id }
+        when {
+            read == null -> shownRow
+            read.optDouble("updatedAt", 0.0) >= shownRow.optDouble("updatedAt", 0.0) -> read
+            else -> JSONObject(read.toString()).also { merged -> shownRow.keys().forEach { merged.put(it, shownRow.get(it)) } }
+        }
+    }
     val record = remember(task) { BoardTask.of(task) }
     val tabs = TaskRecordRules.tabs(record)
     val crewmate = hasCrewmateTab(task)

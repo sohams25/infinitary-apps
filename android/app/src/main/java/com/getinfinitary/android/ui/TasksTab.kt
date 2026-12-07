@@ -107,12 +107,14 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
     // A search reads the closed rows whole and asks the computer for older closed matches, once the typing rests.
     LaunchedEffect(query) {
         val words = query.trim()
-        if (words.isEmpty()) { earlier = emptyList(); return@LaunchedEffect }
+        // A new query never shows the last one's older matches, as the iPhone clears them before it asks again.
+        earlier = emptyList()
+        if (words.isEmpty()) return@LaunchedEffect
         session.readClosedRows()
         delay(300)
         earlier = runCatching { (session.invoke("inf:tasks:search", JSONArray().put(words)) as? JSONArray)?.let { found ->
             (0 until found.length()).mapNotNull { found.optJSONObject(it)?.let(BoardTask::of) }
-        } }.getOrNull() ?: earlier
+        } }.getOrNull() ?: emptyList()
     }
 
     fun failure(error: Throwable): String =

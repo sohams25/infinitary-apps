@@ -14,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import com.getinfinitary.android.R
 import com.getinfinitary.android.net.CardNotice
 import com.getinfinitary.android.net.NoticeKind
-import kotlinx.coroutines.delay
 
 /** How long a reply's notice stays before it leaves on its own, as the iPhone's does; a new card's stays until read. */
 const val REPLY_NOTICE_MS = 5_000L
@@ -41,7 +39,6 @@ fun NoticePill(notice: CardNotice, onOpen: () -> Unit, onDismiss: () -> Unit, mo
     val palette = LocalPalette.current
     val kind = stringResource(if (notice.kind == NoticeKind.Reply) R.string.phoneNoticeReply else R.string.phoneNoticeNewCard)
     val label = words(R.string.phoneNoticeLabel, "kind" to kind, "title" to notice.name)
-    LaunchedEffect(notice) { if (notice.kind == NoticeKind.Reply) { delay(REPLY_NOTICE_MS); onDismiss() } }
     val shape = RoundedCornerShape(DesignTokens.cardRadius)
     Row(
         modifier.fillMaxWidth().padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2).clip(shape)

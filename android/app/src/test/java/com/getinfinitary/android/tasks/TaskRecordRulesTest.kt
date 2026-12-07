@@ -1,6 +1,7 @@
 package com.getinfinitary.android.tasks
 
 import androidx.test.core.app.ApplicationProvider
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -92,5 +93,22 @@ class TaskRecordRulesTest {
         val answering = task(JSONObject().put("updatedAt", updated + 60_000).put("activity", "running"))
         assertNotEquals(TaskRecordRules.browserLineRead(taken), TaskRecordRules.browserLineRead(answering))
         assertEquals(TaskRecordRules.browserLineRead(taken), TaskRecordRules.browserLineRead(task(JSONObject().put("updatedAt", updated + 60_000))))
+    }
+
+    // The iPhone's PhoneRecord.projectFact (the Mac's `projectFact`), which the record's Project row first read as the
+    // project's name alone: the repository joins the name only when the project has several, and stands alone when the
+    // board names no project.
+    @Test
+    fun theProjectFactNamesTheRepositoryOnlyWhereItTellsThemApart() {
+        fun task(repo: String?) = BoardTask.of(JSONObject().put("id", "t-1").put("key", "INF-31").put("projectId", "proj-harbour")
+            .put("kind", "work").put("title", "Chart the sandbar").put("status", "open").put("createdAt", 1_793_000_000_000)
+            .apply { if (repo != null) put("repo", JSONObject().put("name", repo)) })
+        fun project(vararg repos: String) = Board.of(JSONObject().put("tasks", JSONArray()).put("projects", JSONArray().put(JSONObject()
+            .put("id", "proj-harbour").put("name", "Harbour").put("repos", JSONArray(repos.map { JSONObject().put("name", it) })))))
+            .projects.single()
+        assertEquals("Harbour · site", TaskRecordRules.projectFact(words, task("site"), project("app", "site")))
+        assertEquals("Harbour", TaskRecordRules.projectFact(words, task("app"), project("app")))
+        assertEquals("Harbour", TaskRecordRules.projectFact(words, task(null), project("app", "site")))
+        assertEquals("site", TaskRecordRules.projectFact(words, task("site"), null))
     }
 }

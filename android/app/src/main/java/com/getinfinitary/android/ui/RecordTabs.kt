@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.getinfinitary.android.R
+import com.getinfinitary.android.tasks.Board
 import com.getinfinitary.android.tasks.BoardTask
 import com.getinfinitary.android.tasks.TaskFacts
 import com.getinfinitary.android.tasks.TaskRecordRules
@@ -84,7 +85,8 @@ fun RecordInfo(words: Words, task: BoardTask, json: JSONObject, board: List<JSON
                 }
             }
             val project = projects.firstOrNull { it.optString("id") == task.projectId }
-            project?.str("name")?.let { FactRow(words(R.string.phoneRecordProject)) { Text(it, style = Type.callout, color = palette.text) } }
+            val boardProject = remember(projects, task.projectId) { Board.of(emptyList(), projects).projects.firstOrNull { it.id == task.projectId } }
+            TaskRecordRules.projectFact(words, task, boardProject)?.let { FactRow(words(R.string.phoneRecordProject)) { Text(it, style = Type.callout, color = palette.text) } }
             val projectTags = project?.optJSONArray("tags")?.length() ?: 0
             val carried = task.tags.orEmpty()
             if (carried.isNotEmpty() || projectTags > 0) FactRow(words(R.string.recordFactTags)) {

@@ -19,12 +19,15 @@ A choice whose effect opens something on the computer says to do it there, as on
 ## Tasks
 
 Tasks follows the iPhone's (`docs/ios.md`, "Talk and tasks"), with the Mac's rules ported once into `android/.../tasks/` and replayed against the desktop's own readings, which `scripts/generate-phone-scene.ts` records for the iPhone's tests (`TaskListTest`, `RowMovesTest`, `TaskFactsTest`, `TaskRecordRulesTest` read those fixtures where they live).
-- **Groups.** Pinned first, then Waiting on you, Working, Queued, Backlog and Done (`TaskList`, the Mac's `rowsOf`), only the groups with tasks.
+- **Groups.**
+  Pinned first, then Waiting on you, Working, Queued, Backlog and Done (`TaskList`, the Mac's `rowsOf`), only the groups with tasks.
   Pinned, Waiting on you, Working and Queued always show their rows under a label with no count; Backlog and Done fold, start folded and show their count, and Backlog adds how many could not start and how many are new.
   Working lists last the tasks resting at its end, under the Mac's waiting on others and put off by you lines.
-- **Rows.** The Mac's order (priority, then oldest first; Done newest closed first), a part indented under its parent up to three levels, each row with the Mac's status mark (`TaskMark`, drawn as the desktop's `TaskStatusMark`), its key, its title on up to two lines, the Mac's one dim word and, when its computer cannot take work, why.
+- **Rows.**
+  The Mac's order (priority, then oldest first; Done newest closed first), a part indented under its parent up to three levels, each row with the Mac's status mark (`TaskMark`, drawn as the desktop's `TaskStatusMark`), its key, its title on up to two lines, the Mac's one dim word and, when its computer cannot take work, why.
   A Queued row shows the computer's dated wait line under its title.
-- **Search.** The field at the top matches the title or the key as the Mac's does, opens every group and adds Earlier, the computer's older closed matches (`inf:tasks:search`), newest closed first.
+- **Search.**
+  The field at the top matches the title or the key as the Mac's does, opens every group and adds Earlier, the computer's older closed matches (`inf:tasks:search`), newest closed first.
   Opening Done or typing a search reads the whole board once, since the first read leaves the week's closed rows out and Done counts them until then (`Session.readClosedRows`).
 - **A tap** follows the Mac's `openTask` order (`Board.opening`): cards of the task put aside come back first, then Home shows the decision the task waits on, a required step put off (through the computer's `show-card` move), or the task's newest card on the stack; otherwise the record opens.
   A card put aside with no task has its own row, titled by the card, which brings it back on Home.

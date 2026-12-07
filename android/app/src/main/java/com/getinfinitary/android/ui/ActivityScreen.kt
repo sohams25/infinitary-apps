@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -72,9 +73,17 @@ fun ActivityScreen(session: Session, onShowCard: (String) -> Unit = {}) {
         Text(stringResource(R.string.phoneActivityEmpty), style = Type.body, color = palette.secondary, modifier = Modifier.padding(DesignTokens.space5))
         return
     }
-    // The session holds the feed newest first; a reversed list puts it at the bottom and keeps the bottom in view as lines arrive.
+    // The session holds the feed newest first; a reversed list puts it at the bottom.
     val keys = lineKeys(session.feed)
-    LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(DesignTokens.space4)) {
+    val list = rememberLazyListState()
+    var shownNewest by remember { mutableStateOf(keys.firstOrNull()) }
+    if (keys.firstOrNull() != shownNewest) {
+        // A keyed lazy list stays on the line it showed when a newer one arrives below it, so following the newest line
+        // is asked for here, before the list lays out, while the reader still sat at the bottom of the last layout.
+        if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
+        shownNewest = keys.firstOrNull()
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(DesignTokens.space4)) {
         itemsIndexed(session.feed, key = { index, _ -> keys[index] }) { _, line ->
             val key = line.str("taskKey")
             val task = key?.let { k -> session.tasks.firstOrNull { it.optString("key") == k } }

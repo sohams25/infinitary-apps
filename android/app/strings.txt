@@ -703,3 +703,4 @@ phoneRecordCardOnStage
 phoneRecordCardEnded
 phoneRecordCardClosed
 phoneRecordShowEarlier
+cardRecordProjectRepository
