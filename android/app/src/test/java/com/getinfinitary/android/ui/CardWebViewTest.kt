@@ -152,6 +152,19 @@ class CardWebViewTest {
     }
 
     @Test
+    fun aChoiceOrReadTheComputerRefusesCarriesTheComputersOwnWords() {
+        started()
+        // The sample computer has no card c-7f3a and no automation list, so it refuses both in its own words.
+        val bridge = bridge(readingCard())
+        bridge.handle(1, JSONObject().put("type", "action").put("id", "looks-right"))
+        ask(bridge, 2, "inf:automation:list")
+        idle()
+        val refused = context.getString(R.string.phoneSampleRefused)
+        assertEquals(refused, answers.getValue(1).second)
+        assertEquals(refused, answers.getValue(2).second)
+    }
+
+    @Test
     fun aDraftStartsTheMessageOnlyWhereTheCardHasOne() {
         val heard = mutableListOf<String>()
         val bridge = bridge(readingCard())
