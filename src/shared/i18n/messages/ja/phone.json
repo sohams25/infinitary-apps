@@ -571,6 +571,8 @@
   "phoneSettingsApprovesSecretUses": "シークレットの使用を承認",
   "phoneSettingsBack": "設定に戻る",
   "phoneSettingsBackTo": "{place} に戻る",
+  "phoneSettingsBatteryAllow": "バックグラウンドで許可",
+  "phoneSettingsBatteryLimited": "Android はバッテリーを節約するため、バックグラウンドの Infinitary を一時停止することがあります。その場合、カードはアプリを開くまで届かないことがあります。",
   "phoneSettingsCapabilityFull": "コンピューター上のカードに答え、メッセージを送信し、タスクを操作します。",
   "phoneSettingsCapabilityRead": "カード、アクティビティ、タスクを読み込みます。{update}",
   "phoneSettingsComputerSummary": "{computer} · {reach}",

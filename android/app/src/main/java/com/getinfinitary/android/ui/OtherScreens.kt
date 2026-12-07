@@ -4,8 +4,8 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
-import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,37 +58,6 @@ import com.getinfinitary.android.net.SettingsScript
 import com.getinfinitary.android.net.look
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-/** Activity: the computer's recent feed, newest first, each line with its kind's color and its task's key. */
-@Composable
-fun ActivityScreen(session: Session) {
-    val palette = LocalPalette.current
-    if (session.feed.isEmpty()) {
-        Text(stringResource(R.string.phoneActivityEmpty), style = Type.body, color = palette.secondary, modifier = Modifier.padding(DesignTokens.space5))
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(DesignTokens.space4)) {
-        items(session.feed) { line ->
-            Row(Modifier.fillMaxWidth().padding(vertical = DesignTokens.space2), horizontalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
-                Dot(when (line.optString("kind")) {
-                    "ok" -> palette.ok
-                    "warn" -> palette.warning
-                    "danger" -> palette.danger
-                    "you" -> palette.captain
-                    else -> palette.idle
-                }, Modifier.padding(top = 7.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(line.optString("text"), style = Type.callout, color = palette.text)
-                    Row(horizontalArrangement = Arrangement.spacedBy(DesignTokens.space2)) {
-                        line.optString("taskKey").takeIf { it.isNotEmpty() }?.let { Text(it, style = Type.data, color = palette.muted) }
-                        Text(DateUtils.getRelativeTimeSpanString(line.optDouble("at").toLong()).toString(), style = Type.data, color = palette.muted)
-                    }
-                }
-            }
-            HorizontalDivider(color = palette.line)
-        }
-    }
-}
 
 /**
  * Settings: the computers (the one shown, the other kept ones, Add another computer), then the sections in the iPhone's
@@ -318,6 +287,20 @@ private fun NotificationsRow(session: Session) {
                 // Android asks only once per install; after a no, only Android's own Settings can turn them on.
                 ChoiceButton(stringResource(R.string.phoneSettingsNotificationsOpen), Choice.Secondary) {
                     context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+            }
+        }
+        // Notifications rest on the listening connections, which Android's battery optimization may end in the background.
+        val power = context.getSystemService(PowerManager::class.java)
+        val limited = remember(Foreground.resumes) { !power.isIgnoringBatteryOptimizations(context.packageName) }
+        if (on && limited && !session.isSample) {
+            HorizontalDivider(color = palette.line)
+            Row(Modifier.padding(DesignTokens.space4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
+                Text(stringResource(R.string.phoneSettingsBatteryLimited), style = Type.callout, color = palette.secondary, modifier = Modifier.weight(1f))
+                ChoiceButton(stringResource(R.string.phoneSettingsBatteryAllow), Choice.Secondary) {
+                    // Android's own question names the app and offers Allow or Deny; a phone that refuses it opens the list instead.
+                    val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                    runCatching { context.startActivity(ask) }.onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 }
             }
         }

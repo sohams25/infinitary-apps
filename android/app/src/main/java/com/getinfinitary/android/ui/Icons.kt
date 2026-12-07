@@ -35,6 +35,8 @@ object Icons {
     val plus = lucide("plus", "M5 12h14", "M12 5v14")
     val arrowUp = lucide("arrow-up", "m5 12 7-7 7 7", "M12 19V5")
     val close = lucide("x", "M18 6 6 18", "m6 6 12 12")
+    val search = lucide("search", "m21 21-4.34-4.34", "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z")
+    val chevronDown = lucide("chevron-down", "m6 9 6 6 6-6")
     val image = lucide("image", "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M9 8a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21")
     /** The Mac's outline pointer for Point at (`AnnotationControls.tsx`), Lucide's mouse-pointer. */
     val pointer = lucide("mouse-pointer", "M12.586 12.586 19 19", "M3.688 3.037a.497.497 0 0 0-.651.651l6.5 15.999a.501.501 0 0 0 .947-.062l1.569-6.083a2 2 0 0 1 1.448-1.479l6.124-1.579a.5.5 0 0 0 .063-.947z")

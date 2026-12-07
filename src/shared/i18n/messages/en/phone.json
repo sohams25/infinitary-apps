@@ -591,6 +591,8 @@
   "phoneSettingsApprovesSecretUses": "Approves secret uses",
   "phoneSettingsBack": "Back to Settings",
   "phoneSettingsBackTo": "Back to {place}",
+  "phoneSettingsBatteryAllow": "Allow in the background",
+  "phoneSettingsBatteryLimited": "Android may pause Infinitary in the background to save battery. A card can then wait until you open the app.",
   "phoneSettingsCapabilityFull": "Answers cards, sends messages and controls tasks on your computer.",
   "phoneSettingsCapabilityRead": "Reads cards, Activity and tasks. {update}",
   "phoneSettingsComputerSummary": "{computer} · {reach}",

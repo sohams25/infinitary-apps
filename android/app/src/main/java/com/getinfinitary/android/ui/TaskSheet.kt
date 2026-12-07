@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import com.getinfinitary.android.R
 import com.getinfinitary.android.net.PhoneError
 import com.getinfinitary.android.net.Session
+import com.getinfinitary.android.tasks.BoardTask
+import com.getinfinitary.android.tasks.TaskRecordRules
+import com.getinfinitary.android.tasks.Words
 import com.getinfinitary.android.net.objects
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,7 +50,6 @@ import org.json.JSONObject
 /** The most a steer carries (`CARD_REPLY_MAX_CHARS`, src/shared/cards.ts), as `inf:task:steer` takes it. */
 const val STEER_MAX_CHARS = 4_000
 
-private enum class RecordTab(val title: Int) { Info(R.string.taskTabInfo), Crewmate(R.string.taskTabCrewmate) }
 
 /** Whether a task has a Crewmate tab: a crewmate has started on it, so it has a session to read (`hasCrewmateTab`). */
 fun hasCrewmateTab(task: JSONObject): Boolean = !task.isNull("startedAt")
@@ -62,14 +64,18 @@ fun hasCrewmateTab(task: JSONObject): Boolean = !task.isNull("startedAt")
 fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
+    val words = remember(context) { Words(context) }
     val scope = rememberCoroutineScope()
-    val id = row.optString("id")
+    // A key in Info or Activity opens that task's record in this same sheet.
+    var opened by remember { mutableStateOf(row) }
+    val id = opened.optString("id")
+    val shownRow = session.tasks.firstOrNull { it.optString("id") == id } ?: opened
     var detail by remember { mutableStateOf<JSONObject?>(null) }
     var crew by remember { mutableStateOf<List<JSONObject>?>(null) }
     var live by remember { mutableStateOf<JSONObject?>(null) }
     var unreadable by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(System.currentTimeMillis().toDouble()) }
-    var tab by remember { mutableStateOf(RecordTab.Info) }
+    var tab by remember(id) { mutableStateOf("info") }
     var busy by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var dropping by remember { mutableStateOf<TaskRecord.End?>(null) }
@@ -77,14 +83,16 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
     var steer by remember { mutableStateOf("") }
     var held by remember { mutableStateOf<HeldSteer?>(null) }
     // The board row keeps the record current between reads; the record's own read adds what the board leaves out.
-    val task = detail?.takeIf { it.optString("id") == id && it.optDouble("updatedAt", 0.0) >= row.optDouble("updatedAt", 0.0) } ?: row
+    val task = detail?.takeIf { it.optString("id") == id && it.optDouble("updatedAt", 0.0) >= shownRow.optDouble("updatedAt", 0.0) } ?: shownRow
+    val record = remember(task) { BoardTask.of(task) }
+    val tabs = TaskRecordRules.tabs(record)
     val crewmate = hasCrewmateTab(task)
     val state = TaskRecord.crewState(task, live)
     if (state != CrewState.Working) stopping = false
 
     suspend fun read() {
         runCatching { session.invoke("inf:tasks:detail", JSONArray().put(id)) as? JSONObject }.getOrNull()?.let { detail = it }
-        if (tab == RecordTab.Crewmate && crewmate) {
+        if (tab == "crewmate" && crewmate) {
             runCatching {
                 val read = session.invoke("inf:tasks:crewmate", JSONArray().put(id)) as JSONObject
                 val running = session.invoke("inf:tasks:crewmate:live", JSONArray().put(id)) as? JSONObject
@@ -124,20 +132,30 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
         }
     }
 
+    fun showRecordCard(card: BoardTask.CardRow) {
+        scope.launch {
+            // A card put aside comes back first; the record then gives way to Home with that card.
+            if (card.minimized == true) runCatching { session.change(TaskCalls.bringBack(card.id).first, TaskCalls.bringBack(card.id).second) }.onFailure { problem = failure(it); return@launch }
+            onShowCard(card.id); onDismiss()
+        }
+    }
+
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = palette.panel) {
         Column(Modifier.fillMaxSize()) {
-            Header(task, context, now)
-            if (crewmate) TabStrip(tab) { tab = it }
+            Header(words, record, now)
+            if (tabs.isNotEmpty()) TabStrip(words, tabs, tab) { tab = it }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    RecordTab.Info -> InfoTab(task, context)
-                    RecordTab.Crewmate -> CrewTab(session, id, crew, live, unreadable, held?.text)
+                    "crewmate" -> CrewTab(session, id, crew, live, unreadable, held?.text)
+                    "cards" -> RecordCards(words, record, now, session.canChange, ::showRecordCard)
+                    "activity" -> RecordActivity(words, record, now) { key -> session.tasks.firstOrNull { it.optString("key") == key }?.let { opened = it } }
+                    else -> RecordInfo(words, record, task, session.tasks.toList(), session.projects.toList(), now) { opened = it }
                 }
             }
             HorizontalDivider(color = palette.line)
             Column(Modifier.fillMaxWidth().background(palette.panel).padding(DesignTokens.space4), verticalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
                 problem?.let { Callout(it) }
-                if (tab == RecordTab.Info) {
+                if (tab != "crewmate") {
                     InfoBar(task, context, dropping, busy, session.canChange, onDrop = { end ->
                         TaskRecord.dropRefusal(task, end)?.let { problem = context.getString(it) } ?: run { dropping = end; problem = null }
                     }, onCancelDrop = { dropping = null }, onConfirmDrop = { end -> send("drop-confirm", TaskRecord.endCall(task, end)) { dropping = null } },
@@ -174,71 +192,43 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
     }
 }
 
+/** The Mac's status pill, its reason and the key, then the title (`TaskRecordRules.status`, `pillTone`). */
 @Composable
-private fun Header(task: JSONObject, context: android.content.Context, now: Double) {
+private fun Header(words: Words, task: BoardTask, now: Double) {
     val palette = LocalPalette.current
-    val status = TaskRecord.status(task)
-    val reason = status.reason(context)
-    val tone = when {
-        status.mark == Mark.Waiting -> palette.accent
-        status.mark == Mark.Interrupted || (status.mark == Mark.Dropped && task.str("closedReason") == "failed") -> palette.danger
-        else -> palette.secondary
-    }
+    val status = TaskRecordRules.status(words, task, now)
+    val tone = when (TaskRecordRules.pillTone(words, task)) { "accent" -> palette.accent; "danger" -> palette.danger; else -> palette.secondary }
     Column(Modifier.fillMaxWidth().padding(horizontal = DesignTokens.space5).padding(bottom = DesignTokens.space3)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignTokens.space2)) {
-            Dot(tone)
-            Text(stringResource(status.mark.word), style = Type.callout, color = tone)
-            if (reason.isNotEmpty()) Text("· $reason", style = Type.caption, color = palette.muted, modifier = Modifier.weight(1f, fill = false))
+            TaskMark(status)
+            Text(status.word, style = Type.callout, color = tone)
+            if (status.reason.isNotEmpty()) Text("· ${status.reason}", style = Type.caption,
+                color = if (TaskRecordRules.reasonTone(words, status.reason) == "plain") palette.secondary else palette.muted, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.weight(1f))
-            Text(task.optString("key"), style = Type.data, color = palette.muted)
+            Text(task.key, style = Type.data, color = palette.muted)
         }
         Spacer(Modifier.height(DesignTokens.space2))
-        Text(task.optString("title"), style = Type.title, color = palette.text)
+        Text(task.title, style = Type.title, color = palette.text)
     }
 }
 
+/** The Mac's tabs, each shown only when the Mac shows it: Info, Cards with its count, Activity and Crewmate. */
 @Composable
-private fun TabStrip(tab: RecordTab, onTab: (RecordTab) -> Unit) {
+private fun TabStrip(words: Words, tabs: List<TaskRecordRules.Tab>, shown: String, onTab: (String) -> Unit) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(horizontal = DesignTokens.space5), horizontalArrangement = Arrangement.spacedBy(DesignTokens.space5)) {
-        for (each in RecordTab.entries) {
-            Column(Modifier.heightIn(min = 44.dp).clickable { onTab(each) }, verticalArrangement = Arrangement.Center) {
-                Text(stringResource(each.title), style = Type.callout, color = if (each == tab) palette.accent else palette.secondary)
-                Box(Modifier.padding(top = DesignTokens.space2).height(2.dp).fillMaxWidth().background(if (each == tab) palette.accent else palette.panel))
+        for (each in tabs) {
+            val current = each.id == shown
+            Column(Modifier.heightIn(min = 44.dp).clickable { onTab(each.id) }, verticalArrangement = Arrangement.Center) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(each.label(words), style = Type.callout, color = if (current) palette.text else palette.secondary)
+                    if (each is TaskRecordRules.Tab.Cards) Text(each.count.toString(), style = Type.micro, color = palette.muted)
+                }
+                Box(Modifier.padding(top = DesignTokens.space2).height(2.dp).fillMaxWidth().background(if (current) palette.accent else palette.panel))
             }
         }
     }
     HorizontalDivider(color = palette.line)
-}
-
-/** Info follows the Mac's order for what a phone shows: what needs attention, the goal, then its facts. */
-@Composable
-private fun InfoTab(task: JSONObject, context: android.content.Context) {
-    val palette = LocalPalette.current
-    val status = TaskRecord.status(task)
-    val failed = task.str("closedReason") == "failed"
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DesignTokens.space5), verticalArrangement = Arrangement.spacedBy(DesignTokens.space4)) {
-        if (failed || status.mark == Mark.Interrupted) {
-            Column {
-                Text(stringResource(if (failed) R.string.phoneRecordAttentionFailed else R.string.phoneRecordAttentionInterrupted), style = Type.callout, color = palette.danger)
-                Text(task.str("problem") ?: stringResource(R.string.phoneRecordAttentionInterruptedGuidance), style = Type.callout, color = palette.secondary)
-            }
-        }
-        task.str("goal")?.let { Fact(stringResource(R.string.phoneRecordGoal), it) }
-        task.str("modelLabel")?.let { Fact(stringResource(R.string.phoneRecordModel), it) }
-        val waits = task.optJSONArray("blockedBy")?.let { array -> (0 until array.length()).map { array.getString(it) } } ?: emptyList()
-        if (waits.isNotEmpty()) Fact(stringResource(R.string.phoneRecordWaitsOn), waits.joinToString(", "))
-    }
-}
-
-@Composable
-private fun Fact(label: String, value: String) {
-    val palette = LocalPalette.current
-    Column {
-        Micro(label)
-        Spacer(Modifier.height(DesignTokens.space2))
-        Text(value, style = Type.callout, color = palette.secondary)
-    }
 }
 
 /** The record bar: Drop task or Decline at the leading edge, the next step at the trailing edge; Drop task asks once between them. */

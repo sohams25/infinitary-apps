@@ -12,9 +12,26 @@ Every link, scanned, pasted or opened by another app, joins only after the perso
 The scanner's screen lives in a module Play services downloads, so the manifest asks for it at install (`com.google.mlkit.vision.DEPENDENCIES`), and the first scan on a phone does not wait on that download.
 A scan hands the app the link as the computer wrote it, with each address percent-encoded; `JoinLinkTest` holds that form.
 Home shows the cards waiting on the person one at a time in a pager, with each card's choices, or its one Got it or Done button when it has none, a reply field and the message box that gives the first mate a task ("The message box").
-Tasks groups the board the way the Now panel does (`src/shared/nowPanel.ts`), and a row opens the task's record ("The task record").
-Activity lists the computer's recent feed, and Settings lists the computers and then the iPhone's sections (see Settings).
+Tasks is the Mac's Tasks panel in a phone's hands ("Tasks"), and a row opens the task's card or its record ("The task record").
+Activity lists the computer's recent feed ("Activity"), and Settings lists the computers and then the iPhone's sections (see Settings).
 A choice whose effect opens something on the computer says to do it there, as on the iPhone.
+
+## Tasks
+
+Tasks follows the iPhone's (`docs/ios.md`, "Talk and tasks"), with the Mac's rules ported once into `android/.../tasks/` and replayed against the desktop's own readings, which `scripts/generate-phone-scene.ts` records for the iPhone's tests (`TaskListTest`, `RowMovesTest`, `TaskFactsTest`, `TaskRecordRulesTest` read those fixtures where they live).
+- **Groups.** Pinned first, then Waiting on you, Working, Queued, Backlog and Done (`TaskList`, the Mac's `rowsOf`), only the groups with tasks.
+  Pinned, Waiting on you, Working and Queued always show their rows under a label with no count; Backlog and Done fold, start folded and show their count, and Backlog adds how many could not start and how many are new.
+  Working lists last the tasks resting at its end, under the Mac's waiting on others and put off by you lines.
+- **Rows.** The Mac's order (priority, then oldest first; Done newest closed first), a part indented under its parent up to three levels, each row with the Mac's status mark (`TaskMark`, drawn as the desktop's `TaskStatusMark`), its key, its title on up to two lines, the Mac's one dim word and, when its computer cannot take work, why.
+  A Queued row shows the computer's dated wait line under its title.
+- **Search.** The field at the top matches the title or the key as the Mac's does, opens every group and adds Earlier, the computer's older closed matches (`inf:tasks:search`), newest closed first.
+  Opening Done or typing a search reads the whole board once, since the first read leaves the week's closed rows out and Done counts them until then (`Session.readClosedRows`).
+- **A tap** follows the Mac's `openTask` order (`Board.opening`): cards of the task put aside come back first, then Home shows the decision the task waits on, a required step put off (through the computer's `show-card` move), or the task's newest card on the stack; otherwise the record opens.
+  A card put aside with no task has its own row, titled by the card, which brings it back on Home.
+- **A long press** opens the Mac's board menu for the row with every control its Tasks panel row shows (`RowMoves.longPress`): Open record, Show the card, Continue, Queue it or Back to backlog, Start or Start now, Pin or Unpin, then Drop task.
+  Each entry names what it does, or stays dim with the Mac's reason; Queue it on work that could start at once, Start now and Drop task ask once, and Drop task asks in the record's words from the effects the record lists when it is pressed.
+  A refused move says why on the list's line for eight seconds.
+- Not built here: the iPhone's pull-to-search (Android shows the field at the top), the tag row, the project filter, and the swipe that shows a Backlog row's Start, which the long press offers instead.
 
 ## The task record
 
@@ -133,20 +150,37 @@ The same APK installs and runs on an Android tablet: the manifest limits no scre
 On a wide screen the message box and its last turn keep the iPhone's 560-point reading column (`PhoneColumn`) at the centre; cards, Tasks, Activity and Settings take the whole width.
 The iPad's sidebar beside the stage, Apple Pencil placement and foldable layouts have no Android counterpart here.
 
+## Activity
+
+Activity follows the iPhone's (`docs/ios.md`, "Reading and returning"; `ActivityScreen.kt`): the newest line at the bottom, as on the Mac, each line one row of its kind's dot, its task key, its words cut with an ellipsis and its age (now, then whole minutes, hours and days, `Formats.relativeAge`).
+The list opens at its newest line and follows each new one while the reader is at the bottom; scrolled up, it stays where they read.
+A tap on a line opens its summary: the key, the dot and the exact time, the whole words to select, and the task and project it is about.
+A tap on a key whose task is on the board opens that task's record over Activity.
+The lines keep the computer's words; the iPhone's wording of each saved fact in the phone's language (`PhoneWords.line`) is not built.
+
 ## Card notifications
 
-While Infinitary is in the background, a new card raises a notification, and so does an author's answer to a reply the captain left under a card; a tap opens Infinitary on Home at that card, or on Home alone when the card has left the stack.
+While Infinitary is in the background, a new card raises a notification, and so does an author's answer to a reply the captain left under a card, from every computer the phone keeps.
+A tap opens Infinitary on Home at that card on its own computer, showing that computer first when another one shows, or on Home alone when the card has left the stack; a computer no longer kept opens Home.
 The title is what the card asks (Ready to merge, Merges on its own, Reply, Decision, Attention or Note) and the body is the card's name and, for a reply, the author's answer, as the Mac's own notification words them (`docs/phone-push.md`, "What is sealed").
+With more than one computer kept, the notification names the computer it came from below its title, as the iPhone's subtitle does.
 A view of another computer reads no task record, so the title carries no project, as on the iPhone.
 
 The iPhone is woken by Apple through Infinitary's relay, which Android has no part in: the relay holds Apple's push key, and a push for Android would need a key of Google's that would pass through us.
-So the app keeps its connection while it is in the background (`NoticeService`, a foreground service whose standing notification names the computer and whether it is in reach, at the lowest importance) and raises the notifications itself from the cards the computer sends.
+So the app keeps its connections while it is in the background (`NoticeService`, a foreground service whose standing notification names the computer shown and whether it is in reach, at the lowest importance) and raises the notifications itself from the cards each computer sends.
+The computer shown keeps the one connection the screens use; each other kept computer gets one of its own while the service runs (`Connection.watch`), which only listens for its cards, and a computer never has two: showing one ends its listening connection first, and the one shown before is listened to.
+A computer listened to that removes this phone is forgotten with nothing else moving.
 The computer pushes nothing for it, seals nothing and posts nothing to the relay, so nothing of the person's work reaches a service of ours.
 The cost is that Android shows that standing notification, and that a phone that stops the service, or whose maker ends background work, hears nothing until Infinitary is opened; there is no wake to fall back on.
+The service starts again after the phone restarts or Infinitary is updated (`RestartReceiver`), while a computer is kept and notifications are on.
+Settings → Devices says when Android's battery optimization still covers Infinitary and offers Allow in the background, which asks Android's own question to leave it out, since an optimized app's connections may be ended while it waits.
 
 `CardWatch` (`net/CardNews.kt`) holds the computer's rules for what is news (`CardNotifier`, `src/core/notifications.ts`): the first snapshot only seeds, a card is news when it reaches the stage, a reply is news when its author answers, and a body update, an ended card and a card the captain already saw are not.
 It also names the cards whose notification has nothing left to say, which are withdrawn: the card was answered or closed anywhere, left the stage, or was seen.
-No notification is raised while Infinitary is on screen, where Home shows each card itself, and the ones waiting are cleared when it returns to the front.
+The computer shown raises no notification while Infinitary is on screen, where Home shows each card itself, and its notifications waiting are cleared when the app returns to the front.
+Instead, on Tasks, Activity and Settings, its new card or answered reply puts the iPhone's in-app notice under the top bar (`NoticePill`): New card or Reply and the card's title; a tap opens the card on Home and the cross dismisses it, a reply's notice leaves after five seconds, and a new card's stays until the card is seen, answered or gone.
+Another kept computer's notifications show on screen too, since no screen shows that computer, as an iPhone push from a computer not shown does.
+Each notification is tagged with its computer's pin, so a card leaving one computer's stage, or forgetting or leaving a computer, removes only that computer's notifications.
 Android 13 and later ask for permission once after joining, as the iPhone asks; Settings says whether notifications are on and opens Android's own page for them when they are off.
 `Connection` shares the one session between the screens and the service, so the app never holds two connections to its computer.
 
@@ -248,7 +282,7 @@ The catalog names values as `{name}`, so the app fills them by name rather than 
 
 ## Its tests
 
-JVM unit tests under `android/app/src/test/` run on Robolectric, with no emulator, and cover joining (the link's rules and the frames the computer sends in parts), Home's cards and what a choice carries, the rules for when a change may go, a task's record bar, Stop and Steer, Drop task's question and the channels they send on, the Crewmate tab's lines, the Now panel's grouping, what Settings keeps (the computers, the one shown, the Theme and the person's own color themes), the computer's welcome features and update (`HomeFeaturesTest`), the color themes (`AppearanceTest`), the Settings pages' reads and changes (`SettingsPagesTest`), the Google sign-in's loopback return (`SignInReturnTest`) and the kept list's rules (`KeptMacsTest`), and which cards are news for a notification, in what words and where a tap goes (`CardNewsTest`), the widget's record, sizes and links and the shortcuts' words and sends (`GlanceTest`, `GlanceWidgetTest`, `ShortcutTest`), the pin trust against real certificates (`PinTrustTest`), the phone's place in the numbered pushes (`NumberingTest`), the order it dials addresses after a welcome (`RoutesTest`), the last turn's read (`LastTurnTest`), and the contract values its hello and catch-up read from `docs/contract.json` (`ContractTest`).
+JVM unit tests under `android/app/src/test/` run on Robolectric, with no emulator, and cover joining (the link's rules and the frames the computer sends in parts), Home's cards and what a choice carries, the rules for when a change may go, a task's record bar, Stop and Steer, Drop task's question and the channels they send on, the Crewmate tab's lines, the Now panel's grouping, what Settings keeps (the computers, the one shown, the Theme and the person's own color themes), the computer's welcome features and update (`HomeFeaturesTest`), the color themes (`AppearanceTest`), the Settings pages' reads and changes (`SettingsPagesTest`), the Google sign-in's loopback return (`SignInReturnTest`) and the kept list's rules (`KeptMacsTest`), and which cards are news for a notification, in what words and where a tap goes (`CardNewsTest`), each computer's notifications, their taps and clearing, and the restart after a reboot (`NoticesTest`), the task rules replayed against the desktop's readings (`TaskListTest`, `RowMovesTest`, `TaskFactsTest`, `TaskRecordRulesTest`, `BoardTest`), the widget's record, sizes and links and the shortcuts' words and sends (`GlanceTest`, `GlanceWidgetTest`, `ShortcutTest`), the pin trust against real certificates (`PinTrustTest`), the phone's place in the numbered pushes (`NumberingTest`), the order it dials addresses after a welcome (`RoutesTest`), the last turn's read (`LastTurnTest`), and the contract values its hello and catch-up read from `docs/contract.json` (`ContractTest`).
 The screens read their rules from those functions (`openStack`, `changeRefusal`, `answersWith`, `TaskControls`, `TaskCalls`), so a test that breaks is a behavior that changed.
 Run them with `./gradlew testDebugUnitTest` from `android/`.
 `.github/workflows/android.yml` builds the app and runs them on each pushed task branch and pull request that touches `android/` or a file its build reads; nothing else waits on it.
