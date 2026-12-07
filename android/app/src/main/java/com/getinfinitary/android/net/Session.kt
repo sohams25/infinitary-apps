@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.util.Log
+import com.getinfinitary.android.BuildConfig
 import com.getinfinitary.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -292,6 +294,8 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
                     if (next != routes) { routes = next; onRoutes(next) }
                 }
                 from?.welcomed?.complete(Unit)
+                // A debug build says how each welcome caught up, which an emulator check reads from the device log.
+                if (BuildConfig.DEBUG) Log.i(LOG_TAG, "welcome at ${from?.address ?: "sample"}: ${catchUp.name.lowercase()} to ${numbering.welcomeSeq}")
                 // A return after the computer was in reach shows what it held until the catch-up lands.
                 catchingUp = everLive
                 everLive = true
@@ -512,6 +516,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         const val VIEW_FLOOR = 15
         /** How long a kept connection has to answer a small read when the app returns or the network changes. */
         const val LOOK_MS = 5_000L
+        const val LOG_TAG = "Infinitary"
         /** The first mate's events after which its last turn reads differently (src/shared/events.ts). */
         val LAST_TURN_EVENTS = setOf("user_turn", "firstmate_reply", "firstmate_state", "turn_end")
         /** How long one address has before the next is tried beside it. */

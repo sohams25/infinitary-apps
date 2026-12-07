@@ -428,3 +428,4 @@ phoneSettingsComputerSummary
 phoneSettingsThisPhoneInline
 phoneComposerPictureOnly
 phoneComposerWorking
+phoneCardWebMacOnly

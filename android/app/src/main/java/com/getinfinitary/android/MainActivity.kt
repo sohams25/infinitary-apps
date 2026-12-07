@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -187,6 +189,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val title: Int) { Home(R.string.phoneTabHome), Tasks(R.string.phoneTabTasks), Activity(R.string.phoneTabActivity), Settings(R.string.phoneCommonSettings) }
 
 /** The joined app: the computer's name and reach at the top, the four places in Android's own bottom navigation bar. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Joined(
     mac: JoinedMac, kept: KeptMacs, appearance: Appearance, openCard: String?, notice: String?, onNoticeRead: () -> Unit, onOpened: () -> Unit,
@@ -246,7 +249,8 @@ private fun Joined(
                     onLeave = { session.leave(); onForgetShown() }, onForget = onForgetShown)
             }
         }
-        NavigationBar(containerColor = palette.panel, tonalElevation = 0.dp) {
+        // The keyboard covers the bar: it steps aside while one is up, so the field sits right on the keyboard.
+        if (!WindowInsets.isImeVisible) NavigationBar(containerColor = palette.panel, tonalElevation = 0.dp) {
             for (place in Tab.entries) {
                 val waiting = if (place == Tab.Home) session.stack.size else 0
                 NavigationBarItem(

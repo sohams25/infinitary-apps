@@ -135,7 +135,8 @@ private fun CardPage(session: Session, card: JSONObject) {
     var pointAt by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<NotePick?>(null) }
     var noteFailures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    val web = remember(card.optString("id"), card.optString("body")) {
+    // A card whose actions or offer change is drawn afresh, so its buttons and what a press says are never stale.
+    val web = remember(card.optString("id"), card.optString("body"), card.optJSONArray("actions")?.toString(), card.opt("offerId")?.toString()) {
         CardWebView(context, session, card).apply { onHeight = { height = it } }
     }
     DisposableEffect(web) { onDispose { web.close() } }
@@ -170,6 +171,7 @@ private fun CardPage(session: Session, card: JSONObject) {
             }
         }
         web.onPointExit = { pointAt = false }
+        web.onMacOnly = { notice = context.getString(R.string.phoneCardWebMacOnly).fill("computer" to session.computerName) }
     }
     LaunchedEffect(web.drawn, takesNotes, pointAt, notes, pick?.note) {
         if (takesNotes) web.annotate(pointAt && pick == null, notes, pick?.note) else web.annotate(false, emptyList(), null)

@@ -27,7 +27,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,6 +59,8 @@ class CardWebView(context: Context, private val session: Session, private val ca
     var onAnnotate: (note: JSONObject, top: Double, bottom: Double) -> Unit = { _, _, _ -> }
     var onAnnotationIdle: () -> Unit = {}
     var onPointExit: () -> Unit = {}
+    /** The body asked for something only the computer itself does. */
+    var onMacOnly: () -> Unit = {}
     private var mountedTheme: String? = null
     private var mountedColors: Any? = null
     private fun sameColors(a: Any?, b: Any?) = a?.toString() == b?.toString()
@@ -193,6 +197,7 @@ class CardWebView(context: Context, private val session: Session, private val ca
 
     fun close() {
         replies = null
+        scope.cancel()
         destroy()
     }
 
@@ -205,9 +210,68 @@ class CardWebView(context: Context, private val session: Session, private val ca
                 WebResourceResponse("text/javascript", "utf-8", context.assets.open("card/CardHost.generated.js"))
             url.scheme == "app-frame" && url.host == "fonts" && Regex("^/[a-z0-9-]+\\.woff2$").matches(path) ->
                 runCatching { WebResourceResponse("font/woff2", null, context.assets.open("card$path")) }.getOrElse { deny() }
+            url.scheme == "app-frame" -> cardFile(url)?.let { (bytes, type) ->
+                WebResourceResponse(type.substringBefore(';').trim(), if (type.contains("charset")) "utf-8" else null, bytes.inputStream())
+            } ?: deny()
             else -> deny()
+        // The body runs in a frame of its own origin, and Chromium loads a web font across origins only when the answer allows it.
         }.also { it?.responseHeaders = mapOf("Access-Control-Allow-Origin" to "*", "X-Content-Type-Options" to "nosniff") }
     }
+
+    /**
+     * A file the card's body names - a picture, a typeface, a demo or sound, a proof log - read from the computer over the
+     * connection, as the iPhone's `CardFileLoader` does: only by a name the computer gives such files, never a path, and
+     * kept for the card's life within [FILE_CACHE_BYTES]. WebView asks from a thread of its own, so waiting here holds no screen.
+     */
+    private fun cardFile(url: Uri): Pair<ByteArray, String>? {
+        val name = url.lastPathSegment ?: return null
+        if (url.userInfo != null || url.port != -1 || url.query != null || url.fragment != null || url.pathSegments.size != 1) return null
+        val (channel, extensions) = when (url.host) {
+            "images" -> "inf:cards:picture" to "png|jpg|webp"
+            "typefaces" -> "inf:cards:typeface" to "woff2|woff|ttf|otf"
+            "media" -> "inf:cards:media" to "mp4|gif|m4a|mp3|wav"
+            "logs" -> "inf:cards:log" to "txt|log|json"
+            else -> return null
+        }
+        // A proof log is named by its own SHA-256; every other file by a short name and 32 hex digits.
+        val digits = if (url.host == "logs") 64 else 32
+        if (!Regex("^[A-Za-z0-9_-]{1,64}-[0-9a-f]{$digits}\\.($extensions)$").matches(name)) return null
+        synchronized(files) { files[url.toString()]?.let { return it } }
+        val read = runCatching {
+            // The session is read and answered on the main thread; this thread only waits for it.
+            runBlocking(Dispatchers.Main) {
+                withTimeout(FILE_WAIT_MS) {
+                    if (url.host == "media") readMedia(name)
+                    else (session.invoke(channel, JSONArray().put(name)) as JSONObject).let { file ->
+                        val bytes = Base64.decode(file.getString("data"), Base64.DEFAULT)
+                        if (bytes.size > 8 * 1024 * 1024) throw IllegalStateException("too large")
+                        bytes to file.getString("contentType")
+                    }
+                }
+            }
+        }.getOrNull() ?: return null
+        synchronized(files) { if (files.values.sumOf { it.first.size } + read.first.size <= FILE_CACHE_BYTES) files[url.toString()] = read }
+        return read
+    }
+
+    /** A demo or sound clip, read in pieces of a megabyte up to the 16 MB the computer sends of one. */
+    private suspend fun readMedia(name: String): Pair<ByteArray, String> {
+        val out = java.io.ByteArrayOutputStream()
+        var size = 1
+        var type = ""
+        while (out.size() < size) {
+            val part = session.invoke("inf:cards:media", JSONArray().put(name).put(out.size()).put(1_048_576)) as JSONObject
+            val total = part.getInt("size")
+            if (total <= 0 || total > 16 * 1024 * 1024 || (out.size() > 0 && total != size)) throw IllegalStateException("size")
+            val bytes = Base64.decode(part.getString("data"), Base64.DEFAULT)
+            if (bytes.isEmpty()) throw IllegalStateException("empty")
+            size = total; type = part.getString("contentType"); out.write(bytes)
+            if (out.size() > size) throw IllegalStateException("past size")
+        }
+        return out.toByteArray() to type
+    }
+
+    private val files = mutableMapOf<String, Pair<ByteArray, String>>()
 
     private fun deny() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), null)
 
@@ -226,6 +290,8 @@ class CardWebView(context: Context, private val session: Session, private val ca
         when (message.optString("type")) {
             "hash" -> {
                 val scripts = message.optJSONArray("scripts") ?: JSONArray()
+                // The iPhone's bound: a body's scripts are hashed only up to 256 KB together.
+                if ((0 until scripts.length()).sumOf { scripts.optString(it).length } > 256 * 1024) return reply(id, null, "too large")
                 val hashes = (0 until scripts.length()).map { index ->
                     "sha256-" + Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(scripts.getString(index).toByteArray()), Base64.NO_WRAP)
                 }
@@ -274,7 +340,10 @@ class CardWebView(context: Context, private val session: Session, private val ca
             "annotation-idle" -> { onAnnotationIdle(); reply(id, true) }
             "point-exit" -> { onPointExit(); reply(id, true) }
             "ask" -> reply(id, null, "unavailable")
-            else -> reply(id, true)
+            // What the phone draws itself or leaves to the computer: heard, with nothing more to do here.
+            "ready", "pong", "mounted", "draft", "task", "sound", "expand", "questioned", "image", "demo", "log" -> reply(id, true)
+            "mac-only" -> { onMacOnly(); reply(id, true) }
+            else -> reply(id, null, "unknown")
         }
     }
 
@@ -289,9 +358,11 @@ class CardWebView(context: Context, private val session: Session, private val ca
     companion object {
         private const val ANNOTATE_ITEM = 0x1a77
         private const val PAGE_ORIGIN = "https://card.infinitary.invalid/"
+        private const val FILE_WAIT_MS = 30_000L
+        private const val FILE_CACHE_BYTES = 32 * 1024 * 1024
         private val PAGE = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' $PAGE_ORIGIN; style-src 'unsafe-inline'; frame-src about:; img-src data: app-frame:; font-src app-frame:; base-uri 'none'; form-action 'none'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' $PAGE_ORIGIN; style-src 'unsafe-inline'; frame-src about:; img-src data: app-frame:; font-src app-frame:; media-src app-frame:; connect-src app-frame:; base-uri 'none'; form-action 'none'">
             <style>html,body{margin:0;padding:0;background:transparent}iframe{width:100%;border:0}</style>
             <script>
             (() => {
