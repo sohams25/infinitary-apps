@@ -371,7 +371,9 @@ private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -
     LaunchedEffect(focus) { if (focus) { runCatching { focuser.requestFocus() }; onFocused() } }
     val live = session.reach == com.getinfinitary.android.net.Reach.Live
     Column(Modifier.padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)) {
-        session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy) }
+        // A phone on its side has no height to spare beside the card, so the strip stays away there (the iPhone's `compact`).
+        val onItsSide = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+        if (!onItsSide) session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy) }
         notice?.let { Callout(it) }
         if (photos.isNotEmpty()) PhotoStrip(photos, !sending) { gone -> photos = photos.filterNot { it.id == gone.id } }
         Capsule(text, { text = it }, stringResource(R.string.phoneComposerPlaceholder), stringResource(R.string.phoneCommonSend), focuser = focuser,
@@ -395,6 +397,9 @@ private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -
         }
     }
 }
+
+/** Android's compact window height: below it a phone is on its side. */
+private const val COMPACT_HEIGHT_DP = 480
 
 /** The last two rounds, the older at half strength: the captain's words on the right, the first mate's reply on the left. */
 @Composable
