@@ -44,7 +44,7 @@ const CAPTURE_MS = 5_000;
  */
 const MINIMIZED_CAPTURE_MS = 2_000;
 
-class CaptureUnanswered extends Error {}
+class CaptureUnansweredError extends Error {}
 
 async function withinCapture<T>(
   action: (signal: AbortSignal) => Promise<T>,
@@ -57,7 +57,8 @@ async function withinCapture<T>(
       action(abort.signal),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new CaptureUnanswered("the browser window did not answer the screenshot")),
+          () =>
+            reject(new CaptureUnansweredError("the browser window did not answer the screenshot")),
           bound,
         );
       }),
@@ -571,7 +572,7 @@ export async function driveChromePage(input: ChromePageInput): Promise<ChromePag
       try {
         return await withinCapture(() => commands.capture(options), MINIMIZED_CAPTURE_MS);
       } catch (error) {
-        if (!(error instanceof CaptureUnanswered)) throw error;
+        if (!(error instanceof CaptureUnansweredError)) throw error;
       } finally {
         // A watcher that started meanwhile keeps the stream it asked for.
         if (!state.watcher && !closed) void send("Page.stopScreencast").catch(() => undefined);
