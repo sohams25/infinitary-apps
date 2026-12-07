@@ -33,6 +33,8 @@ android {
         // Robolectric reads the app's merged resources, so a test can name a catalog word by its id.
         unitTests.isIncludeAndroidResources = true
     }
+    // The task rules' tests replay the fixtures the iPhone's tests replay, recorded from the desktop's own rules, where they live.
+    sourceSets.getByName("test").resources.srcDir(rootDir.parentFile.resolve("ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures"))
 }
 
 dependencies {
