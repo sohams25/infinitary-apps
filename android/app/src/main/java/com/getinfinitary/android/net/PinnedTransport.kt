@@ -17,23 +17,33 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
 /**
+ * Trusts the computer by the pin of its public key alone: the leaf certificate's SHA-256 SPKI pin must be the one the
+ * link named, or the handshake fails before a byte of a request is written (docs/devices.md, "Keys"). Never trusts a
+ * client, a name or a certificate authority.
+ */
+@SuppressLint("CustomX509TrustManager")
+class PinTrust(private val pin: String) : X509TrustManager {
+    /** Set once a computer answered with another key, so the join can say it is not the computer the link names. */
+    val rejected = AtomicBoolean(false)
+
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = throw CertificateException()
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+        val leaf = chain?.firstOrNull() ?: throw CertificateException()
+        if (PhoneIdentity.pin(leaf) != pin) {
+            rejected.set(true)
+            throw CertificateException("pin")
+        }
+    }
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+/**
  * One HTTPS and WebSocket client per computer, as the iPhone's PinnedTransport: TLS 1.3 only, the phone's own key shown
  * when asked, and the computer trusted by the pin of its public key alone, never by a name or a certificate authority.
  */
 class PinnedTransport(private val pin: String, pairing: Boolean) {
-    val rejectedPin = AtomicBoolean(false)
-
-    private val trust = @SuppressLint("CustomX509TrustManager") object : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = throw CertificateException()
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-            val leaf = chain?.firstOrNull() ?: throw CertificateException()
-            if (PhoneIdentity.pin(leaf) != pin) {
-                rejectedPin.set(true)
-                throw CertificateException("pin")
-            }
-        }
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-    }
+    private val trust = PinTrust(pin)
+    val rejectedPin: AtomicBoolean get() = trust.rejected
 
     val client: OkHttpClient = run {
         val context = SSLContext.getInstance("TLSv1.3")

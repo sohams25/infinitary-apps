@@ -232,7 +232,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         val code = dialed.ended.await()
         if (socket === opened) socket = null
         // The computer took this phone off its list (`unpaired`): this computer alone is forgotten.
-        if (code == 4401 && !leaving && !removedHere) { removedHere = true; onRemoved() }
+        if (code == UNPAIRED_CLOSE && !leaving && !removedHere) { removedHere = true; onRemoved() }
         return dialed.welcomed.isCompleted
     }
 
@@ -517,6 +517,8 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         /** How long a kept connection has to answer a small read when the app returns or the network changes. */
         const val LOOK_MS = 5_000L
         const val LOG_TAG = "Infinitary"
+        /** The close the computer gives a phone it took off its list (`unpaired`, docs/connection.md "Closing"). */
+        const val UNPAIRED_CLOSE = 4401
         /** The first mate's events after which its last turn reads differently (src/shared/events.ts). */
         val LAST_TURN_EVENTS = setOf("user_turn", "firstmate_reply", "firstmate_state", "turn_end")
         /** How long one address has before the next is tried beside it. */

@@ -37,7 +37,7 @@ class CardCarryTest {
 
     @Test
     fun thePhoneAsksForBothChangesInItsHello() {
-        assertEquals(listOf("card-annotations", "choice-attachments", "crew-grouping", "automation-several-times", "sign-in-return"), HELLO_CHANGES)
+        assertEquals(listOf("card-annotations", "choice-attachments", "crew-grouping", "automation-several-times", "sign-in-return", "removal-notice", "catch-up-shown"), HELLO_CHANGES)
     }
 
     @Test
