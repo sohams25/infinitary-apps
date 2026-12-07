@@ -177,6 +177,7 @@ The computer pushes nothing for it, seals nothing and posts nothing to the relay
 The cost is that Android shows that standing notification, and that a phone that stops the service, or whose maker ends background work, hears nothing until Infinitary is opened; there is no wake to fall back on.
 The service starts again after the phone restarts or Infinitary is updated (`RestartReceiver`), while a computer is kept and notifications are on.
 Settings → Devices says when Android's battery optimization still covers Infinitary and offers Allow in the background, which asks Android's own question to leave it out, since an optimized app's connections may be ended while it waits.
+With more than one computer kept, each notification names its computer, and its tap shows that computer with the card; the computer shown says nothing while Infinitary is on screen, the others still notify, and a tap on one computer's notification leaves every other computer's in the shade.
 
 `CardWatch` (`net/CardNews.kt`) holds the computer's rules for what is news (`CardNotifier`, `src/core/notifications.ts`): the first snapshot only seeds, a card is news when it reaches the stage, a reply is news when its author answers, and a body update, an ended card and a card the captain already saw are not.
 It also names the cards whose notification has nothing left to say, which are withdrawn: the card was answered or closed anywhere, left the stage, or was seen.
