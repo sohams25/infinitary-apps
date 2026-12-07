@@ -8,6 +8,7 @@ How a feature behaves is in its code and its page under `docs/`.
 Infinitary is an Electron desktop app with an iPhone and iPad companion: a first mate and a crew of AI agents that work on the person's own computer and model subscriptions.
 The app needs no account of ours, and the person's work never passes through us readable (`docs/phone-push.md`, `docs/sharing.md`).
 Product vision and interaction model: `.claude/skills/infinitary-design/readme.md`.
+This copy is a fork that builds an Android app and Infinitary fixes for one combined upstream pull request: read `FORK.md` first.
 
 ## Principles (captain; the record is `docs/principles.md`)
 
