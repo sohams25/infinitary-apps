@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-review-completion",
+      "reason": "Completes the unsupported Android experiment after its review: join confirmation, dialing every address, replayed catch-up, photos with words, card pictures from the computer, new unit tests, its CI job and its docs. No release builds or ships that app, so no person using Infinitary notices it."
+    }
+  ]
+}

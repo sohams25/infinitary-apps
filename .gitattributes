@@ -2,6 +2,7 @@
 # its own commit and the app takes only when every file it changes is marked
 # here (docs/forge.md, "A generated commit"). GitHub folds them in a diff.
 ios/**/*.generated.* linguist-generated
+android/**/*.generated.* linguist-generated
 # `pnpm generate:messages` writes the phone's strings from the translation
 # catalogs, which stay hand-written and unmarked.
 ios/**/Localizable.strings linguist-generated

@@ -8,6 +8,7 @@ Only its own CI job builds and tests it ("Its tests"); no journey or release doe
 
 It carries the iPhone reader's everyday features, laid out with Android's own pieces.
 Join scans the code under A phone in Devices with Google's code scanner, or takes the pasted link, and opens `infinitary://join` links handed to it.
+Every link, scanned, pasted or opened by another app, joins only after the person confirms the computer it names, in the iPhone's words (Join {computer}? with Join {computer} beside Cancel), so a page cannot pair the phone unseen (`ConfirmJoin` in `JoinScreen.kt`).
 The scanner's screen lives in a module Play services downloads, so the manifest asks for it at install (`com.google.mlkit.vision.DEPENDENCIES`), and the first scan on a phone does not wait on that download.
 A scan hands the app the link as the computer wrote it, with each address percent-encoded; `JoinLinkTest` holds that form.
 Home shows the cards waiting on the person one at a time in a pager, with each card's choices, or its one Got it or Done button when it has none, a reply field and the message box that gives the first mate a task ("The message box").
@@ -50,26 +51,35 @@ The app saves the list whole in one record, and a phone that kept one computer b
 Settings opens with the computers (see Several computers) and then lists, in the iPhone's order, General, Appearance, the computer's own pages, Integrations and Devices.
 A computer's page shows only where that computer answers it, so a computer that refuses a page leaves its row off, and the sample shows none of them.
 
-- **General** shows the computer's own update (`inf:home-update:status`, `install` and `later`): its version, an update offered, and Update, which asks first and names the work that finishes before the restart.
+- **General** shows the computer's own update ("Updating the computer").
   It also opens Android's own language page for Infinitary, since the language is set per app on the phone and the computer keeps its own.
   The version and the privacy policy sit at the foot of the list.
 - **Appearance** keeps the phone's own look on the phone alone: Device, Dark or Light, a built-in color theme, or one of the person's own (Yours).
   The built-in themes come from `src/shared/colorThemes.ts` through `scripts/generate-phone-theme.ts`, which also writes `BuiltInThemes.generated.kt`; the person's own themes come from the computer's `inf:settings:own-themes:get`, worked out there with none of the math repeated here, and are kept per computer in `Saved`.
   A card's web page takes the same color theme.
   A switch groups the crew animation by project on the computer (`inf:settings:crew-grouping:get` and `set`) when the computer takes it and has two projects of the person's own or groups already.
-- **Projects, Intelligence, Runbooks, Usage and Automation** are the computer's own Settings pages.
-  The phone reads what the computer's page reads and hands it to the computer's own row rules, which `SettingsWords.generated.js` carries (the same script the iPhone runs, copied at build time from the iPhone app's copy and run in a WebView that loads no page).
-  The phone draws the rows back and changes only through the computer's existing actions: Pause and Resume, Pause all, turning a draft on after its review, a project's delivery, whether it asks first, rigor and cost limit, a runbook's switch, and Usage's period and unit.
-  No rule or sentence of those pages is written a second time in Kotlin.
-  A phone that only reads shows the pages and enables no change.
-- **Integrations** shows Google: signed in or not, the computer's one next step for the client (set up again, the Google Cloud pages that mark it for agents or turn services on, sign in again for Drive) and Sign in or out.
-  Signing in shows Google's notice word for word from `GoogleWords.generated.kt`, written by `scripts/generate-phone-contract.ts`, and sets up the person's own client by handing its file to the computer, which keeps the secret.
-  The sign-in runs on the computer, which opens its page here; the browser comes back to this phone's own loopback address, which passes that one GET to the computer (`inf:integrations:sign-in-return`), or the person pastes the address the browser ended on when the phone cannot listen.
-- **Devices** shows Notifications, as before.
-
-The phone's hello lists `crew-grouping`, `automation-several-times` and `sign-in-return` besides the two it listed, since it now reads and sets each of them.
+- **Projects, Intelligence, Runbooks, Usage and Automation** are the computer's own Settings pages ("Settings pages in the computer's words").
+- **Integrations** shows Google ("Google in Settings").
+- **Devices** shows Notifications ("Card notifications").
 
 Left on the iPhone for now: Secrets approvals and Take over in Devices, and Apple's push registration, which have no Android counterpart yet.
+
+### Updating the computer
+
+General reads the computer's own update (`inf:home-update:status`, `install` and `later`) when its welcome says it offers one: its version, an update offered, and Update, which asks first and names the work that finishes before the restart.
+
+### Settings pages in the computer's words
+
+The phone reads what the computer's page reads and hands it to the computer's own row rules, which `SettingsWords.generated.js` carries (the same script the iPhone runs, copied at build time from the iPhone app's copy and run in a WebView that loads no page).
+The phone draws the rows back and changes only through the computer's existing actions: Pause and Resume, Pause all, turning a draft on after its review, a project's delivery, whether it asks first, rigor and cost limit, a runbook's switch, and Usage's period and unit.
+No rule or sentence of those pages is written a second time in Kotlin.
+A phone that only reads shows the pages and enables no change.
+
+### Google in Settings
+
+Integrations shows Google: signed in or not, the computer's one next step for the client (set up again, the Google Cloud pages that mark it for agents or turn services on, sign in again for Drive) and Sign in or out.
+Signing in shows Google's notice word for word from `GoogleWords.generated.kt`, written by `scripts/generate-phone-contract.ts`, and sets up the person's own client by handing its file to the computer, which keeps the secret.
+The sign-in runs on the computer, which opens its page here; the browser comes back to this phone's own loopback address, which passes that one GET to the computer (`inf:integrations:sign-in-return`), or the person pastes the address the browser ended on when the phone cannot listen.
 
 ## The sample
 
@@ -107,11 +117,13 @@ The rules live in `CardCarry.kt`, which `CardCarryTest` holds.
 
 The message box at Home's foot takes words and up to four photos for the first mate, and keeps the last turn above it, as the iPhone and the Mac do (`docs/composer.md`, "The last turn"; `docs/ios.md`, "Talk and tasks").
 Its photo button is the reply field's own menu of the photo picker and the camera, and each photo is prepared by the same rules ("Photos and notes on a card").
-Send sends `inf:converse` with the words and photos as one object; while the computer lets this phone only read, the button is gone and the words go alone as one string, which a version split still takes (`READ_ONLY_ASKS`, `src/shared/contractFeatures.ts`).
-The box clears at the tap and the message stands at once as the newest round, marked Sending… until the computer has it; a refusal puts the words and photos back in front of anything added since and says why under the strip.
-The strip reads `inf:conversation:last-turn` with each welcome and again on each `user_turn` and `firstmate_reply` event, so a message sent from the Mac shows here too.
-It shows the last two rounds, the older at half strength: the captain's words in a grey bubble on the right, "A picture" for photos alone, struck through when taken back, and the first mate's reply line beside its mark on the left, in the danger color for a failed turn, or Working… while it answers.
-The iPhone's Conversation, Revert and Edit, its 15-second fade of the older round and its card rounds (`inf:conversation:thread`) are not built.
+Words alone go to `inf:converse` as one string, which a computer that lets this phone only read still takes (`READ_ONLY_ASKS`, `src/shared/contractFeatures.ts`); words with photos go as one object, which is a change, so a phone that only reads is refused with the catalog's words for it.
+The photo button stays in the box and is off only while the computer is out of reach or a send is out.
+The box clears at the tap and the field and photo button stay off until the computer answers; no round stands for the message while it goes.
+A refusal puts the words and photos back in front of anything added since and says why above the field.
+The strip reads `inf:conversation:last-turn` with each welcome that reads everything again, after each send, and on each `user_turn`, `firstmate_reply`, `firstmate_state` and `turn_end` event (`LAST_TURN_EVENTS`), so a message sent from the Mac shows here too.
+It shows the last two rounds, the older at half strength: the captain's words in a grey bubble on the right, or "A picture" when the round has no words, and the first mate's reply line beside its mark on the left, in the danger color for a failed turn, or Working… while the first mate is in a turn that has not replied yet.
+The iPhone's Conversation, Revert and Edit, its struck-through taken-back message, its 15-second fade of the older round and its card rounds (`inf:conversation:thread`) are not built.
 In the sample a message gets the fixed answer as its reply line.
 `LastTurnTest` and `SampleHomeTest` hold these rules.
 
@@ -170,6 +182,7 @@ Siri and Spotlight phrases have no Android counterpart here, and the shortcuts a
 
 The computer's list of systems has no Android (`deviceSystemSchema` in `src/shared/devices.ts`), so the app says it is an iPhone: it pairs and says hello with `system: "ios"` as a view.
 The computer needs no change, and its Devices list shows the phone as an iPhone.
+Its hello lists the changes it reads and sends (`HELLO_CHANGES` in `CardCarry.kt`): `card-annotations` and `choice-attachments` for a card's notes and a press that carries the field, `crew-grouping`, `automation-several-times` and `sign-in-return` for Settings, `removal-notice`, so a computer that removes the phone says so in a frame before it closes, and `catch-up-shown`, so the phone tells a computer that asks how long a catch-up took to show (a `shown` frame).
 The app keeps a P-256 key in the Android Keystore, presents it as a self-signed client certificate, and trusts the computer only by the key pin the join link names, over TLS 1.3 alone, as `docs/connection.md` describes.
 Frames longer than one message arrive in parts and are joined as `src/core/connection/frameParts.ts` sends them.
 
@@ -196,12 +209,20 @@ The connection (`Session`) is the iPhone's rules in smaller form (docs/ios.md, "
   The top bar and Settings' computer page say Live, Reaching your computer… or Out of reach.
   A computer that was in reach and is lost reads Reaching while the phone redials one second later every time; one never reached backs off 1, 2, 4 s and so on up to 15 (`redialWait`).
   The iPhone keeps saying Live for a quiet moment first; Android does not.
+- **Every address.**
+  Each dial tries all of the computer's addresses in the order `PhoneAddresses.preferred` gives, any Tailscale address first, starting each 1.5 s after the one before or as soon as that one fails, so an address that never answers does not hide one that does (`Session.dial`).
+  The first to open wins and the others are cut; a dial that opens none within 20 s waits and dials again.
+  A welcome names where the computer answers now, and the phone dials the address that answered, then those, then its earlier ones, for as long as the app runs (`refreshedRoutes`).
+- **The welcome's time limit.**
+  A connection that opens but sends no welcome within 10 s is cut and redialed (`WELCOME_LIMIT_MS`, the computer's `HOME_WELCOME_TIMEOUT_MS`).
 - **A dead path.**
   The connection pings every 10 s, so a path that died without a close fails within about 20 s and is redialed.
-  Bringing the app to the front, or a new network (`ConnectivityManager`), ends a wait between dials, and a kept connection that does not answer a small read within 5 s is cut and redialed (`Session.look`).
+  Bringing the app to the front, or Android's default network changing or being lost (`ConnectivityManager`), ends a wait between dials, and a kept connection that does not answer a small read within 5 s is cut and redialed (`Session.look`).
 - **Catching up.**
-  Android asks for no replay: each welcome reads the cards, the first mate's state, the task board and Activity again, and the lists keep what they showed until each read lands, so a card, task or feed line missed while away appears with no duplicate.
-  While that read runs after a return, the reach line says "Catching up on what was missed"; the iPhone's replay and its second wording ("reading everything again") are not built.
+  The hello names the phone's place in the computer's numbered pushes, and the welcome answers replay or reload (`Numbering`; `docs/connection.md`, "Catching up").
+  On a replay the pushes the phone missed follow in order and it reads nothing again; on a reload it reads the cards, the first mate's state, the last turn, Activity and the task board again, and the lists keep what they showed until each read lands, so a card, task or feed line missed while away appears with no duplicate.
+  A push that skips a number was lost on the way, so the phone drops its place, cuts the connection and the next welcome is a reload.
+  After a return, the reach line says "Catching up on what was missed" until the replay or the reads land; the iPhone's second wording for a reload ("reading everything again") is not built.
 - **Changes are sent once.**
   A change is refused while the computer is not Live.
   A frame the closed connection refused fails at once as not sent.
@@ -210,7 +231,7 @@ The connection (`Session`) is the iPhone's rules in smaller form (docs/ios.md, "
 - **A held steer.**
   A steer clears its box at the tap and stands at the end of the Crewmate tab's transcript marked Sending… until the transcript holds more of the captain's messages than it showed at the tap (`HeldSteer`), or 15 s pass.
   A refusal brings the words back to the box; an unconfirmed one does not, so it cannot be sent twice.
-  A reply under a card shows no Sending… yet; a message to the first mate stands in the last turn marked Sending… ("The message box").
+  A reply under a card stays in its field until the computer takes it, and a message to the first mate clears at the tap ("The message box"); neither shows a Sending… mark.
 
 ## One design system, read at build time
 
@@ -227,7 +248,7 @@ The catalog names values as `{name}`, so the app fills them by name rather than 
 
 ## Its tests
 
-JVM unit tests under `android/app/src/test/` run on Robolectric, with no emulator, and cover joining (the link's rules and the frames the computer sends in parts), Home's cards and what a choice carries, the rules for when a change may go, a task's record bar, Stop and Steer, Drop task's question and the channels they send on, the Crewmate tab's lines, the Now panel's grouping, what Settings keeps (the computers, the one shown, the Theme and the person's own color themes), the computer's welcome features and update (`HomeFeaturesTest`), the color themes (`AppearanceTest`), the Settings pages' reads and changes (`SettingsPagesTest`), the Google sign-in's loopback return (`SignInReturnTest`) and the kept list's rules (`KeptMacsTest`), and which cards are news for a notification, in what words and where a tap goes (`CardNewsTest`), and the widget's record, sizes and links and the shortcuts' words and sends (`GlanceTest`, `GlanceWidgetTest`, `ShortcutTest`).
+JVM unit tests under `android/app/src/test/` run on Robolectric, with no emulator, and cover joining (the link's rules and the frames the computer sends in parts), Home's cards and what a choice carries, the rules for when a change may go, a task's record bar, Stop and Steer, Drop task's question and the channels they send on, the Crewmate tab's lines, the Now panel's grouping, what Settings keeps (the computers, the one shown, the Theme and the person's own color themes), the computer's welcome features and update (`HomeFeaturesTest`), the color themes (`AppearanceTest`), the Settings pages' reads and changes (`SettingsPagesTest`), the Google sign-in's loopback return (`SignInReturnTest`) and the kept list's rules (`KeptMacsTest`), and which cards are news for a notification, in what words and where a tap goes (`CardNewsTest`), the widget's record, sizes and links and the shortcuts' words and sends (`GlanceTest`, `GlanceWidgetTest`, `ShortcutTest`), the pin trust against real certificates (`PinTrustTest`), the phone's place in the numbered pushes (`NumberingTest`), the order it dials addresses after a welcome (`RoutesTest`), the last turn's read (`LastTurnTest`), and the contract values its hello and catch-up read from `docs/contract.json` (`ContractTest`).
 The screens read their rules from those functions (`openStack`, `changeRefusal`, `answersWith`, `TaskControls`, `TaskCalls`), so a test that breaks is a behavior that changed.
 Run them with `./gradlew testDebugUnitTest` from `android/`.
 `.github/workflows/android.yml` builds the app and runs them on each pushed task branch and pull request that touches `android/` or a file its build reads; nothing else waits on it.
