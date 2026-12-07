@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -51,15 +52,26 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     // Built when first dialed: the sample never needs the phone's key or the network.
     private val transport by lazy { PinnedTransport(mac.pin, pairing = false) }
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
+    /** Where the phone dials its computer, the address that answered last first; a welcome refreshes it. */
+    private var routes: List<String> = mac.addresses
+    /** Told when a welcome changed where the computer answers, so the kept record follows. */
+    var onRoutes: (List<String>) -> Unit = {}
+    private val numbering = Numbering()
+    /** Every first read has answered since the last reload, so a replaying welcome needs none of them again. */
+    private var primed = false
+    private var helloSent = 0L
+    private var shownSent = false
+    /** The contract changes the computer's last welcome named. */
+    private var homeChanges: Set<String> = emptySet()
+    /** The computer took this phone off its list on this connection; nothing redials it. */
+    @Volatile private var removedHere = false
     private var loop: Job? = null
     private var nextId = 0
     private val pending = mutableMapOf<Int, CompletableDeferred<Any?>>()
     private var boardSeq = -1.0
 
     var reach by mutableStateOf(Reach.Reaching); private set
-    /** Whether the computer was in reach on this connection's last turn, so its loss redials at once instead of backing off. */
-    private var welcomed = false
     private var everLive = false
     /** Woken to end the wait between dials: the app came back to the front or the network changed. */
     private var wake = CompletableDeferred<Unit>()
@@ -109,15 +121,16 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         loop = scope.launch {
             var wait = 500L
             while (true) {
-                val closed = CompletableDeferred<Unit>()
+                failPending()
+                access = "read"; firstmateBusy = false
                 reach = if (reach == Reach.Live) Reach.Reaching else reach
-                open(closed)
-                closed.await()
+                val dialed = dial(PhoneAddresses.preferred(routes))
+                val welcomed = dialed != null && serve(dialed)
+                if (removedHere) return@launch
                 failPending()
                 // A connection that was in reach is redialed after a short pause and still reads Reaching; one that never was backs off.
                 wait = redialWait(welcomed, wait)
                 reach = if (welcomed) Reach.Reaching else Reach.OutOfReach
-                welcomed = false
                 wake = CompletableDeferred()
                 withTimeoutOrNull(wait) { wake.await() }
             }
@@ -147,10 +160,24 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         }
     }
 
+    /**
+     * Android tells the app when its default network changes - Wi-Fi to mobile data, a VPN such as Tailscale coming up or
+     * going - and when it is lost. Either may leave a kept connection on a path that no longer carries it, so the phone
+     * looks at once instead of waiting for the pings to find it.
+     */
     private fun watchNetwork() {
         if (network != null) return
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { scope.launch { look() } }
+            private var current: Network? = null
+            override fun onAvailable(network: Network) {
+                val changed = current != null && current != network
+                current = network
+                scope.launch { if (changed || reach != Reach.Live) look() }
+            }
+            override fun onLost(network: Network) {
+                if (current == network) current = null
+                scope.launch { look() }
+            }
         }
         if (runCatching { context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback) }.isSuccess) network = callback
     }
@@ -161,37 +188,82 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         pending.clear()
     }
 
-    private suspend fun open(closed: CompletableDeferred<Unit>) {
-        val address = mac.addresses.firstOrNull() ?: return closed.complete(Unit).let { }
-        val request = runCatching { Request.Builder().url(transport.url(address, PinnedTransport.CONNECTION_PATH, websocket = true)).build() }
-            .getOrElse { closed.complete(Unit); return }
-        withContext(Dispatchers.IO) {
-            socket = transport.client.newWebSocket(request, object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    webSocket.send(hello().toString())
-                }
-                private val parts = FrameParts()
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    // A frame past one message arrives as a `parts` header then its pieces (src/core/connection/frameParts.ts).
-                    val whole = runCatching { parts.read(text) }.getOrElse { webSocket.close(4400, null); return } ?: return
-                    val frame = runCatching { JSONObject(whole) }.getOrElse { webSocket.close(4400, null); return }
-                    scope.launch { if (socket === webSocket) hear(frame) }
-                }
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    webSocket.close(code, null)
-                    if (code == 4401 && !leaving) scope.launch { onRemoved() }
-                    closed.complete(Unit)
-                }
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.complete(Unit) }
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.complete(Unit) }
-            })
+    /**
+     * One dial to the computer: each of its addresses in the order the phone prefers them, each started [DIAL_STAGGER_MS]
+     * after the one before or as soon as that one fails, so an address that never answers does not hide one that does. The
+     * first to open wins and the others are cut; null when none opened within [DIAL_LIMIT_MS].
+     */
+    private suspend fun dial(addresses: List<String>): Dialed? = coroutineScope {
+        val winner = CompletableDeferred<Dialed?>()
+        val tried = java.util.Collections.synchronizedList(mutableListOf<Dialed>())
+        val starting = launch(Dispatchers.IO) {
+            for (address in addresses) {
+                if (winner.isCompleted) break
+                val request = runCatching { Request.Builder().url(transport.url(address, PinnedTransport.CONNECTION_PATH, websocket = true)).build() }
+                    .getOrNull() ?: continue
+                val attempt = Dialed(address, winner)
+                tried += attempt
+                attempt.socket = transport.client.newWebSocket(request, attempt)
+                withTimeoutOrNull(DIAL_STAGGER_MS) { attempt.ended.await() }
+            }
+            tried.toList().forEach { it.ended.await() }
+            winner.complete(null)
         }
+        val won = withTimeoutOrNull(DIAL_LIMIT_MS) { winner.await() }
+        starting.cancel()
+        winner.complete(null)
+        tried.toList().filter { it !== won }.forEach { it.socket?.cancel() }
+        won
+    }
+
+    /**
+     * Greets an opened connection and hears it until it ends; true when the computer welcomed this phone on it. A computer
+     * that opens but sends no welcome within [WELCOME_LIMIT_MS] is cut (`HOME_WELCOME_TIMEOUT_MS`).
+     */
+    private suspend fun serve(dialed: Dialed): Boolean {
+        val opened = dialed.socket ?: return false
+        socket = opened
+        helloSent = System.currentTimeMillis()
+        shownSent = false
+        if (!opened.send(hello().toString())) { opened.cancel(); return false }
+        if (withTimeoutOrNull(WELCOME_LIMIT_MS) { dialed.welcomed.await() } == null) opened.cancel()
+        val code = dialed.ended.await()
+        if (socket === opened) socket = null
+        // The computer took this phone off its list (`unpaired`): this computer alone is forgotten.
+        if (code == 4401 && !leaving && !removedHere) { removedHere = true; onRemoved() }
+        return dialed.welcomed.isCompleted
+    }
+
+    /** One address's connection attempt; once it wins the dial, its frames are this phone's to hear. */
+    private inner class Dialed(val address: String, private val winner: CompletableDeferred<Dialed?>) : WebSocketListener() {
+        @Volatile var socket: WebSocket? = null
+        /** The close code the computer gave, or null when the connection failed without one. */
+        val ended = CompletableDeferred<Int?>()
+        val welcomed = CompletableDeferred<Unit>()
+        private val parts = FrameParts()
+
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            socket = webSocket
+            if (!winner.complete(this)) webSocket.cancel()
+        }
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            // A frame past one message arrives as a `parts` header then its pieces (src/core/connection/frameParts.ts).
+            val whole = runCatching { parts.read(text) }.getOrElse { webSocket.close(4400, null); return } ?: return
+            val frame = runCatching { JSONObject(whole) }.getOrElse { webSocket.close(4400, null); return }
+            scope.launch { if (socket === webSocket && this@Session.socket === webSocket) hear(frame, this@Dialed) }
+        }
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(code, null)
+            ended.complete(code)
+        }
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { ended.complete(null) }
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ended.complete(code) }
     }
 
     /** One frame to the computer: the socket's, or the sample's answers, heard in order on the next turn of the main loop. */
     private fun transmit(text: String): Boolean {
         if (sample == null) return socket?.send(text) ?: false
-        scope.launch { sample.hear(text).forEach { hear(it) } }
+        scope.launch { sample.hear(text).forEach { hear(it, null) } }
         return true
     }
 
@@ -200,32 +272,63 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         // The computer's list of systems has no Android, so this phone says it is the one phone system it knows.
         .put("system", "ios").put("spellings", JSONArray(listOf("inf"))).put("changes", JSONArray(HELLO_CHANGES))
         .put("appVersion", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
+        .apply { numbering.cursor()?.let { put("cursor", it) } }
 
-    private suspend fun hear(frame: JSONObject) {
+    private suspend fun hear(frame: JSONObject, from: Dialed?) {
         lastHeard = System.currentTimeMillis()
         when (frame.optString("t")) {
             "welcome" -> {
+                val catchUp = if (sample != null) Numbering.CatchUp.Reload else numbering.welcome(frame) ?: run { socket?.cancel(); return }
                 access = if (frame.optString("access") == "full") "full" else "read"
                 home = homeReads(frame)
                 features = HomeFeatures.of(frame)
+                homeChanges = frame.changeNames()
                 if (!features.groupsCrew) crewGrouping = "computer"
                 if (!features.updates) homeUpdate = null
                 frame.optString("name").takeIf { it.isNotEmpty() }?.let { computerName = it }
-                welcomed = true
-                // A return after the computer was in reach reads everything again; the lists keep what they showed until each read lands.
+                // The welcome names where the computer answers now; the phone keeps them, the address that answered first.
+                if (from != null) frame.optJSONArray("addresses")?.let { offered ->
+                    val next = refreshedRoutes(from.address, (0 until offered.length()).map { offered.optString(it) }, routes)
+                    if (next != routes) { routes = next; onRoutes(next) }
+                }
+                from?.welcomed?.complete(Unit)
+                // A return after the computer was in reach shows what it held until the catch-up lands.
                 catchingUp = everLive
                 everLive = true
                 reach = Reach.Live
-                scope.launch { readAll(); catchingUp = false }
+                if (catchUp == Numbering.CatchUp.Replay && primed) {
+                    // The pushes it missed follow, in order: the phone reads nothing again (docs/connection.md, "Catching up").
+                    if (numbering.caughtUp) caughtUp()
+                } else {
+                    primed = false
+                    scope.launch {
+                        val all = readAll()
+                        if (all) primed = true
+                        caughtUp()
+                    }
+                }
             }
             "result" -> {
                 val waiter = pending.remove(frame.optInt("id", -1)) ?: return
                 if (frame.optBoolean("ok")) waiter.complete(frame.opt("value"))
                 else waiter.completeExceptionally(PhoneError(R.string.phoneSessionChangeFailed, frame.optString("error")))
             }
-            "push" -> push(frame.optString("channel"), frame.opt("payload"))
-            "unpaired" -> if (!leaving) onRemoved()
+            "push" -> {
+                // A push that skips a number was lost on the way: the phone reconnects and reads everything again.
+                if (sample == null && !numbering.push(frame.optLong("seq", -1))) { socket?.cancel(); return }
+                push(frame.optString("channel"), frame.opt("payload"))
+                if (catchingUp && primed && numbering.caughtUp) caughtUp()
+            }
+            "unpaired" -> if (!leaving && !removedHere) { removedHere = true; socket?.close(1000, null); onRemoved() }
         }
+    }
+
+    /** The catch-up has landed: the screens stop saying so, and a computer that asks hears how long it took to show. */
+    private fun caughtUp() {
+        catchingUp = false
+        if (shownSent || sample != null || CATCH_UP_SHOWN !in homeChanges) return
+        shownSent = true
+        socket?.send(JSONObject().put("t", "shown").put("ms", (System.currentTimeMillis() - helloSent).coerceAtLeast(0)).toString())
     }
 
     private fun push(channel: String, payload: Any?) {
@@ -239,8 +342,11 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
             "inf:app:sign-in-page" -> (payload as? JSONObject)?.let { onSignInPage?.invoke(it) }
             "inf:app:sign-in-ended" -> (payload as? JSONObject)?.optString("id")?.let { onSignInEnded?.invoke(it) }
             "inf:event" -> {
-                if ((payload as? JSONObject)?.optString("type") in SettingsPages.EVENTS) settingsRevision++
-                (payload as? JSONObject)?.takeIf { it.optString("type") == "firstmate_state" && it.has("busy") }?.let { firstmateBusy = it.optBoolean("busy") }
+                val type = (payload as? JSONObject)?.optString("type")
+                if (type in SettingsPages.EVENTS) settingsRevision++
+                (payload as? JSONObject)?.takeIf { type == "firstmate_state" && it.has("busy") }?.let { firstmateBusy = it.optBoolean("busy") }
+                // The last turn changes when the captain's words land, when the first mate replies and when its turn starts or ends.
+                if (type in LAST_TURN_EVENTS) scope.launch { runCatching { readLastTurn() } }
                 scope.launch { runCatching { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) } }
             }
         }
@@ -250,6 +356,27 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         val id = thread.optString("cardId").ifEmpty { return }
         threadPushes.pushed(id)
         threads[id] = thread.optJSONArray("messages")?.objects() ?: emptyList()
+    }
+
+    /** The conversation's last turn as the computer keeps it (`inf:conversation:last-turn`): the captain's words and the reply. */
+    var lastTurn by mutableStateOf<LastTurn?>(null); private set
+
+    suspend fun readLastTurn() {
+        lastTurn = LastTurn.of(invoke("inf:conversation:last-turn", JSONArray()) as? JSONObject)
+    }
+
+    /**
+     * Words, and any photos, to the first mate (`inf:converse`). Plain words go as a string, which a phone that only reads
+     * may still send (`READ_ONLY_ASKS`); with photos it is a change. Sent once: a lost answer reads as unconfirmed.
+     */
+    suspend fun converse(words: String, photos: List<JSONObject>) {
+        if (photos.isEmpty()) {
+            if (reach != Reach.Live) throw PhoneError(R.string.phoneJoinUnavailable)
+            try { invoke("inf:converse", JSONArray().put(words)) } catch (_: TimeoutCancellationException) { throw PhoneError(R.string.phoneJoinUnconfirmed) }
+        } else {
+            change("inf:converse", JSONArray().put(JSONObject().put("text", words).put("images", JSONArray(photos))))
+        }
+        runCatching { readLastTurn() }
     }
 
     /** Reads a card's thread once; a push that arrives while the read is out is newer than it and stays. */
@@ -293,12 +420,14 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         return answer.optJSONArray("themes")?.objects()?.mapNotNull(com.getinfinitary.android.ui.OwnTheme::of)
     }
 
-    private suspend fun readAll() {
-        runCatching { setCards(invoke("inf:cards:list", JSONArray()) as JSONArray) }
-        runCatching { firstmateBusy = (invoke("inf:conversation:state", JSONArray()) as? JSONObject)?.optBoolean("busy") ?: false }
-        runCatching { setBoard(invoke("inf:tasks:board", JSONArray().put(JSONObject().put("closed", false))) as JSONObject) }
-        runCatching { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) }
-    }
+    /** The reads a reload asks first, the board last (`initialReads` on the iPhone); true when every one answered. */
+    private suspend fun readAll(): Boolean = listOf(
+        runCatching { setCards(invoke("inf:cards:list", JSONArray()) as JSONArray) },
+        runCatching { firstmateBusy = (invoke("inf:conversation:state", JSONArray()) as? JSONObject)?.optBoolean("busy") ?: false },
+        runCatching { readLastTurn() },
+        runCatching { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) },
+        runCatching { setBoard(invoke("inf:tasks:board", JSONArray().put(JSONObject().put("closed", false))) as JSONObject) },
+    ).all { it.isSuccess }
 
     private fun setCards(list: JSONArray) {
         val all = list.objects()
@@ -383,6 +512,14 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         const val VIEW_FLOOR = 15
         /** How long a kept connection has to answer a small read when the app returns or the network changes. */
         const val LOOK_MS = 5_000L
+        /** The first mate's events after which its last turn reads differently (src/shared/events.ts). */
+        val LAST_TURN_EVENTS = setOf("user_turn", "firstmate_reply", "firstmate_state", "turn_end")
+        /** How long one address has before the next is tried beside it. */
+        const val DIAL_STAGGER_MS = 1_500L
+        /** A dial's whole round: the pinned TLS dial and the upgrade (`HOME_DIAL_TIMEOUT_MS`, twice over for a later address). */
+        const val DIAL_LIMIT_MS = 20_000L
+        /** `HOME_WELCOME_TIMEOUT_MS`: how long an opened connection has to say welcome. */
+        const val WELCOME_LIMIT_MS = 10_000L
         val deviceName: String get() = (Build.MODEL ?: "Android").trim().take(64).ifEmpty { "Android" }
     }
 }
@@ -402,3 +539,8 @@ fun changeRefusal(reach: Reach, access: String): Int? = when {
 }
 
 fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+/** The contract changes a welcome names, in `changes` and `laterChanges` read as one list. */
+fun JSONObject.changeNames(): Set<String> = listOf("changes", "laterChanges").flatMap { field ->
+    optJSONArray(field)?.let { list -> (0 until list.length()).map { list.optString(it) } } ?: emptyList()
+}.toSet()

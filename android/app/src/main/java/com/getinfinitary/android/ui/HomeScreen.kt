@@ -1,6 +1,13 @@
 package com.getinfinitary.android.ui
 
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import com.getinfinitary.android.net.LastTurn
+import com.getinfinitary.android.net.Round
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -340,28 +347,74 @@ fun Capsule(
     }
 }
 
-/** The message box: words to the first mate, the way the Mac's composer sends them. */
+/**
+ * The message box: the conversation's last turn above it, then words and photos to the first mate, the way the Mac's
+ * composer sends them (docs/android.md, "The message box"). A send clears the box at the tap; a refusal puts the words
+ * and photos back in front of anything typed since.
+ */
 @Composable
 private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
+    var photos by remember { mutableStateOf<List<PhonePhoto>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     // The widget's message box only opens Home ready to type (docs/android.md, "The widget and the shortcuts").
     val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { if (focus) { runCatching { focuser.requestFocus() }; onFocused() } }
+    val live = session.reach == com.getinfinitary.android.net.Reach.Live
     Column(Modifier.padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)) {
+        session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy) }
         notice?.let { Callout(it) }
+        if (photos.isNotEmpty()) PhotoStrip(photos, !sending) { gone -> photos = photos.filterNot { it.id == gone.id } }
         Capsule(text, { text = it }, stringResource(R.string.phoneComposerPlaceholder), stringResource(R.string.phoneCommonSend), focuser = focuser,
-            enabled = !sending && session.reach == com.getinfinitary.android.net.Reach.Live) {
+            enabled = !sending && live, canSend = text.isNotBlank() || photos.isNotEmpty(),
+            leading = {
+                PhotoButton(PhonePhoto.MAX_PHOTOS - photos.size, !sending && live, { photos = (photos + it).take(PhonePhoto.MAX_PHOTOS) }) { notice = it }
+            }) {
             val words = text
+            val sent = photos
+            text = ""; photos = emptyList()
             scope.launch {
                 sending = true; notice = null
-                runCatching { session.invoke("inf:converse", JSONArray().put(JSONObject().put("text", words))) }
-                    .onSuccess { text = "" }
-                    .onFailure { notice = (it as? PhoneError)?.let { error -> error.detail ?: context.getString(error.words) } ?: context.getString(R.string.phoneSessionChangeFailed) }
+                runCatching { session.converse(words.trim(), sent.map { it.wire() }) }
+                    .onFailure {
+                        text = if (text.isBlank()) words else "$words\n$text"
+                        photos = (sent + photos).take(PhonePhoto.MAX_PHOTOS)
+                        notice = (it as? PhoneError)?.let { error -> error.detail ?: context.getString(error.words) } ?: context.getString(R.string.phoneSessionChangeFailed)
+                    }
                 sending = false
+            }
+        }
+    }
+}
+
+/** The last two rounds, the older at half strength: the captain's words on the right, the first mate's reply on the left. */
+@Composable
+private fun LastTurnStrip(turn: LastTurn, busy: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(bottom = DesignTokens.space3).testTag("last-turn"), verticalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
+        turn.previous?.let { RoundRows(it, working = false, Modifier.alpha(0.5f)) }
+        RoundRows(turn.newest, working = busy && turn.newest.reply == null)
+    }
+}
+
+@Composable
+private fun RoundRows(round: Round, working: Boolean, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Text(round.you.ifBlank { stringResource(R.string.phoneComposerPictureOnly) }, style = Type.callout, color = palette.text, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(0.75f).wrapContentWidth(Alignment.End)
+                    .background(palette.raised, RoundedCornerShape(14.dp)).padding(horizontal = DesignTokens.space3, vertical = 4.dp))
+        }
+        val reply = round.reply ?: if (working) stringResource(R.string.phoneComposerWorking) else null
+        reply?.let {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tesseract(Modifier.size(18.dp))
+                Spacer(Modifier.width(DesignTokens.space2))
+                Text(it, style = Type.callout, color = if (round.problem) palette.danger else palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

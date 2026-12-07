@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +56,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * First launch: the welcome, then the two ways in as rows in one list - Scan the code and Paste its link - as the
- * iPhone shows them. A link opened from elsewhere arrives as [incoming] and joins straight away.
+ * iPhone shows them. A link opened from elsewhere arrives as [incoming]. Every link, scanned, pasted or opened by
+ * another app, joins only once the person confirms the computer it names, so a page cannot pair the phone unseen.
  */
 @Composable
 fun JoinScreen(incoming: String?, removed: Boolean, onCancel: (() -> Unit)? = null, onSample: (() -> Unit)? = null, onJoined: (JoinedMac) -> Unit) {
@@ -65,14 +68,19 @@ fun JoinScreen(incoming: String?, removed: Boolean, onCancel: (() -> Unit)? = nu
     var problem by remember { mutableStateOf<String?>(null) }
     var pasting by remember { mutableStateOf(false) }
     var addressing by remember { mutableStateOf(false) }
+    var proposal by remember { mutableStateOf<JoinLink?>(null) }
 
-    fun join(text: String) {
+    fun propose(text: String) {
         problem = null
-        val link = try {
+        proposal = try {
             JoinLink.parse(text, R.string.phoneJoinLinkDamaged, R.string.phoneJoinLinkUnsupported)
         } catch (error: PhoneError) {
-            problem = context.getString(error.words); return
+            problem = context.getString(error.words); null
         }
+    }
+
+    fun join(link: JoinLink) {
+        proposal = null
         joining = true
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { PinnedTransport(link.pin, pairing = true).pair(link, Session.deviceName) } }
@@ -82,7 +90,7 @@ fun JoinScreen(incoming: String?, removed: Boolean, onCancel: (() -> Unit)? = nu
         }
     }
 
-    remember(incoming) { incoming?.let(::join); 0 }
+    remember(incoming) { incoming?.let(::propose); 0 }
 
     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(
@@ -108,7 +116,7 @@ fun JoinScreen(incoming: String?, removed: Boolean, onCancel: (() -> Unit)? = nu
                     WayIn(Icons.scan, stringResource(R.string.phoneJoinScanTitle), stringResource(R.string.phoneJoinScanLine)) {
                         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                         GmsBarcodeScanning.getClient(context, options).startScan()
-                            .addOnSuccessListener { code -> code.rawValue?.let(::join) }
+                            .addOnSuccessListener { code -> code.rawValue?.let(::propose) }
                             .addOnFailureListener { problem = context.getString(R.string.phoneJoinCameraFailed) }
                     }
                     HorizontalDivider(color = palette.line)
@@ -132,8 +140,27 @@ fun JoinScreen(incoming: String?, removed: Boolean, onCancel: (() -> Unit)? = nu
             }
         }
     }
-    if (pasting) PasteSheet(onDismiss = { pasting = false }) { pasting = false; join(it) }
+    if (pasting) PasteSheet(onDismiss = { pasting = false }) { pasting = false; propose(it) }
+    proposal?.let { link -> ConfirmJoin(link.computer, onCancel = { proposal = null }) { join(link) } }
     if (addressing) AddressSheet(onDismiss = { addressing = false }) { addressing = false; onJoined(it) }
+}
+
+/** The iPhone's join alert: the computer the link names, Join beside Cancel, and the line asking to join only your own. */
+@Composable
+private fun ConfirmJoin(computer: String, onCancel: () -> Unit, onJoin: () -> Unit) {
+    val palette = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = palette.panel,
+        title = { Text(words(R.string.phoneJoinConfirmTitleNamed, "computer" to computer), style = Type.headline, color = palette.text) },
+        text = { Text(stringResource(R.string.phoneJoinConfirmLine), style = Type.callout, color = palette.secondary) },
+        confirmButton = {
+            TextButton(onJoin, Modifier.testTag("confirm-join")) {
+                Text(words(R.string.phoneJoinConfirmNamed, "computer" to computer), color = palette.accent)
+            }
+        },
+        dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.phoneCommonCancel), color = palette.secondary) } },
+    )
 }
 
 @Composable

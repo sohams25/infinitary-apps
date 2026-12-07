@@ -10,9 +10,17 @@ import org.json.JSONObject
 
 /**
  * The changes this phone's hello lists: the computer reads them to send it notes in a thread, to take a press that carries
- * the field, to answer an automation that runs at several times, to group its crew as asked and to take a sign-in's return.
+ * the field, to answer an automation that runs at several times, to group its crew as asked, to take a sign-in's return,
+ * to say a removal as a frame before it closes and to hear how long a catch-up took to show (src/shared/connection.ts).
  */
-val HELLO_CHANGES = listOf("card-annotations", "choice-attachments", "crew-grouping", "automation-several-times", "sign-in-return")
+val HELLO_CHANGES = listOf(
+    "card-annotations", "choice-attachments", "crew-grouping", "automation-several-times", "sign-in-return", REMOVAL_NOTICE, CATCH_UP_SHOWN,
+)
+
+/** `REMOVAL_NOTICE` in src/shared/connection.ts. */
+const val REMOVAL_NOTICE = "removal-notice"
+/** `CATCH_UP_SHOWN` in src/shared/connection.ts. */
+const val CATCH_UP_SHOWN = "catch-up-shown"
 
 private const val CARD_ANNOTATIONS = "card-annotations"
 private const val CHOICE_ATTACHMENTS = "choice-attachments"

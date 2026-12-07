@@ -16,6 +16,9 @@ phoneJoinInvalidReply
 phoneJoinCameraFailed
 phoneJoinRemovedTitle
 phoneJoinRemovedLine
+phoneJoinConfirmTitleNamed
+phoneJoinConfirmNamed
+phoneJoinConfirmLine
 phonePairUpdateMac
 phonePairLinkSpent
 phonePairRefused
@@ -423,3 +426,5 @@ viewGoogleUpdateThere
 phoneSettingsDevices
 phoneSettingsComputerSummary
 phoneSettingsThisPhoneInline
+phoneComposerPictureOnly
+phoneComposerWorking
