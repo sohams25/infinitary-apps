@@ -136,12 +136,6 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     val dark = LocalDark.current
     var height by remember { mutableIntStateOf(48) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var reply by remember { mutableStateOf("") }
-    // What else waits in the field: pictures and queued notes, kept with the card's draft while it pages (`PhoneCardPane`).
-    var photos by remember { mutableStateOf<List<PhonePhoto>>(emptyList()) }
-    var notes by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var pointAt by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<NotePick?>(null) }
     var noteFailures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val draftTo by rememberUpdatedState(onDraft)
@@ -150,13 +144,15 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     val web = remember(card.optString("id"), card.optString("body"), card.optJSONArray("actions")?.toString(), card.opt("offerId")?.toString()) {
         CardWebView(context, session, card).apply {
             onHeight = { height = it }
-            beginChange = { if (busy) false else { busy = true; true } }
-            endChange = { busy = false }
             // Set before the body mounts: a body links task keys only when a press on one has somewhere to go.
             this.onDraft = { draftTo(it) }
             this.onTask = { taskTo(it) }
         }
     }
+    // What waits in the field and the card's one change at a time, kept with the card while it pages (`PhoneCardPane`).
+    val drawn by rememberUpdatedState(web)
+    val answer = remember(card.optString("id")) { CardAnswer(card.optString("id"), { drawn }, session::ask) }
+    val busy = answer.busy
     DisposableEffect(web) { onDispose { web.close() } }
     val colors = LocalColorTheme.current
     LaunchedEffect(web) { web.load(if (dark) "dark" else "light", colors) }
@@ -177,88 +173,34 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     LaunchedEffect(thread?.size, showsBack) { if (thread != null) side.heard(thread.size, showsBack) }
 
     val takesNotes = takesReplies(card) && session.home.cardNotes
-    val carry = carryOf(photos.size, notes.size, session.home.choiceAttachments)
+    val carry = answer.carry(session.home.choiceAttachments)
     // The body lights what Point at, the queue and the open note say, and tells the card what the person picked.
     SideEffect {
+        web.lock = answer
         web.annotates = takesNotes
         web.onAnnotate = { note, _, _ ->
             if (takesNotes && !busy && pick?.comment.isNullOrEmpty()) {
                 if (showsBack) side.turn(false, messages.size, offer)
-                pointAt = false
-                pick = NotePick(note, note.optString("comment"), notes.any { sameNote(it, note) })
+                answer.pointAt = false
+                pick = NotePick(note, note.optString("comment"), answer.notes.any { sameNote(it, note) })
             }
         }
-        web.onPointExit = { pointAt = false }
+        web.onPointExit = { answer.pointAt = false }
         web.onMacOnly = { notice = context.getString(R.string.phoneCardWebMacOnly).fill("computer" to session.computerName) }
     }
-    LaunchedEffect(web.drawn, takesNotes, pointAt, notes, pick?.note) {
-        if (takesNotes) web.annotate(pointAt && pick == null, notes, pick?.note) else web.annotate(false, emptyList(), null)
+    LaunchedEffect(web.drawn, takesNotes, answer.pointAt, answer.notes, pick?.note) {
+        if (takesNotes) web.annotate(answer.pointAt && pick == null, answer.notes, pick?.note) else web.annotate(false, emptyList(), null)
     }
-
-    fun failed(error: Throwable) {
-        notice = (error as? PhoneError)?.let { it.detail ?: context.getString(it.words) } ?: context.getString(R.string.phoneCardWebNoAnswer)
+    val failure = answer.problem?.let { error ->
+        (error as? PhoneError)?.let { it.detail ?: context.getString(it.words) } ?: context.getString(R.string.phoneCardWebNoAnswer)
     }
+    fun pressing(send: suspend () -> Unit) { notice = null; scope.launch { send() } }
 
     fun choose(action: JSONObject) {
         val kind = action.optJSONObject("effect")?.optString("kind")
         // A choice that opens something on the computer, such as its settings, is done there.
         if (kind == "open" || kind == "host") { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName); return }
-        scope.launch {
-            busy = true; notice = null
-            runCatching {
-                val reading = web.collect()
-                if (action.optBoolean("default") && reading.opt("answered") != reading.opt("of")) {
-                    throw PhoneError(R.string.phoneCardsAnswerRequiredFirst)
-                }
-                val answers = answersWith(reading, reply)
-                // A computer that takes the field's pictures and notes gets them in the same press; an older one waits (`carry.holds`).
-                val held = if (carry.holds) emptyList<JSONObject>() to emptyList() else photos.map { it.wire() } to notes
-                session.ask(PhoneCardRequest.Act, JSONArray().put(card.optString("id")).put(action.optString("id")).put("chrome")
-                    .put(heldValue(answers, held.first, held.second)).put(web.submission(reading)))
-                reply = ""
-                if (!carry.holds) { photos = emptyList(); notes = emptyList() }
-            }.onFailure(::failed)
-            busy = false
-        }
-    }
-
-    /** A live note's one button, Got it or Done: the computer decides whether it reads the note or closes its task. */
-    fun pressNote() {
-        val words = reply
-        scope.launch {
-            busy = true; notice = null
-            runCatching {
-                val reading = web.collect()
-                val args = JSONArray().put(card.optString("id")).put(web.submission(reading))
-                val held = if (carry.holds) emptyList<JSONObject>() to emptyList() else photos.map { it.wire() } to notes
-                if (words.isNotBlank() || held.first.isNotEmpty() || held.second.isNotEmpty()) {
-                    val written = if (words.isBlank()) JSONArray() else JSONArray().put(JSONObject().put("name", ANYTHING_ELSE).put("values", JSONArray())
-                        .put("changed", true).put("written", words))
-                    args.put(heldValue(written, held.first, held.second))
-                }
-                session.ask(PhoneCardRequest.NoteDone, args)
-                reply = ""
-                if (!carry.holds) { photos = emptyList(); notes = emptyList() }
-            }.onFailure(::failed)
-            busy = false
-        }
-    }
-
-    fun sendReply() {
-        val text = reply
-        val sending = photos.map { it.wire() } to notes
-        scope.launch {
-            busy = true; notice = null
-            runCatching {
-                val reading = web.collect()
-                // Every queued note goes with the words and pictures as one reply; a refusal leaves them all in the field.
-                session.ask(PhoneCardRequest.Reply, JSONArray().put(card.optString("id"))
-                    .put(addHeld(JSONObject().put("text", text).put("answers", reading.optJSONArray("answers") ?: JSONArray()), sending.first, sending.second))
-                    .put(web.submission(reading)))
-                reply = ""; photos = emptyList(); notes = emptyList(); pointAt = false
-            }.onFailure(::failed)
-            busy = false
-        }
+        pressing { answer.choose(action, session.home.choiceAttachments) }
     }
 
     // A phone on its side has no height for a body beside a fixed footer, so the whole card scrolls as one there.
@@ -290,22 +232,22 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
             LatestLine(messages, threadState(messages, side.readCount, working)) { side.turn(true, messages.size, offer) }
         }
         Column(Modifier.padding(horizontal = DesignTokens.space4).padding(bottom = DesignTokens.space4)) {
-            notice?.let { Callout(it) }
+            (notice ?: failure)?.let { Callout(it) }
             card.optJSONObject("attachment")?.let { attachment ->
                 BrowserStrip(session, attachment) { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName) }
             }
             pick?.let { open ->
                 NoteEditor(open, { words -> pick = open.copy(comment = words) }, { pick = null }) {
                     val written = withComment(open.note, open.comment)
-                    notes = queuing(written, notes)
+                    answer.notes = queuing(written, answer.notes)
                     noteFailures = noteFailures - noteId(open.note)
                     pick = null
-                    web.annotate(pointAt, notes, null, clearsSelection = written.has("span"))
+                    web.annotate(answer.pointAt, answer.notes, null, clearsSelection = written.has("span"))
                 }
                 Spacer(Modifier.height(DesignTokens.space2))
             }
-            if (notes.isNotEmpty()) {
-                QueuedNotes(notes, !busy && pick == null, noteFailures, onEdit = { note ->
+            if (answer.notes.isNotEmpty()) {
+                QueuedNotes(answer.notes, !busy && pick == null, noteFailures, onEdit = { note ->
                     scope.launch {
                         if (showsBack) side.turn(false, messages.size, offer)
                         when (web.reveal(note)) {
@@ -314,9 +256,9 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
                             CardWebView.Reveal.Unavailable -> noteFailures = noteFailures + (noteId(note) to context.getString(R.string.cardNoteUnavailable))
                         }
                     }
-                }, onRemove = { note -> notes = notes.filterNot { sameNote(it, note) }; noteFailures = noteFailures - noteId(note) })
+                }, onRemove = { note -> answer.notes = answer.notes.filterNot { sameNote(it, note) }; noteFailures = noteFailures - noteId(note) })
             }
-            if (photos.isNotEmpty()) PhotoStrip(photos, !busy) { gone -> photos = photos.filterNot { it.id == gone.id } }
+            if (answer.photos.isNotEmpty()) PhotoStrip(answer.photos, !busy) { gone -> answer.photos = answer.photos.filterNot { it.id == gone.id } }
             CarryLine(carry)
             val actions = card.optJSONArray("actions")?.objects() ?: emptyList()
             if (actions.isNotEmpty()) {
@@ -337,20 +279,22 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
                 // The iPhone's rule: a live note without choices carries its own button, which the computer words.
                 card.optJSONObject("noteDone")?.optString("label")?.takeIf { it.isNotEmpty() }?.let { label ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        ChoiceButton(label, Choice.Primary, enabled = !busy && session.canChange && !carry.holds) { pressNote() }
+                        ChoiceButton(label, Choice.Primary, enabled = !busy && session.canChange && !carry.holds) {
+                            pressing { answer.pressNote(session.home.choiceAttachments) }
+                        }
                     }
                     Spacer(Modifier.height(DesignTokens.space3))
                 }
             }
             val canTake = takesReplies(card)
-            Capsule(reply, { reply = it }, stringResource(R.string.cardThreadReplyField), stringResource(R.string.phoneCardsSendReply),
-                enabled = !busy && session.canChange, canSend = replyFits(reply, photos.size, notes.size),
+            Capsule(answer.reply, { answer.reply = it }, stringResource(R.string.cardThreadReplyField), stringResource(R.string.phoneCardsSendReply),
+                enabled = !busy && session.canChange, canSend = replyFits(answer.reply, answer.photos.size, answer.notes.size),
                 leading = if (!canTake) null else ({
                     Row {
-                        PhotoButton(PhonePhoto.MAX_PHOTOS - photos.size, !busy, { photos = (photos + it).take(PhonePhoto.MAX_PHOTOS) }) { notice = it }
-                        if (takesNotes) PointButton(pointAt, !busy && pick == null) { pointAt = !pointAt }
+                        PhotoButton(PhonePhoto.MAX_PHOTOS - answer.photos.size, !busy, { answer.photos = (answer.photos + it).take(PhonePhoto.MAX_PHOTOS) }) { notice = it }
+                        if (takesNotes) PointButton(answer.pointAt, !busy && pick == null) { answer.pointAt = !answer.pointAt }
                     }
-                })) { sendReply() }
+                })) { pressing { answer.sendReply() } }
         }
       }
     }
@@ -460,12 +404,3 @@ private fun RoundRows(round: Round, working: Boolean, modifier: Modifier = Modif
         }
     }
 }
-
-/** What a choice carries: the card's answers, with the reply field's words as its Anything else answer when it holds any. */
-fun answersWith(reading: JSONObject, reply: String): JSONArray {
-    val answers = JSONArray(reading.optJSONArray("answers")?.objects()?.filter { it.optString("name") != ANYTHING_ELSE } ?: emptyList<JSONObject>())
-    if (reply.isNotBlank()) answers.put(JSONObject().put("name", ANYTHING_ELSE).put("values", JSONArray()).put("changed", true).put("written", reply))
-    return answers
-}
-
-private const val ANYTHING_ELSE = "anything_else"

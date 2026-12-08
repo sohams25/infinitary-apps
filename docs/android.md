@@ -123,6 +123,13 @@ The card's body stays drawn while the thread shows, so turning back rebuilds not
 A card revised since the person last saw it carries the revised line under its title (revised or rewritten, how many parts are new and how many removed), and its body draws a change bar by each new part.
 The rules live in `CardThread.kt`, which `CardThreadTest` holds.
 
+## Answering a card
+
+A card's footer choices, a live note's one button and its reply go through one `CardAnswer` (`ui/CardAnswer.kt`), which also holds what waits in the field: the reply's words, pictures, queued notes and Point at.
+Each press takes the card's one change at a time, reads the body's answers fresh, sends once and then clears the field as the iPhone does; a refusal leaves the field as it was and says why at the card's foot.
+A choice the card's body makes itself takes the same one change (`CardChangeLock`), so a double tap, or a body press while the footer is sending, never answers twice.
+`CardAnswerTest` holds these rules.
+
 ## Photos and notes on a card
 
 A card's reply field takes a photo from the library or the camera, and a card the first mate answers takes notes, each reaching the computer as on the iPhone ("Cards on the phone" in `docs/ios.md`).

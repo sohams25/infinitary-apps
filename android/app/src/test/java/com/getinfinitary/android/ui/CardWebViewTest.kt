@@ -118,22 +118,22 @@ class CardWebViewTest {
 
     @Test
     fun aBodyChoiceWaitsWhileTheCardsFooterIsSending() {
-        // The card's one change at a time is shared with its footer buttons (HomeScreen's beginChange), as the iPhone's is.
+        // The card's one change at a time is shared with its footer buttons (the card's CardAnswer), as the iPhone's is.
         started()
-        var busy = true
-        var ended = 0
-        val bridge = bridge(session.cards.first { it.getString("id") == "sample-photo" })
-        bridge.beginChange = { if (busy) false else { busy = true; true } }
-        bridge.endChange = { busy = false; ended++ }
+        val card = session.cards.first { it.getString("id") == "sample-photo" }
+        val footer = CardAnswer(card.getString("id"), { error("the footer sends nothing here") }, session::ask)
+        val bridge = bridge(card).apply { lock = footer }
         val press = JSONObject().put("type", "action").put("id", "sunflowers")
+        assertTrue(footer.begin())
         bridge.handle(1, press)
         assertEquals(CardBridge.CHOICE_IN_PROGRESS, answers.getValue(1).second)
-        busy = false
+        footer.end()
         bridge.handle(2, press)
+        // The body's press holds the footer until the computer answers it.
+        assertTrue(footer.busy)
         idle()
         assertNull(answers.getValue(2).second)
-        assertEquals(1, ended)
-        assertEquals(false, busy)
+        assertEquals(false, footer.busy)
     }
 
     @Test
