@@ -591,6 +591,8 @@
   "phoneSettingsApprovesSecretUses": "Gibt Geheimnisse frei",
   "phoneSettingsBack": "Zurück zu den Einstellungen",
   "phoneSettingsBackTo": "Zurück zu {place}",
+  "phoneSettingsBatteryAllow": "Im Hintergrund erlauben",
+  "phoneSettingsBatteryLimited": "Android kann Infinitary im Hintergrund anhalten, um Akku zu sparen. Eine Karte wartet dann, bis du die App öffnest.",
   "phoneSettingsCapabilityFull": "Beantwortet Karten, sendet Nachrichten und steuert Aufgaben auf deinem Computer.",
   "phoneSettingsCapabilityRead": "Liest Karten, Aktivität und Aufgaben. {update}",
   "phoneSettingsComputerSummary": "{computer} · {reach}",

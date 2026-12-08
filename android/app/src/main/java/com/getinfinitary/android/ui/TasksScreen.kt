@@ -72,54 +72,8 @@ object TaskCalls {
     fun start(id: String) = run(id, "start-task")
     fun stop(id: String) = "inf:task:interrupt" to JSONArray().put(id)
     fun steer(id: String, words: String) = "inf:task:steer" to JSONArray().put(id).put(words)
-}
-
-@Composable
-fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> Unit = {}, onShowCard: (String) -> Unit = {}) {
-    val palette = LocalPalette.current
-    var open by remember { mutableStateOf<String?>(null) }
-    // A widget tap's task opens once the board holds it, so a cold launch waits for the board; when it never does, the tap ends here.
-    LaunchedEffect(openTask, session.tasks.size, session.boardRead) {
-        if (openTask == null) return@LaunchedEffect
-        if (session.tasks.any { it.optString("id") == openTask }) { open = openTask; onTaskOpened() }
-        else if (session.boardRead) onTaskOpened()
-    }
-    val grouped = session.tasks.filter { it.isNull("parentId") || session.tasks.none { parent -> parent.optString("id") == it.optString("parentId") } }
-        .mapNotNull { task -> TaskGroup.of(task)?.let { it to task } }
-        .groupBy({ it.first }, { it.second })
-    if (grouped.isEmpty()) {
-        Text(stringResource(R.string.phoneTasksEmpty), style = Type.body, color = palette.secondary, modifier = Modifier.padding(DesignTokens.space5))
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(DesignTokens.space4)) {
-        for (group in TaskGroup.entries) {
-            val rows = grouped[group]?.sortedByDescending { it.optDouble("updatedAt") } ?: continue
-            item(key = group.name) {
-                Row(Modifier.padding(top = DesignTokens.space4, bottom = DesignTokens.space2), verticalAlignment = Alignment.CenterVertically) {
-                    Micro(stringResource(group.title), color = if (group == TaskGroup.Waiting) palette.warning else palette.muted)
-                    Text("  ${rows.size}", style = Type.micro, color = palette.muted)
-                }
-            }
-            items(rows, key = { it.optString("id") }) { task -> TaskRow(task, group) { open = task.optString("id") } }
-        }
-    }
-    open?.let { id -> session.tasks.firstOrNull { it.optString("id") == id }?.let { TaskSheet(session, it, onShowCard) { open = null } } }
-}
-
-@Composable
-private fun TaskRow(task: JSONObject, group: TaskGroup, onClick: () -> Unit) {
-    val palette = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(vertical = DesignTokens.space2),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignTokens.space3),
-    ) {
-        Dot(when (group) {
-            TaskGroup.Waiting -> palette.warning
-            TaskGroup.Working -> palette.accent
-            else -> palette.idle
-        })
-        Text(task.optString("key"), style = Type.data, color = palette.muted)
-        Text(task.optString("title"), style = Type.callout, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-    }
-    HorizontalDivider(color = palette.line)
+    /** `inf:task:pin`: Pin, or Unpin with false, at once (the Mac's board menu). */
+    fun pin(id: String, on: Boolean) = "inf:task:pin" to JSONArray().put(id).put(on)
+    /** A card put aside comes back on Home and every Mac (`inf:cards:minimize` with false). */
+    fun bringBack(cardId: String) = "inf:cards:minimize" to JSONArray().put(cardId).put(false)
 }

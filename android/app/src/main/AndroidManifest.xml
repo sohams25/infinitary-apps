@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The listening starts again after the phone restarts or the app is updated (`RestartReceiver`). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Settings → Devices asks once to leave Infinitary out of battery optimization, so the phone's maker does not
+         end its connection while it waits for cards (docs/android.md, "Card notifications"). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="false"
@@ -70,10 +75,16 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
         </provider>
-        <!-- Keeps the connection to the computer while the app is in the background, so a new card reaches the phone. -->
+        <!-- Keeps the connections to the kept computers while the app is in the background, so a new card reaches the phone. -->
         <service android:name=".NoticeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the phone's connection to its own computer, so a new card can raise a notification." />
+                android:value="Keeps the phone's connections to its own computers, so a new card can raise a notification." />
         </service>
+        <receiver android:name=".RestartReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -283,6 +283,8 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
                 val catchUp = if (sample != null) Numbering.CatchUp.Reload else numbering.welcome(frame) ?: run { socket?.cancel(); return }
                 access = if (frame.optString("access") == "full") "full" else "read"
                 home = homeReads(frame)
+                // Each connection's first board read leaves the closed rows out again, as the iPhone's welcome does.
+                closedRowsWanted = false
                 features = HomeFeatures.of(frame)
                 homeChanges = frame.changeNames()
                 if (!features.groupsCrew) crewGrouping = "computer"
@@ -453,7 +455,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         runCatching { firstmateBusy = (invoke("inf:conversation:state", JSONArray()) as? JSONObject)?.optBoolean("busy") ?: false },
         runCatching { readLastTurn() },
         runCatching { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) },
-        runCatching { setBoard(invoke("inf:tasks:board", JSONArray().put(JSONObject().put("closed", false))) as JSONObject) },
+        runCatching { setBoard(invoke("inf:tasks:board", boardArgs()) as JSONObject) },
     ).all { it.isSuccess }
 
     private fun setCards(list: JSONArray) {
@@ -476,16 +478,35 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         feed.clear(); feed.addAll(list.objects().withIndex().sortedWith(compareByDescending<IndexedValue<JSONObject>> { it.value.optDouble("at") }.thenByDescending { it.index }).map { it.value })
     }
 
+    /**
+     * The Done rows the first board read left out, by project (`closedLeftOut`, docs/task-retention.md, "A view's first
+     * board read"); Tasks counts them under Done until the whole board is read. Null once the board holds every row.
+     */
+    var closedLeftOut by mutableStateOf<JSONObject?>(null); private set
+    /** Tasks asked for the closed rows (Done opened, a search): every later board read is whole. */
+    private var closedRowsWanted = false
+
+    private fun boardArgs(): JSONArray = if (closedRowsWanted) JSONArray() else JSONArray().put(JSONObject().put("closed", false))
+
+    /** Reads the whole board once, closed rows included, when the first read left some out (`readClosedRows` on the iPhone). */
+    fun readClosedRows() {
+        if (closedRowsWanted) return
+        closedRowsWanted = true
+        if (closedLeftOut == null || socket == null) return
+        scope.launch { runCatching { setBoard(invoke("inf:tasks:board", boardArgs()) as JSONObject) } }
+    }
+
     private fun setBoard(board: JSONObject) {
         boardSeq = board.optDouble("seq", -1.0)
         boardRead = true
+        closedLeftOut = board.optJSONObject("closedLeftOut")
         tasks.clear(); tasks.addAll(board.optJSONArray("tasks")?.objects() ?: emptyList())
         projects.clear(); projects.addAll(board.optJSONArray("projects")?.objects() ?: emptyList())
     }
 
     private fun applyDelta(delta: JSONObject) {
         if (delta.optDouble("baseSeq") != boardSeq) {
-            scope.launch { runCatching { setBoard(invoke("inf:tasks:board", JSONArray().put(JSONObject().put("closed", false))) as JSONObject) } }
+            scope.launch { runCatching { setBoard(invoke("inf:tasks:board", boardArgs()) as JSONObject) } }
             return
         }
         boardSeq = delta.optDouble("seq")
@@ -494,7 +515,10 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         val byId = tasks.associateBy { it.optString("id") }.toMutableMap()
         removed.forEach(byId::remove)
         upserts.forEach { byId[it.optString("id")] = it }
-        tasks.clear(); tasks.addAll(byId.values)
+        // The Mac's board order, which the task list's ties fall back on: oldest first, then by id.
+        tasks.clear(); tasks.addAll(byId.values.sortedWith(compareBy<JSONObject> { it.optDouble("createdAt", 0.0) }.thenBy { it.optString("id") }))
+        // A row the delta brings or takes off is no longer one the first read left out (the Mac's `applyTaskBoardDelta`).
+        closedLeftOut = closedLeftOut?.let { left -> leftOutLess(left, removed + upserts.map { it.optString("id") }) }
         delta.optJSONArray("projects")?.let { projects.clear(); projects.addAll(it.objects()) }
     }
 
@@ -577,3 +601,15 @@ fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJ
 fun JSONObject.changeNames(): Set<String> = listOf("changes", "laterChanges").flatMap { field ->
     optJSONArray(field)?.let { list -> (0 until list.length()).map { list.optString(it) } } ?: emptyList()
 }.toSet()
+
+/** The left-out record less the rows named, with a project whose rows are all gone dropped. */
+internal fun leftOutLess(left: JSONObject, gone: Collection<String>): JSONObject {
+    val done = left.optJSONObject("done") ?: return left
+    val kept = JSONObject()
+    for (project in done.keys()) {
+        val ids = done.optJSONArray(project)?.let { array -> (0 until array.length()).map { array.optString(it) } } ?: continue
+        val still = ids.filter { it !in gone }
+        if (still.isNotEmpty()) kept.put(project, JSONArray(still))
+    }
+    return JSONObject().put("done", kept)
+}
