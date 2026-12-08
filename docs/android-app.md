@@ -180,6 +180,7 @@ The box clears at the tap and the field and photo button stay off until the comp
 A refusal puts the words and photos back in front of anything added since and says why above the field.
 Home reads its own height, the bars and the keyboard already taken out (`HomeRoom` in `HomeScreen.kt`): from 600 dp it shows the last two rounds, from 400 dp the newest alone, and below that none, so a keyboard that comes up counts as a shorter phone.
 A card shorter than 360 dp scrolls as one, its choices and reply field with its body, since a fixed foot would leave the body no room.
+While the keyboard is up for its reply, such a card keeps its reply field in view.
 The strip reads `inf:conversation:last-turn` with each welcome that reads everything again, after each send, and on each `user_turn`, `firstmate_reply`, `firstmate_state` and `turn_end` event (`LAST_TURN_EVENTS`), so a message sent from the Mac shows here too.
 It shows the last two rounds, the older at half strength: the captain's words in a grey bubble on the right, or "A picture" when the round has no words, and the first mate's reply line beside its mark on the left, in the danger color for a failed turn, or Working… while the first mate is in a turn that has not replied yet.
 The iPhone's Conversation, Revert and Edit, its struck-through taken-back message, its 15-second fade of the older round and its card rounds (`inf:conversation:thread`) are not built.
