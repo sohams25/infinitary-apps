@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,11 +78,18 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Home: the cards waiting on the captain, one at a time, a swipe to the next, and the message box under them. */
+/**
+ * Home: the cards waiting on the captain, one at a time, a swipe to the next, and the message box under them. A card body's
+ * draft starts the message box, and a task key it links opens that task's record ([onTask], with the key).
+ */
 @Composable
-fun HomeScreen(session: Session, openCard: String? = null, focusMessage: Boolean = false, onFocused: () -> Unit = {}, onOpened: () -> Unit = {}) {
+fun HomeScreen(
+    session: Session, openCard: String? = null, focusMessage: Boolean = false, onFocused: () -> Unit = {},
+    onTask: (String) -> Unit = {}, onOpened: () -> Unit = {},
+) {
     val palette = LocalPalette.current
     val stack = session.stack
+    var draft by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (stack.isEmpty()) {
@@ -101,7 +109,7 @@ fun HomeScreen(session: Session, openCard: String? = null, focusMessage: Boolean
                 Column {
                     HorizontalPager(pager, Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = DesignTokens.space4),
                         pageSpacing = DesignTokens.space3, key = { stack.getOrNull(it)?.optString("id") ?: it }) { index ->
-                        stack.getOrNull(index)?.let { CardPage(session, it) }
+                        stack.getOrNull(index)?.let { CardPage(session, it, onDraft = { words -> draft = words }, onTask = onTask) }
                     }
                     if (stack.size > 1) {
                         Text(words(R.string.phoneCardsPagerPosition, "position" to (pager.currentPage + 1).toString(), "total" to stack.size.toString()),
@@ -110,7 +118,7 @@ fun HomeScreen(session: Session, openCard: String? = null, focusMessage: Boolean
                 }
             }
         }
-        MessageBox(session, focusMessage, onFocused)
+        MessageBox(session, focusMessage, onFocused, draft) { draft = null }
     }
     // Once the computer's cards are read, a card that is not on the stack is not coming: the tap ends at Home.
     LaunchedEffect(openCard, session.cardsRead, stack.isEmpty()) {
@@ -120,7 +128,7 @@ fun HomeScreen(session: Session, openCard: String? = null, focusMessage: Boolean
 
 /** One card: its title, its body drawn by the card runtime, its choices in a row and a reply field under them. */
 @Composable
-private fun CardPage(session: Session, card: JSONObject) {
+private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Unit, onTask: (String) -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,12 +143,17 @@ private fun CardPage(session: Session, card: JSONObject) {
     var pointAt by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<NotePick?>(null) }
     var noteFailures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val draftTo by rememberUpdatedState(onDraft)
+    val taskTo by rememberUpdatedState(onTask)
     // A card whose actions or offer change is drawn afresh, so its buttons and what a press says are never stale.
     val web = remember(card.optString("id"), card.optString("body"), card.optJSONArray("actions")?.toString(), card.opt("offerId")?.toString()) {
         CardWebView(context, session, card).apply {
             onHeight = { height = it }
             beginChange = { if (busy) false else { busy = true; true } }
             endChange = { busy = false }
+            // Set before the body mounts: a body links task keys only when a press on one has somewhere to go.
+            this.onDraft = { draftTo(it) }
+            this.onTask = { taskTo(it) }
         }
     }
     DisposableEffect(web) { onDispose { web.close() } }
@@ -277,6 +290,9 @@ private fun CardPage(session: Session, card: JSONObject) {
         }
         Column(Modifier.padding(horizontal = DesignTokens.space4).padding(bottom = DesignTokens.space4)) {
             notice?.let { Callout(it) }
+            card.optJSONObject("attachment")?.let { attachment ->
+                BrowserStrip(session, attachment) { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName) }
+            }
             pick?.let { open ->
                 NoteEditor(open, { words -> pick = open.copy(comment = words) }, { pick = null }) {
                     val written = withComment(open.note, open.comment)
@@ -367,7 +383,7 @@ fun Capsule(
  * and photos back in front of anything typed since.
  */
 @Composable
-private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -> Unit = {}) {
+private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -> Unit = {}, draft: String? = null, onDrafted: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -377,6 +393,8 @@ private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -
     // The widget's message box only opens Home ready to type (docs/android.md, "The widget and the shortcuts").
     val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { if (focus) { runCatching { focuser.requestFocus() }; onFocused() } }
+    // A card's draft is put in the box unsent, for the captain to finish (docs/android.md, "Drafts, task keys and the browser strip").
+    LaunchedEffect(draft) { if (draft != null) { text = draftInto(text, draft); onDrafted(); runCatching { focuser.requestFocus() } } }
     val live = session.reach == com.getinfinitary.android.net.Reach.Live
     Column(Modifier.padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)) {
         // A phone on its side has no height to spare beside the card, so the strip stays away there (the iPhone's `compact`).

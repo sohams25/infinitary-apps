@@ -66,6 +66,7 @@ import com.getinfinitary.android.ui.LocalPalette
 import com.getinfinitary.android.ui.NoticePill
 import com.getinfinitary.android.ui.SettingsScreen
 import com.getinfinitary.android.ui.TasksScreen
+import com.getinfinitary.android.ui.taskIdOfKey
 import com.getinfinitary.android.ui.Type
 import com.getinfinitary.android.ui.fill
 import com.getinfinitary.android.ui.reachColor
@@ -245,6 +246,9 @@ private fun Joined(
     LaunchedEffect(pointed) { if (pointed != null) tab = Tab.Home }
     // A widget tap: a working task's record opens in Tasks once the board holds it; Home, ready to type, or just Home.
     LaunchedEffect(openTask) { if (openTask != null) tab = Tab.Tasks }
+    // A task key pressed in a card's body opens that task's record in Tasks, as a widget's tap does.
+    var keyed by remember { mutableStateOf<String?>(null) }
+    val recordOpen = keyed ?: openTask
     LaunchedEffect(focusMessage, toHome) { if (focusMessage || toHome) tab = Tab.Home; if (toHome) onLinked() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space3),
@@ -272,8 +276,9 @@ private fun Joined(
         }
         Box(Modifier.weight(1f).imePadding()) {
             when (tab) {
-                Tab.Home -> HomeScreen(session, pointed, focusMessage, onFocused = onLinked) { shown = null; onOpened() }
-                Tab.Tasks -> TasksScreen(session, openTask, onTaskOpened = onLinked) { shown = it }
+                Tab.Home -> HomeScreen(session, pointed, focusMessage, onFocused = onLinked,
+                    onTask = { key -> keyed = taskIdOfKey(session.tasks, key); tab = Tab.Tasks }) { shown = null; onOpened() }
+                Tab.Tasks -> TasksScreen(session, recordOpen, onTaskOpened = { if (keyed != null) keyed = null else onLinked() }) { shown = it }
                 Tab.Activity -> ActivityScreen(session) { shown = it }
                 Tab.Settings -> SettingsScreen(session, kept, appearance, onShow, onAdd,
                     onLeave = { session.leave(); onForgetShown() }, onForget = onForgetShown)
