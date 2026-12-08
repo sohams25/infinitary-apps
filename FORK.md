@@ -17,12 +17,12 @@ Each part is its own branch named `inf/...`, sometimes ending in a short code; `
 
 | Part | Branch | Files |
 | --- | --- | --- |
-| Android: joining, cards and talk | `inf/android-app-core` | `android/`, `docs/android.md`, `scripts/generate-phone-contract.ts`, `scripts/generate-phone-theme.ts` |
-| Android: tasks, Activity, several computers and alerts | `inf/android-app-tasks-activity-computers-and-alerts`, built on the one above | `android/`, `docs/android.md` |
+| Android: joining, cards and talk | `inf/android-app-core` | `android/`, `docs/android-app.md`, `scripts/generate-phone-contract.ts`, `scripts/generate-phone-theme.ts` |
+| Android: tasks, Activity, several computers and alerts | `inf/android-app-tasks-activity-computers-and-alerts`, built on the one above | `android/`, `docs/android-app.md` |
 | Linux update after a self-restart | `inf/fix-linux-relaunch-pkexec` | `src/main/relaunch.ts`, `src/core/update/linuxInstall.ts` |
 | Linux screenshots without Chrome's window | `inf/fix-linux-capture-flash` | `src/main/host/chrome/chromePage.ts`, `docs/task-browser.md` |
 
-`docs/android.md`, on the Android branches, says how the app works, what it leaves out and which tests hold each rule.
+`docs/android-app.md`, on the Android branches, says how the app works, what it leaves out and which tests hold each rule.
 
 ## Fork and upstream
 
@@ -60,5 +60,5 @@ adb exec-out screencap -p > "$EVIDENCE/pixel-large-home.png"
 ```
 
 - The emulator suggests 16 GB of the computer's memory for the large Pixel's image, so run one emulator at a time, reserve it through `infinitary-load-axi run`, and register its stop (`adb emu kill`) with `infinitary-stops-axi` in the same command that starts it.
-- Join a disposable home, never the person's own running Infinitary without their consent: `docs/android.md`, "Building and trying it", says how with `tests/helpers/phoneSecondHomeProcess.ts` and `adb reverse`.
+- Join a disposable home, never the person's own running Infinitary without their consent: `docs/android-app.md`, "Building and trying it", says how with `tests/helpers/phoneSecondHomeProcess.ts` and `adb reverse`.
 - Keep screenshots and APKs in your task's evidence folder (`$EVIDENCE` above), never in the working copy.

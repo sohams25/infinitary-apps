@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Cards and task actions: the rules of what the phone shows on Home and of when it may change anything. The first
  * mate's rule for the cards that wait is the iPhone's `openStack` (ReadOnlySession.swift); the refusals are the words
- * docs/android.md names for a computer out of reach and for a phone that only reads.
+ * docs/android-app.md names for a computer out of reach and for a phone that only reads.
  */
 @RunWith(RobolectricTestRunner::class)
 class SessionRulesTest {

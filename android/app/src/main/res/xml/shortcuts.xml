@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's long-press shortcuts: the iPhone's three Shortcuts actions (docs/android.md, "The widget and the shortcuts"). -->
+<!-- The app's long-press shortcuts: the iPhone's three Shortcuts actions (docs/android-app.md, "The widget and the shortcuts"). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="message" android:enabled="true" android:icon="@drawable/ic_shortcut_message"
         android:shortcutShortLabel="@string/phoneShortcutMessageTitle" android:shortcutLongLabel="@string/phoneShortcutMessageTitle">

@@ -79,12 +79,18 @@ class KeptMacsTest {
 
     @Test
     fun theNameTheComputerTellsReplacesTheAddressOnlyOnTheShownRecord() {
-        val named = office.copy(name = "Work Mac")
-        val kept = KeptMacs(office, listOf(studio)).updated(named)
-        assertEquals(named, kept.shown)
+        val kept = KeptMacs(office, listOf(studio)).renamed(office.pin, "Work Mac")
+        assertEquals(office.copy(name = "Work Mac"), kept.shown)
         assertEquals(listOf(studio), kept.others)
-        assertEquals(kept, kept.updated(lab.copy(name = "Not kept")))
-        assertEquals(kept, kept.updated(studio.copy(name = "Not shown")))
+        assertEquals(kept, kept.renamed(lab.pin, "Not kept"))
+        assertEquals(kept, kept.renamed(studio.pin, "Not shown"))
+    }
+
+    @Test
+    fun aRenameAfterTheWelcomeMovedTheComputerKeepsItsNewAddresses() {
+        val moved = listOf("100.82.4.30:47120", "192.168.1.12:47120")
+        val kept = KeptMacs(office, listOf(studio)).readdressed(office.pin, moved).renamed(office.pin, "Work Mac")
+        assertEquals(JoinedMac(moved, office.pin, office.deviceId, "Work Mac"), kept.shown)
     }
 
     @Test

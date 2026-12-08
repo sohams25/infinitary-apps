@@ -19,6 +19,7 @@ import org.json.JSONObject
 class Saved(context: Context) : TrustStore {
     private val prefs = context.getSharedPreferences("infinitary", Context.MODE_PRIVATE)
 
+    /** The computers kept, as saved; every change goes through [KeptComputers.change], their one writer. */
     var kept: KeptMacs
         get() {
             prefs.getString("kept", null)?.let { text ->
@@ -49,7 +50,7 @@ class Saved(context: Context) : TrustStore {
     }.getOrNull()
 
     /**
-     * The computers' SSH keys this phone said yes to, by address and port (docs/android.md, "Joining by its address"): a
+     * The computers' SSH keys this phone said yes to, by address and port (docs/android-app.md, "Joining by its address"): a
      * saved yes, never a secret. A write that fails to reach storage throws, so the sheet says it and asks again.
      */
     override var homes: TrustedHomes

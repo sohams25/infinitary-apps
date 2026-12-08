@@ -5,14 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.getinfinitary.android.Foreground
+import com.getinfinitary.android.KeptComputers
 import com.getinfinitary.android.NoticeService
 import com.getinfinitary.android.Notices
-import com.getinfinitary.android.Saved
 import com.getinfinitary.android.glance.GlanceStore
 import com.getinfinitary.android.glance.GlanceWriter
 
 /**
- * The connections the app holds (docs/android.md, "Card notifications"). The computer shown has the one the screens and
+ * The connections the app holds (docs/android-app.md, "Card notifications"). The computer shown has the one the screens and
  * the service share: each holder takes it with [open] and gives it back with [release], and it ends when the last one
  * has. Each other kept computer has one of its own while the service runs ([watch]), which only listens for its cards.
  * A computer never has two: showing one ends its listening connection first, and the one shown before is listened to.
@@ -47,7 +47,7 @@ object Connection {
         end()
         watched.remove(mac.pin)?.stop()
         holders = 1
-        // The sample sends no card news and is never removed by a computer (docs/android.md, "The sample").
+        // The sample sends no card news and is never removed by a computer (docs/android-app.md, "The sample").
         return Session(app, mac, if (sample) SampleHome(app) else null) { removed(app, mac) }.also {
             if (!sample) {
                 val shown = Notices(app, mac.pin, it::computerName, quietInFront = true).also { notices = it }
@@ -55,7 +55,7 @@ object Connection {
                 if (Foreground.visible) shown.clear()
                 it.onNews = { news -> shown.deliver(news); heard(news) }
                 it.onRoutes = readdress(app, mac)
-                // The Home Screen widget's record follows this connection; the sample writes nothing (docs/android.md).
+                // The Home Screen widget's record follows this connection; the sample writes nothing (docs/android-app.md).
                 glance = GlanceWriter(app, it).also { writer -> writer.start() }
             }
             session = it
@@ -84,7 +84,7 @@ object Connection {
 
     /** A welcome's addresses outlive the app, so a computer whose address changed is still reached on relaunch. */
     private fun readdress(app: Context, mac: JoinedMac): (List<String>) -> Unit =
-        { routes -> Saved(app).let { saved -> saved.kept = saved.kept.readdressed(mac.pin, routes) } }
+        { routes -> KeptComputers.change(app) { it.readdressed(mac.pin, routes) } }
 
     /** Lets go of every listening connection; the one shown stays with its holders. */
     fun unwatchAll() {
@@ -131,15 +131,14 @@ object Connection {
 
     // The computer took this phone off its list: that computer alone is forgotten, with the screens up or not.
     private fun removed(app: Context, mac: JoinedMac) {
-        val saved = Saved(app)
-        val shown = saved.kept.shown?.pin == mac.pin
-        saved.kept = saved.kept.forget(mac.pin)
+        val (before, kept) = KeptComputers.change(app) { it.forget(mac.pin) }
+        val shown = before.shown?.pin == mac.pin
         Notices.forget(app, mac.pin)
         if (session?.mac?.pin == mac.pin) end()
         watched.remove(mac.pin)?.stop()
         // The computer removed this phone: the widget names no computer until another shows and is read.
-        if (saved.kept.shown == null || GlanceStore.read(app)?.computer?.pin == mac.pin) GlanceStore.clear(app)
-        if (saved.kept.shown == null) NoticeService.stop(app)
+        if (kept.shown == null || GlanceStore.read(app)?.computer?.pin == mac.pin) GlanceStore.clear(app)
+        if (kept.shown == null) NoticeService.stop(app)
         else if (NoticeService.running) NoticeService.start(app)
         onRemoved?.invoke(mac.name, shown)
     }

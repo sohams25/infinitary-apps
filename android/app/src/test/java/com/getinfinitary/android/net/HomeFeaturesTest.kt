@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * What a computer's welcome says its Settings take from this phone, and its own update as the phone reads it
- * (docs/android.md, "Settings"): a name in either list of changes or the major that folded it in, the same reading the
+ * (docs/android-app.md, "Settings"): a name in either list of changes or the major that folded it in, the same reading the
  * iPhone makes (docs/contract.md, "Two lists of names").
  */
 @RunWith(RobolectricTestRunner::class)

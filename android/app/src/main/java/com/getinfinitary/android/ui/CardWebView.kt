@@ -1,5 +1,7 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneCardRequest
+import com.getinfinitary.android.net.CARD_READ_CHANNELS
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
@@ -66,7 +68,7 @@ import java.security.MessageDigest
  * to this page's own origin, so the agent's frame, whose origin is opaque, never reaches native code.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-class CardWebView(context: Context, private val session: Session, private val card: JSONObject) : WebView(context) {
+class CardWebView(context: Context, private val session: Session, private val card: JSONObject) : WebView(context), CardBody {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var collections = mutableMapOf<Int, CompletableDeferred<JSONObject>>()
@@ -87,15 +89,12 @@ class CardWebView(context: Context, private val session: Session, private val ca
     var onAnnotationIdle: () -> Unit = {}
     var onPointExit: () -> Unit = {}
     /**
-     * Holds the card's one change at a time, shared with its footer: false while another press is still out, so a double
-     * tap or a body press during a footer send never answers twice (the iPhone's `beginChange`).
+     * The card's one change at a time, shared with its footer, so a double tap or a body press during a footer send never
+     * answers twice.
      */
-    var beginChange: () -> Boolean
-        get() = bridge.beginChange
-        set(value) { bridge.beginChange = value }
-    var endChange: () -> Unit
-        get() = bridge.endChange
-        set(value) { bridge.endChange = value }
+    var lock: CardChangeLock
+        get() = bridge.lock
+        set(value) { bridge.lock = value }
     /** The body asked for something only the computer itself does. */
     var onMacOnly: () -> Unit = {}
     private val bridge = CardBridge(context, session, card, scope) { id, value, error -> reply(id, value, error) }
@@ -224,7 +223,7 @@ class CardWebView(context: Context, private val session: Session, private val ca
     }
 
     /** The body's current answers, read fresh from the frame (the iPhone's `collect`). */
-    suspend fun collect(): JSONObject {
+    override suspend fun collect(): JSONObject {
         if (failed || closed) throw PhoneError(R.string.phoneCardWebNotReady)
         val seq = ++nextCollection
         val waiter = CompletableDeferred<JSONObject>()
@@ -352,7 +351,7 @@ class CardWebView(context: Context, private val session: Session, private val ca
         var size = 1
         var type = ""
         while (out.size() < size) {
-            val part = session.invoke("inf:cards:media", JSONArray().put(name).put(out.size()).put(1_048_576)) as JSONObject
+            val part = session.ask(PhoneCardRequest.Media, JSONArray().put(name).put(out.size()).put(1_048_576)) as JSONObject
             val total = part.getInt("size")
             if (total <= 0 || total > 16 * 1024 * 1024 || (out.size() > 0 && total != size)) throw IllegalStateException("size")
             val bytes = Base64.decode(part.getString("data"), Base64.DEFAULT)
@@ -418,7 +417,7 @@ class CardWebView(context: Context, private val session: Session, private val ca
     }
 
     /** What a press says about the answers it carries, as the iPhone's `submission(reading:fresh:)`. */
-    fun submission(fresh: JSONObject?): JSONObject = cardSubmission(card, fresh)
+    override fun submission(fresh: JSONObject?): JSONObject = cardSubmission(card, fresh)
 
     /** A picture, demo, sound clip or proof log the body's press opened, shown over the card (the iPhone's `CardMediaView`). */
     private fun present(presentation: JSONObject) {
@@ -478,9 +477,12 @@ internal class CardBridge(
     var onDraft: ((String) -> Unit)? = null
     var onTask: ((String) -> Unit)? = null
     var onPresent: (JSONObject) -> Unit = {}
-    /** The card's one change at a time, shared with its footer buttons ([CardWebView.beginChange]). */
-    var beginChange: () -> Boolean = { true }
-    var endChange: () -> Unit = {}
+    /** The card's one change at a time, shared with its footer buttons ([CardWebView.lock]); a bridge alone holds its own. */
+    var lock: CardChangeLock = object : CardChangeLock {
+        private var out = false
+        override fun begin() = if (out) false else { out = true; true }
+        override fun end() { out = false }
+    }
     /** One body choice goes at a time, and none after one was taken (`busy` and `chosen`, CardWebView.swift). */
     private var changing = false
     private var chosen = false
@@ -494,7 +496,7 @@ internal class CardBridge(
                 val name = message.optString("name")
                 if (!DATA_FILE.matches(name)) return true.also { reply(id, null, "no such file") }
                 scope.launch {
-                    runCatching { (session.invoke("inf:cards:data", JSONArray().put(name)) as JSONObject).getString("data") }
+                    runCatching { (session.ask(PhoneCardRequest.Data, JSONArray().put(name)) as JSONObject).getString("data") }
                         .onSuccess { reply(id, it, null) }.onFailure { reply(id, null, words(it)) }
                 }
             }
@@ -521,11 +523,11 @@ internal class CardBridge(
         val actionId = message.optString("id")
         if (!card.isNull("ending") || actionId !in bodyChoices(card)) return reply(id, null, FOOTER_ONLY)
         changeRefusal(session.reach, session.access)?.let { return reply(id, null, context.getString(it)) }
-        if (changing || chosen || !beginChange()) return reply(id, null, CHOICE_IN_PROGRESS)
+        if (changing || chosen || !lock.begin()) return reply(id, null, CHOICE_IN_PROGRESS)
         changing = true
         scope.launch {
             try {
-                val result = session.change("inf:cards:act", JSONArray().put(card.optString("id")).put(actionId).put("frame")
+                val result = session.ask(PhoneCardRequest.Act, JSONArray().put(card.optString("id")).put(actionId).put("frame")
                     .put(message.opt("value") ?: JSONObject.NULL).put(cardSubmission(card, null)))
                 chosen = true
                 reply(id, result, null)
@@ -535,7 +537,7 @@ internal class CardBridge(
                 reply(id, null, words(error))
             } finally {
                 changing = false
-                endChange()
+                lock.end()
             }
         }
     }
@@ -577,17 +579,6 @@ internal class CardBridge(
         private val DATA_FILE = Regex("^[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.json$")
     }
 }
-
-/**
- * The asks a crewmate card's page may make for its live reads: only reads, never a panel's store, files or work. The
- * iPhone's `PhonePanelRequest.cardReads`, which scripts/generate-phone-contract.ts writes from the read catalog.
- */
-internal val CARD_READ_CHANNELS = setOf(
-    "inf:automation:kept", "inf:automation:list", "inf:batches:list", "inf:cards:list", "inf:computers:resources",
-    "inf:feed:recent", "inf:forges:changes", "inf:knowledge:collections", "inf:knowledge:concepts", "inf:knowledge:direction",
-    "inf:knowledge:directions", "inf:knowledge:entry", "inf:knowledge:findings", "inf:knowledge:graph", "inf:quota:snapshot",
-    "inf:settings:current", "inf:sql:query", "inf:tasks:board", "inf:tasks:detail", "inf:tasks:search",
-)
 
 /**
  * The live reads and views the body's own script may subscribe to (docs/ui-plugins.md, "A card's reads"; the iPhone's
@@ -651,10 +642,10 @@ internal val SOUND_SOURCE = Regex("^app-frame://media/[A-Za-z0-9_-]{1,64}-[0-9a-
  */
 internal fun cardFileChannel(host: String, name: String): String? {
     val (channel, extensions) = when (host) {
-        "images" -> "inf:cards:picture" to "png|jpg|webp"
-        "typefaces" -> "inf:cards:typeface" to "woff2|woff|ttf|otf"
-        "media" -> "inf:cards:media" to "mp4|gif|m4a|mp3|wav"
-        "logs" -> "inf:cards:log" to "txt|log|json"
+        "images" -> PhoneCardRequest.Picture.channel to "png|jpg|webp"
+        "typefaces" -> PhoneCardRequest.Typeface.channel to "woff2|woff|ttf|otf"
+        "media" -> PhoneCardRequest.Media.channel to "mp4|gif|m4a|mp3|wav"
+        "logs" -> PhoneCardRequest.Log.channel to "txt|log|json"
         else -> return null
     }
     val digits = if (host == "logs") 64 else 32

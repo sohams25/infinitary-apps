@@ -38,7 +38,7 @@ import com.getinfinitary.android.R
 import com.getinfinitary.android.net.objects
 import org.json.JSONObject
 
-/** The parts every Settings page is drawn from (docs/android.md, "Settings"): the iPhone's `PhoneSettingsParts`, in Android's own controls. */
+/** The parts every Settings page is drawn from (docs/android-app.md, "Settings"): the iPhone's `PhoneSettingsParts`, in Android's own controls. */
 
 /** A Settings page opened from the list: a way back above its rows, and Back (the system's too) returns to the list. */
 @Composable

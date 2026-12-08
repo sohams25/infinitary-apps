@@ -1,5 +1,7 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneLimits
+import com.getinfinitary.android.net.PhoneRequest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,15 +51,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The most a steer carries (`CARD_REPLY_MAX_CHARS`, src/shared/cards.ts), as `inf:task:steer` takes it. */
-const val STEER_MAX_CHARS = 4_000
 
 
 /** Whether a task has a Crewmate tab: a crewmate has started on it, so it has a session to read (`hasCrewmateTab`). */
 fun hasCrewmateTab(task: JSONObject): Boolean = !task.isNull("startedAt")
 
 /**
- * A task's record as a sheet, following the Mac's record card and the iPhone's (docs/android.md, "The task record"):
+ * A task's record as a sheet, following the Mac's record card and the iPhone's (docs/android-app.md, "The task record"):
  * the status pill, Info, the Crewmate tab's transcript and its status line, and the record bar's moves. It reads the
  * record again each second while it is open and runs every move on the computer's own channels, never on a phone worker.
  */
@@ -101,11 +101,11 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
     if (state != CrewState.Working) stopping = false
 
     suspend fun read() {
-        runCatching { session.invoke("inf:tasks:detail", JSONArray().put(id)) as? JSONObject }.getOrNull()?.let { detail = it }
+        runCatching { session.ask(PhoneRequest.Detail, JSONArray().put(id)) as? JSONObject }.getOrNull()?.let { detail = it }
         if (tab == "crewmate" && crewmate) {
             runCatching {
-                val read = session.invoke("inf:tasks:crewmate", JSONArray().put(id)) as JSONObject
-                val running = session.invoke("inf:tasks:crewmate:live", JSONArray().put(id)) as? JSONObject
+                val read = session.ask(PhoneRequest.Crew, JSONArray().put(id)) as JSONObject
+                val running = session.ask(PhoneRequest.Live, JSONArray().put(id)) as? JSONObject
                 crew = read.optJSONArray("lines")?.objects() ?: emptyList(); live = running; unreadable = false
             }.onFailure { if (crew == null) unreadable = true }
         }
@@ -119,11 +119,11 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
     fun failure(error: Throwable) = (error as? PhoneError)?.let { it.detail ?: context.getString(it.words) } ?: context.getString(R.string.phoneSessionChangeFailed)
 
     /** One change; the record stays open after it, since it already shows the result. */
-    fun send(control: String, call: Pair<String, JSONArray>, refused: (Throwable) -> Unit = {}, after: () -> Unit = {}) {
+    fun send(control: String, call: Pair<PhoneRequest, JSONArray>, refused: (Throwable) -> Unit = {}, after: () -> Unit = {}) {
         if (busy != null) return
         busy = control; problem = null
         scope.launch {
-            runCatching { session.change(call.first, call.second) }.onSuccess { after() }.onFailure { refused(it); problem = failure(it) }
+            runCatching { session.ask(call.first, call.second) }.onSuccess { after() }.onFailure { refused(it); problem = failure(it) }
             busy = null
             read()
         }
@@ -134,8 +134,8 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
         busy = "show-card"; problem = null
         scope.launch {
             runCatching {
-                session.change("inf:task:run", JSONArray().put(id).put("show-card"))
-                val card = (session.invoke("inf:tasks:detail", JSONArray().put(id)) as? JSONObject)?.str("waitingCardId") ?: task.str("waitingCardId")
+                session.ask(PhoneRequest.Run, JSONArray().put(id).put("show-card"))
+                val card = (session.ask(PhoneRequest.Detail, JSONArray().put(id)) as? JSONObject)?.str("waitingCardId") ?: task.str("waitingCardId")
                 if (card != null) { onShowCard(card); onDismiss() }
             }.onFailure { problem = failure(it) }
             busy = null
@@ -145,7 +145,7 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
     fun showRecordCard(card: BoardTask.CardRow) {
         scope.launch {
             // A card put aside comes back first; the record then gives way to Home with that card.
-            if (card.minimized == true) runCatching { session.change(TaskCalls.bringBack(card.id).first, TaskCalls.bringBack(card.id).second) }.onFailure { problem = failure(it); return@launch }
+            if (card.minimized == true) runCatching { TaskCalls.bringBack(card.id).let { (request, args) -> session.ask(request, args) } }.onFailure { problem = failure(it); return@launch }
             onShowCard(card.id); onDismiss()
         }
     }
@@ -185,7 +185,7 @@ fun TaskSheet(session: Session, row: JSONObject, onShowCard: (String) -> Unit, o
                     else if (TaskControls.of(task, live).steer) Capsule(steer, { steer = it },
                         stringResource(if (state == CrewState.Working) R.string.crewmatePlaceholderWorking else R.string.crewmatePlaceholderIdle),
                         stringResource(R.string.phoneRecordSteer), enabled = session.canChange && busy == null) {
-                        if (steer.length > STEER_MAX_CHARS) problem = context.getString(R.string.phoneRecordSteerTooLong)
+                        if (steer.length > PhoneLimits.STEER) problem = context.getString(R.string.phoneRecordSteerTooLong)
                         else {
                             // The draft clears at the tap and the words stand in the transcript as Sending…; a refusal brings the draft back.
                             val words = steer
@@ -329,7 +329,7 @@ private fun CrewTab(session: Session, id: String, lines: List<JSONObject>?, live
                         modifier = Modifier.heightIn(min = 44.dp).clickable {
                             if (whole != null) opened.remove(row.id)
                             else scope.launch {
-                                val text = runCatching { (session.invoke("inf:tasks:crewmate:result", JSONArray().put(id).put(fold.ref)) as? JSONObject)?.optString("text") }.getOrNull()
+                                val text = runCatching { (session.ask(PhoneRequest.Result, JSONArray().put(id).put(fold.ref)) as? JSONObject)?.optString("text") }.getOrNull()
                                 opened[row.id] = text ?: context.getString(R.string.crewmateUnreadable)
                             }
                         })

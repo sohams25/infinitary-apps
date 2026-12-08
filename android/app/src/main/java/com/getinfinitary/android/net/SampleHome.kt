@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The made-up computer the first screen offers beside the ways in (docs/android.md, "The sample"; the iPhone's
+ * The made-up computer the first screen offers beside the ways in (docs/android-app.md, "The sample"; the iPhone's
  * `PhoneSampleHome`). It answers the connection's frames on this phone, in the computer's own shapes, so the app's own
  * screens draw its cards, tasks and Activity and no network is touched. A card answered leaves the stack and its task
  * moves to Done, a reply or a message gets one fixed answer, and anything else is refused in words that say so.
@@ -51,7 +51,7 @@ class SampleHome(private val context: Context, now: Long = System.currentTimeMil
         val frame = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
         return when (frame.optString("t")) {
             "hello" -> listOf(JSONObject().put("t", "welcome").put("epoch", "sample").put("seq", sequence).put("catchUp", "reload")
-                .put("access", "full").put("protocolVersion", Session.PROTOCOL_VERSION).put("name", mac.name).put("changes", JSONArray()))
+                .put("access", "full").put("protocolVersion", PhoneContract.VERSION).put("name", mac.name).put("changes", JSONArray()))
             "invoke" -> invoke(frame.optInt("id", -1), frame.optString("channel"), frame.optJSONArray("args") ?: JSONArray())
             else -> emptyList()
         }
@@ -62,21 +62,21 @@ class SampleHome(private val context: Context, now: Long = System.currentTimeMil
         val card = args.optString(0)
         val index = cards.indexOfFirst { it.getString("id") == card }
         when (channel) {
-            "inf:cards:list" -> return listOf(result(JSONArray(cards)))
-            "inf:feed:recent" -> return listOf(result(JSONArray(feed)))
-            "inf:tasks:board" -> return listOf(result(board()))
+            PhoneContract.CARDS -> return listOf(result(JSONArray(cards)))
+            PhoneContract.FEED -> return listOf(result(JSONArray(feed)))
+            PhoneRequest.Board.channel -> return listOf(result(board()))
             // A started task's record and Crewmate tab read these; an empty session keeps the tab from saying it cannot be read.
-            "inf:tasks:detail" -> tasks.firstOrNull { it.getString("id") == card }?.let { return listOf(result(it)) }
-            "inf:tasks:crewmate" -> return listOf(result(JSONObject().put("taskId", card).put("earlier", 0).put("lines", JSONArray()).put("revision", "")))
-            "inf:tasks:crewmate:live" -> return listOf(result(JSONObject().put("taskId", card).put("text", "").put("since", JSONObject.NULL)))
-            "inf:cards:thread" -> return listOf(result(JSONObject().put("cardId", card).put("messages", JSONArray(threads[card] ?: emptyList<JSONObject>()))))
-            "inf:cards:act", "inf:cards:close", "inf:cards:note-done" -> if (index >= 0) {
+            PhoneRequest.Detail.channel -> tasks.firstOrNull { it.getString("id") == card }?.let { return listOf(result(it)) }
+            PhoneRequest.Crew.channel -> return listOf(result(JSONObject().put("taskId", card).put("earlier", 0).put("lines", JSONArray()).put("revision", "")))
+            PhoneRequest.Live.channel -> return listOf(result(JSONObject().put("taskId", card).put("text", "").put("since", JSONObject.NULL)))
+            PhoneCardRequest.Thread.channel -> return listOf(result(JSONObject().put("cardId", card).put("messages", JSONArray(threads[card] ?: emptyList<JSONObject>()))))
+            PhoneCardRequest.Act.channel, PhoneCardRequest.Close.channel, PhoneCardRequest.NoteDone.channel -> if (index >= 0) {
                 val answered = cards.removeAt(index)
                 val out = mutableListOf(result(JSONObject()), push("inf:cards", JSONArray(cards)))
                 if (finish(answered.optString("taskId"))) out += push("inf:tasks", board())
                 return out
             }
-            "inf:cards:reply" -> if (index >= 0) {
+            PhoneCardRequest.Reply.channel -> if (index >= 0) {
                 val at = System.currentTimeMillis().toDouble()
                 val said = args.optJSONObject(1)?.optString("text") ?: ""
                 val thread = threads.getOrPut(card) { mutableListOf() }
@@ -84,7 +84,7 @@ class SampleHome(private val context: Context, now: Long = System.currentTimeMil
                 thread += JSONObject().put("who", "firstmate").put("text", context.getString(R.string.phoneSampleReply)).put("at", at)
                 return listOf(result(JSONObject()), push("inf:cards:thread", JSONObject().put("cardId", card).put("messages", JSONArray(thread))))
             }
-            "inf:converse" -> {
+            PhoneRequest.Converse.channel -> {
                 // Android's message box shows a refusal's words under it, so the one fixed answer is said there and nothing is sent.
                 return listOf(JSONObject().put("t", "result").put("id", id).put("ok", false).put("error", context.getString(R.string.phoneSampleReply)))
             }

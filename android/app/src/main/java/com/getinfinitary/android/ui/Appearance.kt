@@ -62,7 +62,7 @@ fun ownPalette(tokens: Map<String, String>, base: Palette): Palette {
 }
 
 /**
- * This device's own look (docs/android.md, "Settings"): Device, Dark or Light, or a color theme, built in or one of the
+ * This device's own look (docs/android-app.md, "Settings"): Device, Dark or Light, or a color theme, built in or one of the
  * person's own. Kept on this phone alone, as the iPhone keeps its own (`PhoneAppearance`); the computer keeps its own.
  * A pick names a theme by id: `own:` and the id for one of the person's own.
  */

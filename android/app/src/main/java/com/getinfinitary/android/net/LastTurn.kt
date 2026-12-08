@@ -13,7 +13,7 @@ data class Round(
     val problem: Boolean,
 )
 
-/** The newest round and the one before it, which the message box shows above its field (docs/android.md, "The message box"). */
+/** The newest round and the one before it, which the message box shows above its field (docs/android-app.md, "The message box"). */
 data class LastTurn(val newest: Round, val previous: Round?) {
     companion object {
         /** Null for a conversation with no message yet, or an answer that names no words of the captain's. */

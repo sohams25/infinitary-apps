@@ -1,5 +1,6 @@
 package com.getinfinitary.android
 
+import com.getinfinitary.android.net.PhoneRequest
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -41,7 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The app's three shortcuts, the iPhone's three Shortcuts actions (docs/android.md, "The widget and the shortcuts"):
+ * The app's three shortcuts, the iPhone's three Shortcuts actions (docs/android-app.md, "The widget and the shortcuts"):
  * Message your first mate, Check what's waiting and Open a waiting card. None answers a card, merges or changes work.
  * A small dialog over whatever the person was doing says what happened, so the app itself does not open, except for
  * Open a waiting card, which opens Infinitary on the card.
@@ -114,7 +115,7 @@ private fun MessageDialog(saved: Saved) {
                 sending = true
                 scope.launch {
                     // Sent once and never again: an answer lost after the words left reads as may-not-have-arrived.
-                    val sent = Shortcut.send(words, context, { session.reach == Reach.Live }, session.canChange, { session.invoke("inf:converse", it) })
+                    val sent = Shortcut.send(words, context, { session.reach == Reach.Live }, session.canChange, { session.invoke(PhoneRequest.Converse.channel, it) })
                     said = Shortcut.said(context, sent, session.computerName)
                 }
             }, enabled = !sending && words.isNotBlank()) { Text(stringResource(R.string.phoneCommonSend), color = palette.accent) }

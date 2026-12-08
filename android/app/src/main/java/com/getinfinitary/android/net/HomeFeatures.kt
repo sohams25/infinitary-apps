@@ -25,28 +25,17 @@ data class HomeFeatures(
     val version: String? = null,
 ) {
     companion object {
-        const val CREW_GROUPING = "crew-grouping"
-        const val AUTOMATION_SEVERAL_TIMES = "automation-several-times"
-        const val SIGN_IN_RETURN = "sign-in-return"
-        const val HOME_UPDATE = "home-update"
-        const val OWN_THEMES = "own-themes-worked"
-        const val AUTOMATION_PREVIEW_RULE = "automation-preview-rule"
-
-        /** The major that folded `home-update` in (`homeUpdateFolded`, PhoneContract.generated.swift). */
-        const val HOME_UPDATE_FOLDED = 17
-        /** The major that folded `sign-in-return` in (`foldedInto16Since`). */
-        const val SIGN_IN_RETURN_FOLDED = 16
-
         fun of(welcome: JSONObject): HomeFeatures {
             val version = welcome.optString("protocolVersion").ifEmpty { null }
             val major = version?.substringBefore('.')?.toIntOrNull() ?: 0
-            val names = listOf("changes", "laterChanges").flatMap { key -> welcome.optJSONArray(key)?.let { list -> (0 until list.length()).map { list.optString(it) } } ?: emptyList() }.toSet()
+            val names = welcome.changeNames()
             return HomeFeatures(
-                groupsCrew = CREW_GROUPING in names,
-                updates = major >= HOME_UPDATE_FOLDED || HOME_UPDATE in names,
-                ownThemes = OWN_THEMES in names,
-                previewsRule = AUTOMATION_PREVIEW_RULE in names,
-                signInReturn = major >= SIGN_IN_RETURN_FOLDED || SIGN_IN_RETURN in names,
+                groupsCrew = PhoneContract.CREW_GROUPING in names,
+                updates = major >= PhoneContract.HOME_UPDATE_FOLDED || PhoneContract.HOME_UPDATE in names,
+                ownThemes = PhoneContract.OWN_THEMES_WORKED in names,
+                previewsRule = PhoneContract.AUTOMATION_PREVIEW_RULE in names,
+                // Major 16 folded `sign-in-return` in with the card notes.
+                signInReturn = major >= PhoneContract.FOLDED_INTO_16_SINCE || GoogleWords.SIGN_IN_RETURN in names,
                 version = version,
             )
         }

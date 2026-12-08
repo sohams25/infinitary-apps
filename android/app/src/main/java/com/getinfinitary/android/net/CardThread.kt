@@ -7,7 +7,7 @@ import com.getinfinitary.android.R
 import org.json.JSONObject
 
 /**
- * A card's thread as the face's latest line and the back read it (docs/android.md, "Card threads"): the rules are the
+ * A card's thread as the face's latest line and the back read it (docs/android-app.md, "Card threads"): the rules are the
  * iPhone's (`PhoneCardSide`, `latestLine` and `updatedBehind` in PhoneCards.swift), so the two phones mark the same
  * replies and revisions as unseen.
  */

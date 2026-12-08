@@ -1,5 +1,7 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.tasks.NowGroup
+import com.getinfinitary.android.tasks.BoardTask
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -38,27 +40,27 @@ class TaskActionsTest {
     @Test
     fun eachButtonSendsItsOwnChannelWithTheTaskIdFirst() {
         val (startChannel, startArgs) = TaskCalls.start("task-7")
-        assertEquals("inf:task:run", startChannel)
+        assertEquals("inf:task:run", startChannel.channel)
         assertEquals("""["task-7","start-task"]""", startArgs.toString())
         assertEquals("""["task-7","continue-task"]""", TaskCalls.run("task-7", "continue-task").second.toString())
         val (stopChannel, stopArgs) = TaskCalls.stop("task-7")
-        assertEquals("inf:task:interrupt", stopChannel)
+        assertEquals("inf:task:interrupt", stopChannel.channel)
         assertEquals("""["task-7"]""", stopArgs.toString())
         val (steerChannel, steerArgs) = TaskCalls.steer("task-7", "Use the smaller fix")
-        assertEquals("inf:task:steer", steerChannel)
+        assertEquals("inf:task:steer", steerChannel.channel)
         assertEquals("""["task-7","Use the smaller fix"]""", steerArgs.toString())
     }
 
     @Test
     fun groupsTasksAsTheNowPanelDoes() {
-        assertEquals(TaskGroup.Working, TaskGroup.of(task("""{"status":"active"}""")))
-        assertEquals(TaskGroup.Waiting, TaskGroup.of(task("""{"status":"active","waitingCardId":"c1"}""")))
-        assertEquals(TaskGroup.Backlog, TaskGroup.of(task("""{"status":"active","backlogSince":1764000000000}""")))
-        assertEquals(TaskGroup.Queued, TaskGroup.of(task("""{"status":"open","startPolicy":"when-ready"}""")))
-        assertEquals(TaskGroup.Backlog, TaskGroup.of(task("""{"status":"open","startPolicy":"on-request"}""")))
-        assertEquals(TaskGroup.Queued, TaskGroup.of(task("""{"status":"open","startAttempt":{"phase":"preparing"}}""")))
-        assertEquals(TaskGroup.Landed, TaskGroup.of(task("""{"status":"done","kind":"work"}""")))
-        assertNull(TaskGroup.of(task("""{"status":"done","kind":"answer"}""")))
-        assertNull(TaskGroup.of(task("""{"status":"dropped"}""")))
+        assertEquals(NowGroup.Working, BoardTask.of(task("""{"status":"active"}""")).group)
+        assertEquals(NowGroup.Waiting, BoardTask.of(task("""{"status":"active","waitingCardId":"c1"}""")).group)
+        assertEquals(NowGroup.Backlog, BoardTask.of(task("""{"status":"active","backlogSince":1764000000000}""")).group)
+        assertEquals(NowGroup.Queued, BoardTask.of(task("""{"status":"open","startPolicy":"when-ready"}""")).group)
+        assertEquals(NowGroup.Backlog, BoardTask.of(task("""{"status":"open","startPolicy":"on-request"}""")).group)
+        assertEquals(NowGroup.Queued, BoardTask.of(task("""{"status":"open","startAttempt":{"phase":"preparing"}}""")).group)
+        assertEquals(NowGroup.Landed, BoardTask.of(task("""{"status":"done","kind":"work"}""")).group)
+        assertNull(BoardTask.of(task("""{"status":"done","kind":"answer"}""")).group)
+        assertNull(BoardTask.of(task("""{"status":"dropped"}""")).group)
     }
 }

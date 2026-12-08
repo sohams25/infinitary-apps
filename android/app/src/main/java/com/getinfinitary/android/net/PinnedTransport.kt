@@ -119,7 +119,7 @@ class PinnedTransport(private val pin: String, pairing: Boolean) {
     }
 
     companion object {
-        const val PAIR_PATH = "/pair"
-        const val CONNECTION_PATH = "/connection"
+        const val PAIR_PATH = PhoneContract.PAIR_PATH
+        const val CONNECTION_PATH = PhoneContract.CONNECTION_PATH
     }
 }

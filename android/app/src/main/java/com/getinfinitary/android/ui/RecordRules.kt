@@ -1,5 +1,6 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneRequest
 import android.content.Context
 import com.getinfinitary.android.R
 import com.getinfinitary.android.net.objects
@@ -198,7 +199,7 @@ object TaskRecord {
     }
 
     /** `inf:task:run`'s arguments for an end: Drop task sends the effects the captain reviewed, so the computer drops only what still matches. */
-    fun endCall(task: JSONObject, end: End): Pair<String, JSONArray> {
+    fun endCall(task: JSONObject, end: End): Pair<PhoneRequest, JSONArray> {
         val effects = if (end == End.Drop) task.optJSONObject("dropEffects") else null
         fun keys(name: String) = JSONArray((effects?.optJSONArray(name)?.objects() ?: emptyList()).map { it.optString("key") })
         val review = effects?.let { JSONObject().put("parts", keys("parts")).put("waiting", keys("waiting")).put("underway", keys("underway")) }

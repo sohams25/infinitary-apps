@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.getinfinitary.android.R
 
-/** The computer's own Settings pages the phone shows (docs/android.md, "Settings pages in the computer's words"). */
+/** The computer's own Settings pages the phone shows (docs/android-app.md, "Settings pages in the computer's words"). */
 enum class SettingsSection { Intelligence, Automation, Usage, Projects, Runbooks }
 
 /**
@@ -323,26 +323,26 @@ class SettingsPages(
     private suspend fun send(channel: String, args: JSONArray): Any? = writer(channel, args)
 
     companion object {
-        const val ACCOUNTS = "inf:accounts:list"
-        const val QUOTA = "inf:quota:snapshot"
-        const val PROVIDERS = "inf:auth:providers"
-        const val FIRSTMATE_ACCOUNT = "inf:settings:firstmate-account:get"
-        const val DEVICES_SHOWN = "inf:devices:shown"
-        const val DEVICE_SIGN_INS = "inf:devices:sign-ins"
-        const val AUTOMATIONS = "inf:automation:list"
-        const val AUTOMATION_HISTORY = "inf:automation:history"
-        const val AUTOMATION_PREVIEW = "inf:automation:preview"
-        const val AUTOMATION_STATE = "inf:automation:state"
-        const val AUTOMATION_PAUSE_ALL = "inf:automation:pause-all"
-        const val AUTOMATION_SAVE = "inf:automation:save"
-        const val PROJECT_NAMES = "inf:projects:list"
-        const val USAGE_SUMMARY = "inf:usage:summary"
-        const val REPOS = "inf:repos:list"
-        const val REPOS_FOLDER = "inf:repos:folder"
-        const val PROJECT_CONFIGURE = "inf:repos:configure"
-        const val RUNBOOKS = "inf:settings:runbooks:get"
-        const val RUNBOOK_SET = "inf:settings:runbooks:set"
-        const val INTEGRATIONS = "inf:integrations:list"
+        val ACCOUNTS = PhoneRequest.Accounts.channel
+        val QUOTA = PhoneRequest.Quota.channel
+        val PROVIDERS = PhoneRequest.Providers.channel
+        val FIRSTMATE_ACCOUNT = PhoneRequest.FirstmateAccount.channel
+        val DEVICES_SHOWN = PhoneRequest.DevicesShown.channel
+        val DEVICE_SIGN_INS = PhoneRequest.DeviceSignIns.channel
+        val AUTOMATIONS = PhoneRequest.Automations.channel
+        val AUTOMATION_HISTORY = PhoneRequest.AutomationHistory.channel
+        val AUTOMATION_PREVIEW = PhoneRequest.AutomationPreview.channel
+        val AUTOMATION_STATE = PhoneRequest.AutomationState.channel
+        val AUTOMATION_PAUSE_ALL = PhoneRequest.AutomationPauseAll.channel
+        val AUTOMATION_SAVE = PhoneRequest.AutomationSave.channel
+        val PROJECT_NAMES = PhoneRequest.AutomationProjects.channel
+        val USAGE_SUMMARY = PhoneRequest.UsageSummary.channel
+        val REPOS = PhoneRequest.Projects.channel
+        val REPOS_FOLDER = PhoneRequest.ProjectsFolder.channel
+        val PROJECT_CONFIGURE = PhoneRequest.ProjectConfigure.channel
+        val RUNBOOKS = PhoneRequest.Runbooks.channel
+        val RUNBOOK_SET = PhoneRequest.RunbookSet.channel
+        val INTEGRATIONS = PhoneRequest.Integrations.channel
 
         /** The pushes and events the computer's own Settings pages read again on (`settingsPushes`, `settingsEvents` on the iPhone). */
         val PUSHES = setOf("inf:quota", "inf:models:changed", "inf:devices:sign-ins")

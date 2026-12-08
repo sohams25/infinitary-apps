@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * The five pages of the computer's own Settings the phone shows (docs/android.md, "Settings pages in the computer's words"):
+ * The five pages of the computer's own Settings the phone shows (docs/android-app.md, "Settings pages in the computer's words"):
  * Intelligence, Automation, Usage, Projects and Runbooks. Each draws the rows the computer's own rules answered, in its
  * words and figures, and changes only through the computer's existing actions (`SettingsPages`).
  */

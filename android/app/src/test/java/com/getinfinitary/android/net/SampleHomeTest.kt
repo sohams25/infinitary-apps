@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * The sample home: a made-up computer answered on this phone, so a person without Infinitary on a computer can look
- * around with no pairing or network (docs/ios.md, "The sample"; docs/android.md, "The sample"). The expectations are the
+ * around with no pairing or network (docs/ios.md, "The sample"; docs/android-app.md, "The sample"). The expectations are the
  * garden club's three cards and four tasks the iPhone's `PhoneSampleHome` holds.
  */
 @RunWith(RobolectricTestRunner::class)

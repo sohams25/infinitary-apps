@@ -34,7 +34,6 @@ class FrameParts {
     }
 
     companion object {
-        /** CONNECTION_MAX_FRAME_BYTES in src/shared/connection.ts. */
-        const val MAX_FRAME_BYTES = 64 * 1024 * 1024
+        const val MAX_FRAME_BYTES = PhoneContract.MAX_FRAME_BYTES
     }
 }

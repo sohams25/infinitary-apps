@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What a card's field holds besides its words: pictures and queued notes (docs/android.md, "Photos and notes on a card").
+ * What a card's field holds besides its words: pictures and queued notes (docs/android-app.md, "Photos and notes on a card").
  * The rules are the iPhone's (`PhoneChoiceCarry`, `PhoneCardHeld`, `PhoneCardNotes`), so a press carries the same value.
  */
 
@@ -14,19 +14,9 @@ import org.json.JSONObject
  * to say a removal as a frame before it closes and to hear how long a catch-up took to show (src/shared/connection.ts).
  */
 val HELLO_CHANGES = listOf(
-    "card-annotations", "choice-attachments", "crew-grouping", "automation-several-times", "sign-in-return", REMOVAL_NOTICE, CATCH_UP_SHOWN,
+    PhoneContract.CARD_ANNOTATIONS, PhoneContract.CHOICE_ATTACHMENTS, PhoneContract.CREW_GROUPING, PhoneContract.AUTOMATION_SEVERAL_TIMES,
+    GoogleWords.SIGN_IN_RETURN, PhoneContract.REMOVAL_NOTICE, PhoneContract.CATCH_UP_SHOWN,
 )
-
-/** `REMOVAL_NOTICE` in src/shared/connection.ts. */
-const val REMOVAL_NOTICE = "removal-notice"
-/** `CATCH_UP_SHOWN` in src/shared/connection.ts. */
-const val CATCH_UP_SHOWN = "catch-up-shown"
-
-private const val CARD_ANNOTATIONS = "card-annotations"
-private const val CHOICE_ATTACHMENTS = "choice-attachments"
-
-/** Major 16 folded `card-annotations` in (`foldedInto16Since`, PhoneContract.generated.swift). */
-private const val FOLDED_INTO_16_SINCE = 16
 
 /** What the computer's welcome says it takes from this phone. */
 data class HomeReads(val cardNotes: Boolean, val choiceAttachments: Boolean)
@@ -34,8 +24,8 @@ data class HomeReads(val cardNotes: Boolean, val choiceAttachments: Boolean)
 /** A computer on major 16 or later takes notes; one before lists them by name, and lists `choice-attachments` to take a press that carries the field. */
 fun homeReads(welcome: JSONObject): HomeReads {
     val major = welcome.optString("protocolVersion").substringBefore('.').toIntOrNull() ?: 0
-    val changes = welcome.optJSONArray("changes")?.let { list -> (0 until list.length()).map { list.optString(it) } } ?: emptyList()
-    return HomeReads(major >= FOLDED_INTO_16_SINCE || CARD_ANNOTATIONS in changes, CHOICE_ATTACHMENTS in changes)
+    val changes = welcome.changeNames()
+    return HomeReads(major >= PhoneContract.FOLDED_INTO_16_SINCE || PhoneContract.CARD_ANNOTATIONS in changes, PhoneContract.CHOICE_ATTACHMENTS in changes)
 }
 
 /** What a press does with the pictures and notes waiting in the card's field. */
@@ -86,11 +76,8 @@ fun withComment(note: JSONObject, comment: String): JSONObject = JSONObject(note
 /** What names a queued note when its Edit could not show its part. */
 fun noteId(note: JSONObject): String = "${note.opt("key")}|${note.opt("start")}|${note.opt("span")}"
 
-/** The most a note's comment holds, the same as the card reply (`CARD_REPLY_MAX_CHARS`). */
-const val COMMENT_MAX_CHARS = 4_000
-
-/** The most a reply's words hold (`PhoneLimits.reply`). */
-const val REPLY_MAX_CHARS = 4_000
+/** The most a note's comment holds, the same as the card reply. */
+const val COMMENT_MAX_CHARS = PhoneLimits.REPLY
 
 /**
  * Whether a card takes the captain's replies, and so photos and notes: the first mate's own cards and the ones it
@@ -105,4 +92,4 @@ fun takesReplies(card: JSONObject): Boolean {
 }
 
 /** Whether a reply may go: its words, a picture or a note to send, and the words within the limit (`replyFits`, PhoneCards.swift). */
-fun replyFits(words: String, photos: Int, notes: Int): Boolean = words.length <= REPLY_MAX_CHARS && (words.isNotBlank() || photos > 0 || notes > 0)
+fun replyFits(words: String, photos: Int, notes: Int): Boolean = words.length <= PhoneLimits.REPLY && (words.isNotBlank() || photos > 0 || notes > 0)

@@ -10,14 +10,18 @@ import com.getinfinitary.android.net.LastTurn
 import com.getinfinitary.android.net.Round
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,24 +45,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.getinfinitary.android.R
 import com.getinfinitary.android.net.PhoneError
 import com.getinfinitary.android.net.PhonePhoto
 import com.getinfinitary.android.net.Reach
-import com.getinfinitary.android.net.addHeld
-import com.getinfinitary.android.net.carryOf
-import com.getinfinitary.android.net.heldValue
 import com.getinfinitary.android.net.holds
 import com.getinfinitary.android.net.noteId
 import com.getinfinitary.android.net.queuing
@@ -75,7 +79,6 @@ import com.getinfinitary.android.net.Session
 import com.getinfinitary.android.net.objects
 import com.getinfinitary.android.net.pageOf
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -90,35 +93,39 @@ fun HomeScreen(
     val palette = LocalPalette.current
     val stack = session.stack
     var draft by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (stack.isEmpty()) {
-                Column(Modifier.align(Alignment.Center).padding(DesignTokens.space5), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Tesseract(Modifier.size(112.dp))
-                    Spacer(Modifier.height(DesignTokens.space4))
-                    Text(words(R.string.phoneShortcutNothingWaiting, "computer" to session.computerName), style = Type.body,
-                        color = palette.secondary, textAlign = TextAlign.Center)
-                }
-            } else {
-                val pager = rememberPagerState { stack.size }
-                // A notification's tap names a card: Home shows it, or just Home when it has since left the stack.
-                LaunchedEffect(openCard, stack.map { it.optString("id") }) {
-                    val page = openCard?.let { pageOf(stack, it) } ?: return@LaunchedEffect
-                    pager.scrollToPage(page); onOpened()
-                }
-                Column {
-                    HorizontalPager(pager, Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = DesignTokens.space4),
-                        pageSpacing = DesignTokens.space3, key = { stack.getOrNull(it)?.optString("id") ?: it }) { index ->
-                        stack.getOrNull(index)?.let { CardPage(session, it, onDraft = { words -> draft = words }, onTask = onTask) }
+    // Home's own height, the keyboard and the bars already taken out, says how much the last turn may take.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = HomeRoom.of(maxHeight)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (stack.isEmpty()) {
+                    Column(Modifier.align(Alignment.Center).padding(DesignTokens.space5), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Tesseract(Modifier.size(112.dp))
+                        Spacer(Modifier.height(DesignTokens.space4))
+                        Text(words(R.string.phoneShortcutNothingWaiting, "computer" to session.computerName), style = Type.body,
+                            color = palette.secondary, textAlign = TextAlign.Center)
                     }
-                    if (stack.size > 1) {
-                        Text(words(R.string.phoneCardsPagerPosition, "position" to (pager.currentPage + 1).toString(), "total" to stack.size.toString()),
-                            style = Type.data, color = palette.muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = DesignTokens.space2))
+                } else {
+                    val pager = rememberPagerState { stack.size }
+                    // A notification's tap names a card: Home shows it, or just Home when it has since left the stack.
+                    LaunchedEffect(openCard, stack.map { it.optString("id") }) {
+                        val page = openCard?.let { pageOf(stack, it) } ?: return@LaunchedEffect
+                        pager.scrollToPage(page); onOpened()
+                    }
+                    Column {
+                        HorizontalPager(pager, Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = DesignTokens.space4),
+                            pageSpacing = DesignTokens.space3, key = { stack.getOrNull(it)?.optString("id") ?: it }) { index ->
+                            stack.getOrNull(index)?.let { CardPage(session, it, onDraft = { words -> draft = words }, onTask = onTask) }
+                        }
+                        if (stack.size > 1) {
+                            Text(words(R.string.phoneCardsPagerPosition, "position" to (pager.currentPage + 1).toString(), "total" to stack.size.toString()),
+                                style = Type.data, color = palette.muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = DesignTokens.space2))
+                        }
                     }
                 }
             }
+            MessageBox(session, room, focusMessage, onFocused, draft) { draft = null }
         }
-        MessageBox(session, focusMessage, onFocused, draft) { draft = null }
     }
     // Once the computer's cards are read, a card that is not on the stack is not coming: the tap ends at Home.
     LaunchedEffect(openCard, session.cardsRead, stack.isEmpty()) {
@@ -128,6 +135,7 @@ fun HomeScreen(
 
 /** One card: its title, its body drawn by the card runtime, its choices in a row and a reply field under them. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Unit, onTask: (String) -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -135,12 +143,6 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     val dark = LocalDark.current
     var height by remember { mutableIntStateOf(48) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var reply by remember { mutableStateOf("") }
-    // What else waits in the field: pictures and queued notes, kept with the card's draft while it pages (`PhoneCardPane`).
-    var photos by remember { mutableStateOf<List<PhonePhoto>>(emptyList()) }
-    var notes by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var pointAt by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<NotePick?>(null) }
     var noteFailures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val draftTo by rememberUpdatedState(onDraft)
@@ -149,13 +151,15 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     val web = remember(card.optString("id"), card.optString("body"), card.optJSONArray("actions")?.toString(), card.opt("offerId")?.toString()) {
         CardWebView(context, session, card).apply {
             onHeight = { height = it }
-            beginChange = { if (busy) false else { busy = true; true } }
-            endChange = { busy = false }
             // Set before the body mounts: a body links task keys only when a press on one has somewhere to go.
             this.onDraft = { draftTo(it) }
             this.onTask = { taskTo(it) }
         }
     }
+    // What waits in the field and the card's one change at a time, kept with the card while it pages (`PhoneCardPane`).
+    val drawn by rememberUpdatedState(web)
+    val answer = remember(card.optString("id")) { CardAnswer(card.optString("id"), { drawn }, session::ask) }
+    val busy = answer.busy
     DisposableEffect(web) { onDispose { web.close() } }
     val colors = LocalColorTheme.current
     LaunchedEffect(web) { web.load(if (dark) "dark" else "light", colors) }
@@ -176,182 +180,139 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     LaunchedEffect(thread?.size, showsBack) { if (thread != null) side.heard(thread.size, showsBack) }
 
     val takesNotes = takesReplies(card) && session.home.cardNotes
-    val carry = carryOf(photos.size, notes.size, session.home.choiceAttachments)
+    val carry = answer.carry(session.home.choiceAttachments)
     // The body lights what Point at, the queue and the open note say, and tells the card what the person picked.
     SideEffect {
+        web.lock = answer
         web.annotates = takesNotes
         web.onAnnotate = { note, _, _ ->
             if (takesNotes && !busy && pick?.comment.isNullOrEmpty()) {
                 if (showsBack) side.turn(false, messages.size, offer)
-                pointAt = false
-                pick = NotePick(note, note.optString("comment"), notes.any { sameNote(it, note) })
+                answer.pointAt = false
+                pick = NotePick(note, note.optString("comment"), answer.notes.any { sameNote(it, note) })
             }
         }
-        web.onPointExit = { pointAt = false }
+        web.onPointExit = { answer.pointAt = false }
         web.onMacOnly = { notice = context.getString(R.string.phoneCardWebMacOnly).fill("computer" to session.computerName) }
     }
-    LaunchedEffect(web.drawn, takesNotes, pointAt, notes, pick?.note) {
-        if (takesNotes) web.annotate(pointAt && pick == null, notes, pick?.note) else web.annotate(false, emptyList(), null)
+    LaunchedEffect(web.drawn, takesNotes, answer.pointAt, answer.notes, pick?.note) {
+        if (takesNotes) web.annotate(answer.pointAt && pick == null, answer.notes, pick?.note) else web.annotate(false, emptyList(), null)
     }
-
-    fun failed(error: Throwable) {
-        notice = (error as? PhoneError)?.let { it.detail ?: context.getString(it.words) } ?: context.getString(R.string.phoneCardWebNoAnswer)
+    val failure = answer.problem?.let { error ->
+        (error as? PhoneError)?.let { it.detail ?: context.getString(it.words) } ?: context.getString(R.string.phoneCardWebNoAnswer)
     }
+    fun pressing(send: suspend () -> Unit) { notice = null; scope.launch { send() } }
 
     fun choose(action: JSONObject) {
         val kind = action.optJSONObject("effect")?.optString("kind")
         // A choice that opens something on the computer, such as its settings, is done there.
         if (kind == "open" || kind == "host") { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName); return }
-        scope.launch {
-            busy = true; notice = null
-            runCatching {
-                val reading = web.collect()
-                if (action.optBoolean("default") && reading.opt("answered") != reading.opt("of")) {
-                    throw PhoneError(R.string.phoneCardsAnswerRequiredFirst)
-                }
-                val answers = answersWith(reading, reply)
-                // A computer that takes the field's pictures and notes gets them in the same press; an older one waits (`carry.holds`).
-                val held = if (carry.holds) emptyList<JSONObject>() to emptyList() else photos.map { it.wire() } to notes
-                session.change("inf:cards:act", JSONArray().put(card.optString("id")).put(action.optString("id")).put("chrome")
-                    .put(heldValue(answers, held.first, held.second)).put(web.submission(reading)))
-                reply = ""
-                if (!carry.holds) { photos = emptyList(); notes = emptyList() }
-            }.onFailure(::failed)
-            busy = false
-        }
+        pressing { answer.choose(action, session.home.choiceAttachments) }
     }
 
-    /** A live note's one button, Got it or Done: the computer decides whether it reads the note or closes its task. */
-    fun pressNote() {
-        val words = reply
-        scope.launch {
-            busy = true; notice = null
-            runCatching {
-                val reading = web.collect()
-                val args = JSONArray().put(card.optString("id")).put(web.submission(reading))
-                val held = if (carry.holds) emptyList<JSONObject>() to emptyList() else photos.map { it.wire() } to notes
-                if (words.isNotBlank() || held.first.isNotEmpty() || held.second.isNotEmpty()) {
-                    val written = if (words.isBlank()) JSONArray() else JSONArray().put(JSONObject().put("name", ANYTHING_ELSE).put("values", JSONArray())
-                        .put("changed", true).put("written", words))
-                    args.put(heldValue(written, held.first, held.second))
-                }
-                session.change("inf:cards:note-done", args)
-                reply = ""
-                if (!carry.holds) { photos = emptyList(); notes = emptyList() }
-            }.onFailure(::failed)
-            busy = false
+    // The card's own height, the keyboard and the last turn already taken out: with too little for a body beside a fixed
+    // footer, the whole card scrolls as one.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wholeScroll = !showsBack && maxHeight < WHOLE_SCROLL_BELOW
+        // The keyboard a reply brings up is what makes the card scroll as one, so the field it types in stays in view while it is up.
+        var replying by remember { mutableStateOf(false) }
+        val typing = replying && WindowInsets.isImeVisible
+        LaunchedEffect(wholeScroll, typing) {
+            if (wholeScroll && typing) snapshotFlow { bodyScroll.maxValue }.collect { bodyScroll.scrollTo(it) }
         }
-    }
-
-    fun sendReply() {
-        val text = reply
-        val sending = photos.map { it.wire() } to notes
-        scope.launch {
-            busy = true; notice = null
-            runCatching {
-                val reading = web.collect()
-                // Every queued note goes with the words and pictures as one reply; a refusal leaves them all in the field.
-                session.change("inf:cards:reply", JSONArray().put(card.optString("id"))
-                    .put(addHeld(JSONObject().put("text", text).put("answers", reading.optJSONArray("answers") ?: JSONArray()), sending.first, sending.second))
-                    .put(web.submission(reading)))
-                reply = ""; photos = emptyList(); notes = emptyList(); pointAt = false
-            }.onFailure(::failed)
-            busy = false
-        }
-    }
-
-    // A phone on its side has no height for a body beside a fixed footer, so the whole card scrolls as one there.
-    val wholeScroll = !showsBack && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
-    Panel(Modifier.fillMaxSize().padding(vertical = DesignTokens.space2)) {
-      Column(if (wholeScroll) Modifier.fillMaxWidth().verticalScroll(bodyScroll) else Modifier.fillMaxSize()) {
-        if (showsBack) {
-            ThreadHead(card.optString("title"), messages.size, updatedBehind(true, side.faceOffer, offer)) { side.turn(false, messages.size, offer) }
-            ThreadMessages(messages, working, threadScroll, Modifier.weight(1f))
-        }
-        // The body stays drawn on the hidden face, so turning back to it rebuilds nothing.
-        Column(when {
-            showsBack -> Modifier.height(0.dp).clipToBounds()
-            wholeScroll -> Modifier.padding(DesignTokens.space4)
-            else -> Modifier.weight(1f).verticalScroll(bodyScroll).padding(DesignTokens.space4)
-        }) {
-            card.optString("meta").takeIf { it.isNotEmpty() }?.let { Micro(it) }
-            Spacer(Modifier.height(DesignTokens.space2))
-            Text(card.optString("title"), style = Type.title, color = palette.text)
-            card.optJSONObject("changes")?.let { changes ->
-                Text(revisedLine(context, changes), style = Type.caption, color = palette.secondary, modifier = Modifier.testTag("card-revised"))
+        Panel(Modifier.fillMaxSize().padding(vertical = DesignTokens.space2)) {
+          Column(if (wholeScroll) Modifier.fillMaxWidth().verticalScroll(bodyScroll) else Modifier.fillMaxSize()) {
+            if (showsBack) {
+                ThreadHead(card.optString("title"), messages.size, updatedBehind(true, side.faceOffer, offer)) { side.turn(false, messages.size, offer) }
+                ThreadMessages(messages, working, threadScroll, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(DesignTokens.space3))
-            val heightDp = with(LocalDensity.current) { height.dp }
-            AndroidView({ web.apply { layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) } },
-                Modifier.fillMaxWidth().height(heightDp))
-        }
-        if (!showsBack && messages.isNotEmpty()) {
-            LatestLine(messages, threadState(messages, side.readCount, working)) { side.turn(true, messages.size, offer) }
-        }
-        Column(Modifier.padding(horizontal = DesignTokens.space4).padding(bottom = DesignTokens.space4)) {
-            notice?.let { Callout(it) }
-            card.optJSONObject("attachment")?.let { attachment ->
-                BrowserStrip(session, attachment) { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName) }
-            }
-            pick?.let { open ->
-                NoteEditor(open, { words -> pick = open.copy(comment = words) }, { pick = null }) {
-                    val written = withComment(open.note, open.comment)
-                    notes = queuing(written, notes)
-                    noteFailures = noteFailures - noteId(open.note)
-                    pick = null
-                    web.annotate(pointAt, notes, null, clearsSelection = written.has("span"))
-                }
+            // The body stays drawn on the hidden face, so turning back to it rebuilds nothing.
+            Column(when {
+                showsBack -> Modifier.height(0.dp).clipToBounds()
+                wholeScroll -> Modifier.padding(DesignTokens.space4)
+                else -> Modifier.weight(1f).verticalScroll(bodyScroll).padding(DesignTokens.space4)
+            }) {
+                card.optString("meta").takeIf { it.isNotEmpty() }?.let { Micro(it) }
                 Spacer(Modifier.height(DesignTokens.space2))
-            }
-            if (notes.isNotEmpty()) {
-                QueuedNotes(notes, !busy && pick == null, noteFailures, onEdit = { note ->
-                    scope.launch {
-                        if (showsBack) side.turn(false, messages.size, offer)
-                        when (web.reveal(note)) {
-                            is CardWebView.Reveal.Shown -> { noteFailures = noteFailures - noteId(note); pick = NotePick(note, note.optString("comment"), true) }
-                            CardWebView.Reveal.Missing -> noteFailures = noteFailures + (noteId(note) to context.getString(R.string.cardNoteStale))
-                            CardWebView.Reveal.Unavailable -> noteFailures = noteFailures + (noteId(note) to context.getString(R.string.cardNoteUnavailable))
-                        }
-                    }
-                }, onRemove = { note -> notes = notes.filterNot { sameNote(it, note) }; noteFailures = noteFailures - noteId(note) })
-            }
-            if (photos.isNotEmpty()) PhotoStrip(photos, !busy) { gone -> photos = photos.filterNot { it.id == gone.id } }
-            CarryLine(carry)
-            val actions = card.optJSONArray("actions")?.objects() ?: emptyList()
-            if (actions.isNotEmpty()) {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignTokens.space2, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(DesignTokens.space2)) {
-                    // The default goes last, at the trailing edge, as on the Mac.
-                    for (action in actions.sortedBy { it.optBoolean("default") }) {
-                        val kind = when {
-                            action.optBoolean("default") -> Choice.Primary
-                            action.optBoolean("danger") || action.optString("variant") == "danger" -> Choice.Danger
-                            else -> Choice.Secondary
-                        }
-                        ChoiceButton(action.optString("label").ifEmpty { action.optString("id") }, kind, enabled = !busy && session.canChange && !carry.holds) { choose(action) }
-                    }
+                Text(card.optString("title"), style = Type.title, color = palette.text)
+                card.optJSONObject("changes")?.let { changes ->
+                    Text(revisedLine(context, changes), style = Type.caption, color = palette.secondary, modifier = Modifier.testTag("card-revised"))
                 }
                 Spacer(Modifier.height(DesignTokens.space3))
-            } else {
-                // The iPhone's rule: a live note without choices carries its own button, which the computer words.
-                card.optJSONObject("noteDone")?.optString("label")?.takeIf { it.isNotEmpty() }?.let { label ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        ChoiceButton(label, Choice.Primary, enabled = !busy && session.canChange && !carry.holds) { pressNote() }
+                val heightDp = with(LocalDensity.current) { height.dp }
+                AndroidView({ web.apply { layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) } },
+                    Modifier.fillMaxWidth().height(heightDp))
+            }
+            if (!showsBack && messages.isNotEmpty()) {
+                LatestLine(messages, threadState(messages, side.readCount, working)) { side.turn(true, messages.size, offer) }
+            }
+            Column(Modifier.padding(horizontal = DesignTokens.space4).padding(bottom = DesignTokens.space4).onFocusChanged { replying = it.hasFocus }) {
+                (notice ?: failure)?.let { Callout(it) }
+                card.optJSONObject("attachment")?.let { attachment ->
+                    BrowserStrip(session, attachment) { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName) }
+                }
+                pick?.let { open ->
+                    NoteEditor(open, { words -> pick = open.copy(comment = words) }, { pick = null }) {
+                        val written = withComment(open.note, open.comment)
+                        answer.notes = queuing(written, answer.notes)
+                        noteFailures = noteFailures - noteId(open.note)
+                        pick = null
+                        web.annotate(answer.pointAt, answer.notes, null, clearsSelection = written.has("span"))
+                    }
+                    Spacer(Modifier.height(DesignTokens.space2))
+                }
+                if (answer.notes.isNotEmpty()) {
+                    QueuedNotes(answer.notes, !busy && pick == null, noteFailures, onEdit = { note ->
+                        scope.launch {
+                            if (showsBack) side.turn(false, messages.size, offer)
+                            when (web.reveal(note)) {
+                                is CardWebView.Reveal.Shown -> { noteFailures = noteFailures - noteId(note); pick = NotePick(note, note.optString("comment"), true) }
+                                CardWebView.Reveal.Missing -> noteFailures = noteFailures + (noteId(note) to context.getString(R.string.cardNoteStale))
+                                CardWebView.Reveal.Unavailable -> noteFailures = noteFailures + (noteId(note) to context.getString(R.string.cardNoteUnavailable))
+                            }
+                        }
+                    }, onRemove = { note -> answer.notes = answer.notes.filterNot { sameNote(it, note) }; noteFailures = noteFailures - noteId(note) })
+                }
+                if (answer.photos.isNotEmpty()) PhotoStrip(answer.photos, !busy) { gone -> answer.photos = answer.photos.filterNot { it.id == gone.id } }
+                CarryLine(carry)
+                val actions = card.optJSONArray("actions")?.objects() ?: emptyList()
+                if (actions.isNotEmpty()) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignTokens.space2, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.space2)) {
+                        // The default goes last, at the trailing edge, as on the Mac.
+                        for (action in actions.sortedBy { it.optBoolean("default") }) {
+                            val kind = when {
+                                action.optBoolean("default") -> Choice.Primary
+                                action.optBoolean("danger") || action.optString("variant") == "danger" -> Choice.Danger
+                                else -> Choice.Secondary
+                            }
+                            ChoiceButton(action.optString("label").ifEmpty { action.optString("id") }, kind, enabled = !busy && session.canChange && !carry.holds) { choose(action) }
+                        }
                     }
                     Spacer(Modifier.height(DesignTokens.space3))
-                }
-            }
-            val canTake = takesReplies(card)
-            Capsule(reply, { reply = it }, stringResource(R.string.cardThreadReplyField), stringResource(R.string.phoneCardsSendReply),
-                enabled = !busy && session.canChange, canSend = replyFits(reply, photos.size, notes.size),
-                leading = if (!canTake) null else ({
-                    Row {
-                        PhotoButton(PhonePhoto.MAX_PHOTOS - photos.size, !busy, { photos = (photos + it).take(PhonePhoto.MAX_PHOTOS) }) { notice = it }
-                        if (takesNotes) PointButton(pointAt, !busy && pick == null) { pointAt = !pointAt }
+                } else {
+                    // The iPhone's rule: a live note without choices carries its own button, which the computer words.
+                    card.optJSONObject("noteDone")?.optString("label")?.takeIf { it.isNotEmpty() }?.let { label ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            ChoiceButton(label, Choice.Primary, enabled = !busy && session.canChange && !carry.holds) {
+                                pressing { answer.pressNote(session.home.choiceAttachments) }
+                            }
+                        }
+                        Spacer(Modifier.height(DesignTokens.space3))
                     }
-                })) { sendReply() }
+                }
+                val canTake = takesReplies(card)
+                Capsule(answer.reply, { answer.reply = it }, stringResource(R.string.cardThreadReplyField), stringResource(R.string.phoneCardsSendReply),
+                    enabled = !busy && session.canChange, canSend = replyFits(answer.reply, answer.photos.size, answer.notes.size),
+                    leading = if (!canTake) null else ({
+                        Row {
+                            PhotoButton(PhonePhoto.MAX_PHOTOS - answer.photos.size, !busy, { answer.photos = (answer.photos + it).take(PhonePhoto.MAX_PHOTOS) }) { notice = it }
+                            if (takesNotes) PointButton(answer.pointAt, !busy && pick == null) { answer.pointAt = !answer.pointAt }
+                        }
+                    })) { pressing { answer.sendReply() } }
+            }
+          }
         }
-      }
     }
 }
 
@@ -379,28 +340,25 @@ fun Capsule(
 
 /**
  * The message box: the conversation's last turn above it, then words and photos to the first mate, the way the Mac's
- * composer sends them (docs/android.md, "The message box"). A send clears the box at the tap; a refusal puts the words
+ * composer sends them (docs/android-app.md, "The message box"). A send clears the box at the tap; a refusal puts the words
  * and photos back in front of anything typed since.
  */
 @Composable
-private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -> Unit = {}, draft: String? = null, onDrafted: () -> Unit = {}) {
+private fun MessageBox(session: Session, room: HomeRoom, focus: Boolean = false, onFocused: () -> Unit = {}, draft: String? = null, onDrafted: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var photos by remember { mutableStateOf<List<PhonePhoto>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    // The widget's message box only opens Home ready to type (docs/android.md, "The widget and the shortcuts").
+    // The widget's message box only opens Home ready to type (docs/android-app.md, "The widget and the shortcuts").
     val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { if (focus) { runCatching { focuser.requestFocus() }; onFocused() } }
-    // A card's draft is put in the box unsent, for the captain to finish (docs/android.md, "Drafts, task keys and the browser strip").
+    // A card's draft is put in the box unsent, for the captain to finish (docs/android-app.md, "Drafts, task keys and the browser strip").
     LaunchedEffect(draft) { if (draft != null) { text = draftInto(text, draft); onDrafted(); runCatching { focuser.requestFocus() } } }
     val live = session.reach == com.getinfinitary.android.net.Reach.Live
     Column(Modifier.padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)) {
-        // A phone on its side has no height to spare beside the card, so the strip stays away there (the iPhone's `compact`).
-        val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-        // A short phone keeps the newest round only, so the card above keeps room for its body.
-        if (height >= COMPACT_HEIGHT_DP) session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy, previous = height >= SHORT_HEIGHT_DP) }
+        if (room != HomeRoom.Cramped) session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy, previous = room == HomeRoom.Roomy) }
         notice?.let { Callout(it) }
         if (photos.isNotEmpty()) PhotoStrip(photos, !sending) { gone -> photos = photos.filterNot { it.id == gone.id } }
         Capsule(text, { text = it }, stringResource(R.string.phoneComposerPlaceholder), stringResource(R.string.phoneCommonSend), focuser = focuser,
@@ -425,10 +383,34 @@ private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -
     }
 }
 
-/** Android's compact window height: below it a phone is on its side. */
-private const val COMPACT_HEIGHT_DP = 480
-/** Below this window height the strip's older round takes room a card's body needs (a 720 x 1280 phone is 640 dp tall). */
-private const val SHORT_HEIGHT_DP = 700
+/** Below this height a card's choices and reply field leave its body no room, so the whole card scrolls as one. */
+private val WHOLE_SCROLL_BELOW = 360.dp
+
+/**
+ * How much of Home the last turn may take, read from the height Home is given - the screen less its bars and the keyboard
+ * - so a keyboard that comes up counts as a shorter phone (the iPhone's compact height).
+ */
+enum class HomeRoom {
+    /** Both rounds of the last turn show above the message box. */
+    Roomy,
+    /** Only the newest round shows, so the card keeps room for its body. */
+    Short,
+    /** No round shows: the card needs every bit of the height. */
+    Cramped;
+
+    companion object {
+        /** Below this, a round of the last turn takes height the card cannot spare. */
+        val CRAMPED_BELOW = 400.dp
+        /** Below this, the last turn's older round takes height a card's body needs. */
+        val SHORT_BELOW = 600.dp
+
+        fun of(height: Dp): HomeRoom = when {
+            height < CRAMPED_BELOW -> Cramped
+            height < SHORT_BELOW -> Short
+            else -> Roomy
+        }
+    }
+}
 
 /** The last two rounds, the older at half strength: the captain's words on the right, the first mate's reply on the left. */
 @Composable
@@ -459,12 +441,3 @@ private fun RoundRows(round: Round, working: Boolean, modifier: Modifier = Modif
         }
     }
 }
-
-/** What a choice carries: the card's answers, with the reply field's words as its Anything else answer when it holds any. */
-fun answersWith(reading: JSONObject, reply: String): JSONArray {
-    val answers = JSONArray(reading.optJSONArray("answers")?.objects()?.filter { it.optString("name") != ANYTHING_ELSE } ?: emptyList<JSONObject>())
-    if (reply.isNotBlank()) answers.put(JSONObject().put("name", ANYTHING_ELSE).put("values", JSONArray()).put("changed", true).put("written", reply))
-    return answers
-}
-
-private const val ANYTHING_ELSE = "anything_else"

@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * This phone's own look (docs/android.md, "Settings"; docs/themes.md, "On the phone"): Device, Dark, Light, a built-in
+ * This phone's own look (docs/android-app.md, "Settings"; docs/themes.md, "On the phone"): Device, Dark, Light, a built-in
  * color theme or one of the person's own, kept on this phone alone. The expected colors are typed from the computer's
  * own definitions (src/shared/colorThemes.ts), not read back from the generated file.
  */

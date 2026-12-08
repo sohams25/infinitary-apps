@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import java.net.Socket
 
 /**
- * Signing in to Google from this phone (docs/android.md, "Google in Settings"): the browser comes back to this phone's own
+ * Signing in to Google from this phone (docs/android-app.md, "Google in Settings"): the browser comes back to this phone's own
  * loopback address and the phone passes only that GET to the computer, answering the browser with the page the computer
  * said (the iPhone's rule, `PhoneSignInReturnListener`).
  */
