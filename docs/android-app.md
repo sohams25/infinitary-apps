@@ -7,12 +7,16 @@ Only its own CI job builds and tests it ("Its tests"); no journey or release doe
 
 ## Where it stands against the plan
 
-- **Generated parts.** The phone generators write the app's words in every catalog language, its contract, its task groups, its design tokens and its built-in color themes ("Generated parts").
+- **Generated parts.**
+  The phone generators write the app's words in every catalog language, its contract, its task groups, its design tokens and its built-in color themes ("Generated parts").
   The scene, conversation, cards and settings generators write no Android output yet: Gradle copies the iPhone app's card runtime and Settings script.
-- **Phase 1.** Joining by camera code, pasted link and `infinitary://join`; Home's cards with answers, replies, threads and drafts; Tasks, Activity, Stop and Steer; the message box with photos; the catalog's languages, the themes and the color themes are built.
+- **Phase 1.**
+  Joining by camera code, pasted link and `infinitary://join`; Home's cards with answers, replies, threads and drafts; Tasks, Activity, Stop and Steer; the message box with photos; the catalog's languages, the themes and the color themes are built.
   The crew scene and the project filter are not.
-- **Built ahead of its phase.** Several computers, joining by address over SSH, card notifications, Google in Settings, updating the computer and the computer's own Settings pages (Phase 2), and the widget and shortcuts among the approved exceptions (Phase 3).
-- **Where it departs from the plan.** These wait for a decision before either the app or the plan changes:
+- **Built ahead of its phase.**
+  Several computers, joining by address over SSH, card notifications, Google in Settings, updating the computer and the computer's own Settings pages (Phase 2), and the widget and shortcuts among the approved exceptions (Phase 3).
+- **Where it departs from the plan.**
+  These wait for a decision before either the app or the plan changes:
   - card notifications keep a connection open in a foreground service rather than arriving through Firebase Cloud Messaging ("Card notifications");
   - the widget draws with `RemoteViews` rather than Jetpack Glance ("The widget and the shortcuts");
   - the crew scene is a still drawing of the mark;
