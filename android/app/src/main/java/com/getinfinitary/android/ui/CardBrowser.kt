@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import com.getinfinitary.android.R
 import com.getinfinitary.android.net.Session
+import com.getinfinitary.android.tasks.BoardTask
+import com.getinfinitary.android.tasks.TaskRecordRules
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,13 +53,6 @@ fun browserLineOf(attachment: JSONObject, detail: JSONObject): BrowserLine? {
     return BrowserLine(site, DRIVER_WORDS[driver])
 }
 
-/**
- * When the strip reads the task's record again (the iPhone's `PhoneRecord.browserLineRead`): the crewmate's turn moves the
- * board row's `activity`, and the captain's take and return of the page move its `updatedAt`, so a card asking for help
- * follows who holds the page while it stays up.
- */
-fun browserLineRead(task: JSONObject?): String = "${task?.str("activity") ?: ""}|${task?.opt("updatedAt")?.takeIf { it != JSONObject.NULL } ?: ""}"
-
 /** The Mac's `DRIVER_WORDS` (src/shared/taskFacts.ts), by the driver the computer names. */
 private val DRIVER_WORDS = mapOf(
     "crewmate" to R.string.taskBrowserDriverCrewmate, "nobody" to R.string.taskBrowserDriverNobody,
@@ -82,7 +77,8 @@ fun BrowserStrip(session: Session, attachment: JSONObject, onOpen: () -> Unit) {
     val palette = LocalPalette.current
     var line by remember(attachment.toString()) { mutableStateOf<BrowserLine?>(null) }
     val taskId = attachment.str("taskId")
-    val read = browserLineRead(session.tasks.firstOrNull { it.optString("id") == taskId })
+    // The iPhone's `browserLineRead`: the crewmate's turn and the captain's take and return of the page each move the board row.
+    val read = TaskRecordRules.browserLineRead(session.tasks.firstOrNull { it.optString("id") == taskId }?.let(BoardTask::of))
     LaunchedEffect(attachment.toString(), read) {
         if (attachment.optString("kind") != "browser" || taskId == null) return@LaunchedEffect
         val detail = runCatching { session.invoke("inf:tasks:detail", JSONArray().put(taskId)) as? JSONObject }.getOrNull() ?: return@LaunchedEffect

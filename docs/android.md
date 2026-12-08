@@ -138,7 +138,7 @@ The rules live in `CardCarry.kt`, which `CardCarryTest` holds.
 A card's body reaches the rest of Home as the iPhone's does (`docs/ios.md`, "Cards on the phone"; `HomeScreen.kt`, with its rules in `CardBrowser.kt`).
 A `data-inf-draft` button puts its words at the start of the message box, unsent and before anything already typed there, and the box takes the focus.
 A task key the body links opens that task's record in Tasks; the body links only the keys on the board when it mounts, so a key never leads nowhere.
-A card with a live attachment shows the browser strip between its body and its choices: Browser, the page's site and who is driving or why it stopped, read from the task's record (`inf:tasks:detail`) and read again when the board row's activity or `updatedAt` moves, or that the card's browser has stopped once the task's browser restarted or was replaced.
+A card with a live attachment shows the browser strip between its body and its choices: Browser, the page's site and who is driving or why it stopped, read from the task's record (`inf:tasks:detail`) and read again when the board row's activity or `updatedAt` moves (`TaskRecordRules.browserLineRead`), or that the card's browser has stopped once the task's browser restarted or was replaced.
 Its button carries the author's label and says to do it on the computer, since the browser stays there; a card asking the captain to take the page over shows no button.
 `CardBrowserTest` holds these rules against the task rows the iPhone's tests replay.
 

@@ -8,7 +8,6 @@ import com.getinfinitary.android.net.SampleHome
 import com.getinfinitary.android.net.Session
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,19 +81,6 @@ class CardBrowserTest {
     fun aPageFromTheProjectKeepsItsButtonAndSaysNothing() {
         val page = JSONObject().put("kind", "page").put("label", "Try it").put("taskId", heldRow().getString("id")).put("path", "index.html")
         assertNull(browserLineOf(page, detail()))
-    }
-
-    /** The iPhone's `aCardsBrowserStripReadsTheRecordAgainAsTheCaptainTakesItsPage`: the take moves only `updatedAt`. */
-    @Test
-    fun theStripReadsTheRecordAgainAsTheCaptainTakesItsPage() {
-        val row = heldRow()
-        val paused = JSONObject(row.toString()).put("browser", JSONObject().put("state", "open").put("site", "localhost:5173").put("control", "waiting"))
-        val taken = JSONObject(row.toString()).put("updatedAt", row.getDouble("updatedAt") + 60_000)
-        assertEquals("the take leaves the crewmate's turn as it was", paused.getString("activity"), taken.getString("activity"))
-        assertNotEquals("the take reads the strip again", browserLineRead(paused), browserLineRead(taken))
-        val answering = JSONObject(taken.toString()).put("activity", "running")
-        assertNotEquals(browserLineRead(taken), browserLineRead(answering))
-        assertEquals(browserLineRead(taken), browserLineRead(JSONObject(row.toString()).put("updatedAt", row.getDouble("updatedAt") + 60_000)))
     }
 
     @Test
