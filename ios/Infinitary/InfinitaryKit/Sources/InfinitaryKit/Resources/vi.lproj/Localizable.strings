@@ -2976,6 +2976,8 @@
 "phoneSettingsApprovesSecretUses" = "Duyệt việc dùng bí mật";
 "phoneSettingsBack" = "Quay lại Cài đặt";
 "phoneSettingsBackTo" = "Quay lại %1$@";
+"phoneSettingsBatteryAllow" = "Cho phép chạy nền";
+"phoneSettingsBatteryLimited" = "Android có thể tạm dừng Infinitary ở chế độ nền để tiết kiệm pin. Khi đó thẻ có thể phải chờ đến khi bạn mở ứng dụng.";
 "phoneSettingsCapabilityFull" = "Trả lời thẻ, gửi tin nhắn và điều khiển tác vụ trên máy tính của bạn.";
 "phoneSettingsCapabilityRead" = "Đọc thẻ, Hoạt động và tác vụ. %1$@";
 "phoneSettingsComputerSummary" = "%1$@ · %2$@";

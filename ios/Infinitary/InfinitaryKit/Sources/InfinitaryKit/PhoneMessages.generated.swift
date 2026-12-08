@@ -3104,6 +3104,8 @@ public enum PhoneMessages {
     public static func `phoneSettingsApprovesSecretUses`() -> String { PhoneWords.format("phoneSettingsApprovesSecretUses", []) }
     public static func `phoneSettingsBack`() -> String { PhoneWords.format("phoneSettingsBack", []) }
     public static func `phoneSettingsBackTo`(`place`: String) -> String { PhoneWords.format("phoneSettingsBackTo", [`place`]) }
+    public static func `phoneSettingsBatteryAllow`() -> String { PhoneWords.format("phoneSettingsBatteryAllow", []) }
+    public static func `phoneSettingsBatteryLimited`() -> String { PhoneWords.format("phoneSettingsBatteryLimited", []) }
     public static func `phoneSettingsCapabilityFull`() -> String { PhoneWords.format("phoneSettingsCapabilityFull", []) }
     public static func `phoneSettingsCapabilityRead`(`update`: String) -> String { PhoneWords.format("phoneSettingsCapabilityRead", [`update`]) }
     public static func `phoneSettingsComputerSummary`(`computer`: String, `reach`: String) -> String { PhoneWords.format("phoneSettingsComputerSummary", [`computer`, `reach`]) }
@@ -9420,6 +9422,8 @@ extension PhoneWords {
         "phoneSettingsApprovesSecretUses": [],
         "phoneSettingsBack": [],
         "phoneSettingsBackTo": ["place"],
+        "phoneSettingsBatteryAllow": [],
+        "phoneSettingsBatteryLimited": [],
         "phoneSettingsCapabilityFull": [],
         "phoneSettingsCapabilityRead": ["update"],
         "phoneSettingsComputerSummary": ["computer", "reach"],

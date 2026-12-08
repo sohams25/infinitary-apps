@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-card-drafts-task-keys",
+      "reason": "Gives the unsupported Android experiment the iPhone's card drafts, task keys and browser strip on Home; no release builds or ships it, so no person using Infinitary notices it."
+    }
+  ]
+}

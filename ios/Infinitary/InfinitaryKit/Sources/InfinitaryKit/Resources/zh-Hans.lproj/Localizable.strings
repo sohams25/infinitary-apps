@@ -2976,6 +2976,8 @@
 "phoneSettingsApprovesSecretUses" = "批准机密使用";
 "phoneSettingsBack" = "返回设置";
 "phoneSettingsBackTo" = "返回 %1$@";
+"phoneSettingsBatteryAllow" = "允许在后台运行";
+"phoneSettingsBatteryLimited" = "Android 可能会为了省电而暂停后台的 Infinitary。这时卡片可能要等你打开应用才会送达。";
 "phoneSettingsCapabilityFull" = "在你的电脑上回答卡片、发送消息并控制任务。";
 "phoneSettingsCapabilityRead" = "读取卡片、动态和任务。%1$@";
 "phoneSettingsComputerSummary" = "%1$@ · %2$@";

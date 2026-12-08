@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-tasks-activity-alerts",
+      "reason": "Gives the unsupported Android experiment the iPhone's Tasks tab and task record, its Activity, and card notifications from every kept computer while the app is closed; no release builds or ships it, so no person using Infinitary notices it."
+    }
+  ]
+}

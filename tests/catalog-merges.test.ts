@@ -13,6 +13,7 @@ import {
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ANDROID_MAIN,
   CATALOG_DIR,
   COMPILED_PATH,
   catalogFile,
@@ -127,9 +128,10 @@ function withMessage(host: string, id: string, beside: string): string {
 /**
  * A throwaway project holding what the catalog check reads: the compiler,
  * the move script, the language modules, the real catalogs and glossaries,
- * the phone's Info.plist and the Swift holding its Shortcuts phrases, with the
- * project's packages linked in; with `phoneCards`, also what the phone's card
- * generator reads and writes.
+ * the phone's Info.plist and the Swift holding its Shortcuts phrases, the Android
+ * app's sources the generator names its messages from, with the project's
+ * packages linked in; with `phoneCards`, also what the phone's card generator
+ * reads and writes.
  */
 function project({ phoneCards = false } = {}): string {
   const root = scratchDir("catalog-merges-");
@@ -157,6 +159,7 @@ function project({ phoneCards = false } = {}): string {
     if (/^[a-z]+\.ts$/.test(name)) copyFileSync(join(REPO, i18n, name), join(root, i18n, name));
   cpSync(join(REPO, CATALOG_DIR), join(root, CATALOG_DIR), { recursive: true });
   cpSync(join(REPO, GLOSSARY_DIR), join(root, GLOSSARY_DIR), { recursive: true });
+  cpSync(join(REPO, ANDROID_MAIN), join(root, ANDROID_MAIN), { recursive: true });
   symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
   write(root, "package.json", '{ "type": "module" }\n');
   write(

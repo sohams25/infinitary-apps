@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "fork-crew-guide",
+      "reason": "Adds FORK.md, a guide to working in this fork (its Android app, its fixes, building on emulators and the one combined pull request), and its pointer line in AGENTS.md; documentation for the fork only, never sent upstream, nothing a person notices."
+    }
+  ]
+}

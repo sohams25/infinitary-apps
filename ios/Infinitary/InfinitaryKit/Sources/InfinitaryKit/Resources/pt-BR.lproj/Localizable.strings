@@ -2976,6 +2976,8 @@
 "phoneSettingsApprovesSecretUses" = "Aprova usos de segredos";
 "phoneSettingsBack" = "Voltar para Ajustes";
 "phoneSettingsBackTo" = "Voltar para %1$@";
+"phoneSettingsBatteryAllow" = "Permitir em segundo plano";
+"phoneSettingsBatteryLimited" = "O Android pode pausar o Infinitary em segundo plano para economizar bateria. Um cartão pode então esperar até você abrir o app.";
 "phoneSettingsCapabilityFull" = "Responde a cartões, envia mensagens e controla tarefas no seu computador.";
 "phoneSettingsCapabilityRead" = "Lê cartões, Atividade e tarefas. %1$@";
 "phoneSettingsComputerSummary" = "%1$@ · %2$@";

@@ -2976,6 +2976,8 @@
 "phoneSettingsApprovesSecretUses" = "يوافق على استخدام الأسرار";
 "phoneSettingsBack" = "العودة إلى الإعدادات";
 "phoneSettingsBackTo" = "العودة إلى %1$@";
+"phoneSettingsBatteryAllow" = "السماح في الخلفية";
+"phoneSettingsBatteryLimited" = "قد يوقف Android تطبيق Infinitary مؤقتًا في الخلفية لتوفير البطارية، فتنتظر البطاقة حتى تفتح التطبيق.";
 "phoneSettingsCapabilityFull" = "يجيب عن البطاقات ويرسل الرسائل ويتحكم في المهام على حاسوبك.";
 "phoneSettingsCapabilityRead" = "يقرأ البطاقات والنشاط والمهام. %1$@";
 "phoneSettingsComputerSummary" = "%1$@ · %2$@";

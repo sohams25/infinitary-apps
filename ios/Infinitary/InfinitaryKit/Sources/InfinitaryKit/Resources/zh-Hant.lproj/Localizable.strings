@@ -2976,6 +2976,8 @@
 "phoneSettingsApprovesSecretUses" = "核准使用機密";
 "phoneSettingsBack" = "返回設定";
 "phoneSettingsBackTo" = "返回 %1$@";
+"phoneSettingsBatteryAllow" = "允許在背景執行";
+"phoneSettingsBatteryLimited" = "Android 可能會為了省電而暫停背景中的 Infinitary。這時卡片可能要等你打開 App 才會送達。";
 "phoneSettingsCapabilityFull" = "在你的電腦上回答卡片、傳送訊息並控制任務。";
 "phoneSettingsCapabilityRead" = "讀取卡片、動態和任務。%1$@";
 "phoneSettingsComputerSummary" = "%1$@ · %2$@";
