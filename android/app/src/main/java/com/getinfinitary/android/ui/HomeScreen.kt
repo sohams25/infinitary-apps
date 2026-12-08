@@ -1,6 +1,5 @@
 package com.getinfinitary.android.ui
 
-import com.getinfinitary.android.net.PhoneCardRequest
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
@@ -59,9 +58,6 @@ import com.getinfinitary.android.R
 import com.getinfinitary.android.net.PhoneError
 import com.getinfinitary.android.net.PhonePhoto
 import com.getinfinitary.android.net.Reach
-import com.getinfinitary.android.net.addHeld
-import com.getinfinitary.android.net.carryOf
-import com.getinfinitary.android.net.heldValue
 import com.getinfinitary.android.net.holds
 import com.getinfinitary.android.net.noteId
 import com.getinfinitary.android.net.queuing
@@ -78,7 +74,6 @@ import com.getinfinitary.android.net.Session
 import com.getinfinitary.android.net.objects
 import com.getinfinitary.android.net.pageOf
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
