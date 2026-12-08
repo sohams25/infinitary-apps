@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The goal's "reconnects with catch-up": the phone's place in the computer's numbered pushes, by docs/connection.md,
+ * Reconnecting with catch-up: the phone's place in the computer's numbered pushes, by docs/connection.md,
  * "The handshake and the numbering" and "Catching up". Welcomes are shaped as `homeFrameSchema` in
  * src/shared/connection.ts says a computer sends them.
  */

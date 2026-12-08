@@ -31,6 +31,11 @@ data class KeptMacs(val shown: JoinedMac? = null, val others: List<JoinedMac> = 
     /** The computer shown, as it now is (its name, once it has told it); another computer's record is never changed by this. */
     fun updated(mac: JoinedMac): KeptMacs = if (shown?.pin == mac.pin) copy(shown = mac) else this
 
+    /** The computer with this pin now answers at [addresses], shown or not; unchanged for an unknown pin. */
+    fun readdressed(pin: String, addresses: List<String>): KeptMacs =
+        KeptMacs(shown?.let { if (it.pin == pin) it.copy(addresses = addresses) else it },
+            others.map { if (it.pin == pin) it.copy(addresses = addresses) else it })
+
     /** Forgets the computer shown: the one shown most recently among the others shows next, or none is left. */
     fun forgetShown(): KeptMacs = KeptMacs(others.firstOrNull(), others.drop(1))
 

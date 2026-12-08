@@ -59,6 +59,12 @@ class CardWebView(context: Context, private val session: Session, private val ca
     var onAnnotate: (note: JSONObject, top: Double, bottom: Double) -> Unit = { _, _, _ -> }
     var onAnnotationIdle: () -> Unit = {}
     var onPointExit: () -> Unit = {}
+    /**
+     * Holds the card's one change at a time, shared with its footer: false while another press is still out, so a double
+     * tap or a body press during a footer send never answers twice (the iPhone's `beginChange`).
+     */
+    var beginChange: () -> Boolean = { true }
+    var endChange: () -> Unit = {}
     /** The body asked for something only the computer itself does. */
     var onMacOnly: () -> Unit = {}
     private var mountedTheme: String? = null
@@ -315,11 +321,13 @@ class CardWebView(context: Context, private val session: Session, private val ca
                 val actions = card.optJSONArray("actions") ?: JSONArray()
                 val allowed = (0 until actions.length()).map { actions.getJSONObject(it) }.any { it.optString("id") == actionId && it.isNull("effect") }
                 if (!allowed || !card.isNull("ending")) return reply(id, null, "footer only")
+                if (!beginChange()) return reply(id, null, "busy")
                 scope.launch {
                     runCatching {
                         session.change("inf:cards:act", JSONArray().put(card.optString("id")).put(actionId).put("frame")
                             .put(message.opt("value") ?: JSONObject.NULL).put(submission(null)))
                     }.onSuccess { reply(id, it) }.onFailure { reply(id, null, it.message ?: "refused") }
+                    endChange()
                 }
             }
             "data" -> {

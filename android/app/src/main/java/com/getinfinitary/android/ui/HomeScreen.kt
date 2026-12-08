@@ -137,7 +137,11 @@ private fun CardPage(session: Session, card: JSONObject) {
     var noteFailures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // A card whose actions or offer change is drawn afresh, so its buttons and what a press says are never stale.
     val web = remember(card.optString("id"), card.optString("body"), card.optJSONArray("actions")?.toString(), card.opt("offerId")?.toString()) {
-        CardWebView(context, session, card).apply { onHeight = { height = it } }
+        CardWebView(context, session, card).apply {
+            onHeight = { height = it }
+            beginChange = { if (busy) false else { busy = true; true } }
+            endChange = { busy = false }
+        }
     }
     DisposableEffect(web) { onDispose { web.close() } }
     val colors = LocalColorTheme.current
@@ -243,13 +247,20 @@ private fun CardPage(session: Session, card: JSONObject) {
         }
     }
 
+    // A phone on its side has no height for a body beside a fixed footer, so the whole card scrolls as one there.
+    val wholeScroll = !showsBack && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     Panel(Modifier.fillMaxSize().padding(vertical = DesignTokens.space2)) {
+      Column(if (wholeScroll) Modifier.fillMaxWidth().verticalScroll(bodyScroll) else Modifier.fillMaxSize()) {
         if (showsBack) {
             ThreadHead(card.optString("title"), messages.size, updatedBehind(true, side.faceOffer, offer)) { side.turn(false, messages.size, offer) }
             ThreadMessages(messages, working, threadScroll, Modifier.weight(1f))
         }
         // The body stays drawn on the hidden face, so turning back to it rebuilds nothing.
-        Column(if (showsBack) Modifier.height(0.dp).clipToBounds() else Modifier.weight(1f).verticalScroll(bodyScroll).padding(DesignTokens.space4)) {
+        Column(when {
+            showsBack -> Modifier.height(0.dp).clipToBounds()
+            wholeScroll -> Modifier.padding(DesignTokens.space4)
+            else -> Modifier.weight(1f).verticalScroll(bodyScroll).padding(DesignTokens.space4)
+        }) {
             card.optString("meta").takeIf { it.isNotEmpty() }?.let { Micro(it) }
             Spacer(Modifier.height(DesignTokens.space2))
             Text(card.optString("title"), style = Type.title, color = palette.text)
@@ -324,6 +335,7 @@ private fun CardPage(session: Session, card: JSONObject) {
                     }
                 })) { sendReply() }
         }
+      }
     }
 }
 
@@ -367,7 +379,10 @@ private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -
     LaunchedEffect(focus) { if (focus) { runCatching { focuser.requestFocus() }; onFocused() } }
     val live = session.reach == com.getinfinitary.android.net.Reach.Live
     Column(Modifier.padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)) {
-        session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy) }
+        // A phone on its side has no height to spare beside the card, so the strip stays away there (the iPhone's `compact`).
+        val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+        // A short phone keeps the newest round only, so the card above keeps room for its body.
+        if (height >= COMPACT_HEIGHT_DP) session.lastTurn?.let { LastTurnStrip(it, session.firstmateBusy, previous = height >= SHORT_HEIGHT_DP) }
         notice?.let { Callout(it) }
         if (photos.isNotEmpty()) PhotoStrip(photos, !sending) { gone -> photos = photos.filterNot { it.id == gone.id } }
         Capsule(text, { text = it }, stringResource(R.string.phoneComposerPlaceholder), stringResource(R.string.phoneCommonSend), focuser = focuser,
@@ -392,11 +407,16 @@ private fun MessageBox(session: Session, focus: Boolean = false, onFocused: () -
     }
 }
 
+/** Android's compact window height: below it a phone is on its side. */
+private const val COMPACT_HEIGHT_DP = 480
+/** Below this window height the strip's older round takes room a card's body needs (a 720 x 1280 phone is 640 dp tall). */
+private const val SHORT_HEIGHT_DP = 700
+
 /** The last two rounds, the older at half strength: the captain's words on the right, the first mate's reply on the left. */
 @Composable
-private fun LastTurnStrip(turn: LastTurn, busy: Boolean) {
+private fun LastTurnStrip(turn: LastTurn, busy: Boolean, previous: Boolean) {
     Column(Modifier.fillMaxWidth().padding(bottom = DesignTokens.space3).testTag("last-turn"), verticalArrangement = Arrangement.spacedBy(DesignTokens.space3)) {
-        turn.previous?.let { RoundRows(it, working = false, Modifier.alpha(0.5f)) }
+        if (previous) turn.previous?.let { RoundRows(it, working = false, Modifier.alpha(0.5f)) }
         RoundRows(turn.newest, working = busy && turn.newest.reply == null)
     }
 }
@@ -406,7 +426,7 @@ private fun RoundRows(round: Round, working: Boolean, modifier: Modifier = Modif
     val palette = LocalPalette.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Text(round.you.ifBlank { stringResource(R.string.phoneComposerPictureOnly) }, style = Type.callout, color = palette.text, maxLines = 1,
+            Text(round.you ?: stringResource(R.string.phoneComposerPictureOnly), style = Type.callout, color = palette.text, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(0.75f).wrapContentWidth(Alignment.End)
                     .background(palette.raised, RoundedCornerShape(14.dp)).padding(horizontal = DesignTokens.space3, vertical = 4.dp))

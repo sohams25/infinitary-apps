@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** The card surface: raised fill, a hairline and the card radius (the design skill's cards, never chat bubbles). */
@@ -48,20 +49,20 @@ enum class Choice { Primary, Secondary, Danger }
 fun ChoiceButton(label: String, kind: Choice, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(DesignTokens.controlRadius)
-    val padding = PaddingValues(horizontal = DesignTokens.space4, vertical = 0.dp)
+    val padding = PaddingValues(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)
     val size = modifier.defaultMinSize(minHeight = 40.dp)
     if (kind == Choice.Primary) {
         Button(onClick, size, enabled, shape = shape, contentPadding = padding,
             colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent,
                 disabledContainerColor = palette.raised, disabledContentColor = palette.muted)) {
-            Text(label, style = Type.callout)
+            Text(label, style = Type.callout, textAlign = TextAlign.Center)
         }
     } else {
         val tint = if (kind == Choice.Danger) palette.danger else palette.text
         OutlinedButton(onClick, size, enabled, shape = shape, contentPadding = padding,
             border = BorderStroke(1.dp, if (kind == Choice.Danger) palette.danger else palette.lineStrong),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = tint, disabledContentColor = palette.muted)) {
-            Text(label, style = Type.callout)
+            Text(label, style = Type.callout, textAlign = TextAlign.Center)
         }
     }
 }

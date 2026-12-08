@@ -6,7 +6,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The goal's "reconnects across Wi-Fi and Tailscale": after a welcome the phone dials first the address that answered,
+ * Reaching the computer across Wi-Fi and Tailscale: after a welcome the phone keeps the address that answered first,
  * then the computer's own as the welcome offers them, keeping its earlier ones as fallbacks (docs/ios.md, "Reading and
  * returning"; `grantRoutes` in src/shared/devices.ts). The addresses are this kind of computer's: a home Wi-Fi
  * address, a Tailscale one and a local name.

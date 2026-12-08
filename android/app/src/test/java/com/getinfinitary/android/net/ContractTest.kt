@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 
 /**
- * The approved plan's "contract parsing against the repository's own docs/contract.json": the version this phone's
+ * The phone against the repository's own docs/contract.json: the version this phone's
  * hello speaks, the oldest home it may change things on, and the welcome and push fields its catch-up reads are the
  * published contract's, so a contract change the phone has not followed fails here rather than on a person's phone.
  */

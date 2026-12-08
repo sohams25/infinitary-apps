@@ -2,14 +2,13 @@ package com.getinfinitary.android.net
 
 import com.getinfinitary.android.R
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Join by its address, the goal's typed address: an account and a computer as the iPhone's `SSHAddress` reads them
+ * Join by its address, a typed address: an account and a computer as the iPhone's `SSHAddress` reads them
  * (SSHJoin.swift), with the Mac's Tailscale address as one more host. Nothing an option or a shell could read as more is let in.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -76,6 +75,5 @@ class SshAddressTest {
         val said = "Last login: today\ninfinitary-phone-link 1 link infinitary://join?as=view\nbye\n"
         assertEquals(listOf("1", "link", "infinitary://join?as=view"), SshJoin.answer(said))
         assertEquals(emptyList<String>(), SshJoin.answer("Welcome\n"))
-        assertNull(null)
     }
 }
