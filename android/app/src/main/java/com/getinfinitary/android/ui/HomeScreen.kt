@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,11 +45,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -130,6 +135,7 @@ fun HomeScreen(
 
 /** One card: its title, its body drawn by the card runtime, its choices in a row and a reply field under them. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Unit, onTask: (String) -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -208,6 +214,12 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
     // footer, the whole card scrolls as one.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wholeScroll = !showsBack && maxHeight < WHOLE_SCROLL_BELOW
+        // The keyboard a reply brings up is what makes the card scroll as one, so the field it types in stays in view while it is up.
+        var replying by remember { mutableStateOf(false) }
+        val typing = replying && WindowInsets.isImeVisible
+        LaunchedEffect(wholeScroll, typing) {
+            if (wholeScroll && typing) snapshotFlow { bodyScroll.maxValue }.collect { bodyScroll.scrollTo(it) }
+        }
         Panel(Modifier.fillMaxSize().padding(vertical = DesignTokens.space2)) {
           Column(if (wholeScroll) Modifier.fillMaxWidth().verticalScroll(bodyScroll) else Modifier.fillMaxSize()) {
             if (showsBack) {
@@ -234,7 +246,7 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
             if (!showsBack && messages.isNotEmpty()) {
                 LatestLine(messages, threadState(messages, side.readCount, working)) { side.turn(true, messages.size, offer) }
             }
-            Column(Modifier.padding(horizontal = DesignTokens.space4).padding(bottom = DesignTokens.space4)) {
+            Column(Modifier.padding(horizontal = DesignTokens.space4).padding(bottom = DesignTokens.space4).onFocusChanged { replying = it.hasFocus }) {
                 (notice ?: failure)?.let { Callout(it) }
                 card.optJSONObject("attachment")?.let { attachment ->
                     BrowserStrip(session, attachment) { notice = context.getString(R.string.phoneCardsDoThisOn).fill("computer" to session.computerName) }
