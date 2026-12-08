@@ -65,6 +65,7 @@ Leave asks the computer to take this phone off its list; Forget clears the compu
 Each drops only that computer and shows the next one, or the welcome screen when none is left, and neither touches the Theme.
 A computer that removes this phone is dropped alone, and a line names it while another shows.
 The app saves the list whole in one record, and a phone that kept one computer before reads it as that computer, shown, with no new join.
+`KeptComputers` is the list's one writer: a join, a switch, a rename, a welcome's new addresses and a removal each change the list as saved at that moment, so a screen holding an older copy never writes it back over another change.
 
 ## Settings
 

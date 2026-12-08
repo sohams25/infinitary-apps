@@ -5,9 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.getinfinitary.android.Foreground
+import com.getinfinitary.android.KeptComputers
 import com.getinfinitary.android.NoticeService
 import com.getinfinitary.android.Notices
-import com.getinfinitary.android.Saved
 import com.getinfinitary.android.glance.GlanceStore
 import com.getinfinitary.android.glance.GlanceWriter
 
@@ -84,7 +84,7 @@ object Connection {
 
     /** A welcome's addresses outlive the app, so a computer whose address changed is still reached on relaunch. */
     private fun readdress(app: Context, mac: JoinedMac): (List<String>) -> Unit =
-        { routes -> Saved(app).let { saved -> saved.kept = saved.kept.readdressed(mac.pin, routes) } }
+        { routes -> KeptComputers.change(app) { it.readdressed(mac.pin, routes) } }
 
     /** Lets go of every listening connection; the one shown stays with its holders. */
     fun unwatchAll() {
@@ -131,15 +131,14 @@ object Connection {
 
     // The computer took this phone off its list: that computer alone is forgotten, with the screens up or not.
     private fun removed(app: Context, mac: JoinedMac) {
-        val saved = Saved(app)
-        val shown = saved.kept.shown?.pin == mac.pin
-        saved.kept = saved.kept.forget(mac.pin)
+        val (before, kept) = KeptComputers.change(app) { it.forget(mac.pin) }
+        val shown = before.shown?.pin == mac.pin
         Notices.forget(app, mac.pin)
         if (session?.mac?.pin == mac.pin) end()
         watched.remove(mac.pin)?.stop()
         // The computer removed this phone: the widget names no computer until another shows and is read.
-        if (saved.kept.shown == null || GlanceStore.read(app)?.computer?.pin == mac.pin) GlanceStore.clear(app)
-        if (saved.kept.shown == null) NoticeService.stop(app)
+        if (kept.shown == null || GlanceStore.read(app)?.computer?.pin == mac.pin) GlanceStore.clear(app)
+        if (kept.shown == null) NoticeService.stop(app)
         else if (NoticeService.running) NoticeService.start(app)
         onRemoved?.invoke(mac.name, shown)
     }

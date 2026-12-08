@@ -19,6 +19,7 @@ import org.json.JSONObject
 class Saved(context: Context) : TrustStore {
     private val prefs = context.getSharedPreferences("infinitary", Context.MODE_PRIVATE)
 
+    /** The computers kept, as saved; every change goes through [KeptComputers.change], their one writer. */
     var kept: KeptMacs
         get() {
             prefs.getString("kept", null)?.let { text ->

@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
         val saved = Saved(this)
         setContent {
             val appearance = remember { Appearance(saved) }
-            var kept by remember { mutableStateOf(saved.kept) }
+            // Read again whenever the list's one writer changes it, whoever asked: a screen, a welcome or a removal.
+            val kept = remember(KeptComputers.revision) { KeptComputers.now(this@MainActivity) }
             var removed by remember { mutableStateOf(false) }
             // Add another computer: the first screen's ways in over the computer shown, which stays kept.
             var adding by remember { mutableStateOf(false) }
@@ -95,29 +96,31 @@ class MainActivity : ComponentActivity() {
             var notice by remember { mutableStateOf<String?>(null) }
             // The made-up computer, looked at from the first screen: never kept, so a relaunch starts at the first screen again.
             var sample by remember { mutableStateOf(false) }
-            fun keep(next: KeptMacs) {
+            fun keep(step: (KeptMacs) -> KeptMacs): KeptMacs {
+                val (before, next) = KeptComputers.change(this@MainActivity, step)
                 // A computer left or forgotten takes its notifications with it; no other computer's are touched.
-                (kept.all.map { it.pin } - next.all.map { it.pin }.toSet()).forEach { Notices.forget(this@MainActivity, it) }
-                kept = next; saved.kept = next; appearance.forget(next.all.map { it.pin }.toSet())
+                (before.all.map { it.pin } - next.all.map { it.pin }.toSet()).forEach { Notices.forget(this@MainActivity, it) }
+                appearance.forget(next.all.map { it.pin }.toSet())
                 // The service listens to every kept computer: it reads the list again, or stops with none left.
                 if (NoticeService.running) NoticeService.keep(this@MainActivity)
+                return next
             }
             // A widget tap names a computer by its pin: it shows first, then the card or task opens on it. A pin the phone
             // no longer keeps ends at Home.
             LaunchedEffect(opened) {
                 val pin = when (val l = opened) { is GlanceLink.Card -> l.computer; is GlanceLink.Task -> l.computer; else -> null } ?: return@LaunchedEffect
                 if (kept.all.none { it.pin == pin }) opened = GlanceLink.Home
-                else if (kept.shown?.pin != pin) { keep(kept.show(pin)); notice = null }
+                else if (kept.shown?.pin != pin) { keep { it.show(pin) }; notice = null }
             }
             // A computer that removed this phone is forgotten alone (Connection saved that): what is left shows, with a line
             // saying which one removed it, or the Removed screen when none is left.
             DisposableEffect(Unit) {
                 Connection.onRemoved = { name, shown ->
-                    kept = saved.kept
                     // A computer listened to in the background that removed this phone leaves the list with nothing else moving.
                     if (shown) {
-                        removed = kept.shown == null
-                        notice = if (kept.shown == null) null else getString(R.string.phoneModelRemovedShowingNext).fill("computer" to name)
+                        val left = KeptComputers.now(this@MainActivity).shown
+                        removed = left == null
+                        notice = if (left == null) null else getString(R.string.phoneModelRemovedShowingNext).fill("computer" to name)
                         adding = false
                     }
                 }
@@ -146,11 +149,11 @@ class MainActivity : ComponentActivity() {
                             val toTask = (opened as? GlanceLink.Task)?.takeIf { it.computer == joined.pin }?.id
                             Joined(joined, kept, appearance, toCard, notice, { notice = null }, { if (opened is GlanceLink.Card) opened = null },
                                 openTask = toTask, focusMessage = opened == GlanceLink.Message, toHome = opened == GlanceLink.Home, onLinked = { opened = null },
-                                onShow = { keep(kept.show(it)); notice = null }, onAdd = { adding = true }, onRename = { keep(kept.updated(joined.copy(name = it))) }, onForgetShown = {
-                                    keep(kept.forgetShown()); removed = false; notice = null
+                                onShow = { pin -> keep { it.show(pin) }; notice = null }, onAdd = { adding = true }, onRename = { name -> keep { it.renamed(joined.pin, name) } }, onForgetShown = {
+                                    val left = keep { it.forgetShown() }; removed = false; notice = null
                                     // Leaving or forgetting the computer shown: the widget names no computer until the next one's board is read.
                                     GlanceStore.clear(this@MainActivity)
-                                    if (kept.shown == null) NoticeService.stop(this@MainActivity)
+                                    if (left.shown == null) NoticeService.stop(this@MainActivity)
                                 })
                         }
                     }
@@ -160,8 +163,8 @@ class MainActivity : ComponentActivity() {
                         BackHandler(enabled = joined != null) { adding = false; link = null }
                         Box(Modifier.fillMaxSize().background(palette.background)) {
                             JoinScreen(link, removed, onCancel = if (joined != null || sample) ({ adding = false; link = null }) else null,
-                                onSample = if (joined == null && !sample) ({ sample = true; removed = false }) else null) {
-                                keep(kept.joined(it)); sample = false; removed = false; adding = false; link = null; notice = null
+                                onSample = if (joined == null && !sample) ({ sample = true; removed = false }) else null) { mac ->
+                                keep { it.joined(mac) }; sample = false; removed = false; adding = false; link = null; notice = null
                             }
                         }
                     }
