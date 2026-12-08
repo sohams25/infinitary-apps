@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-review-blockers",
+      "reason": "Fixes in the unsupported Android app after a code-quality review: one writer for the kept computers, the contract, words and colors from the phone generators, one place that answers a card, Home's layout read from its own height, and the Android plan kept as its own page. No release builds or ships that app, so no person using Infinitary notices it."
+    }
+  ]
+}
