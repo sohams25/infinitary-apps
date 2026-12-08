@@ -1,5 +1,6 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneRequest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,7 +82,7 @@ fun BrowserStrip(session: Session, attachment: JSONObject, onOpen: () -> Unit) {
     val read = TaskRecordRules.browserLineRead(session.tasks.firstOrNull { it.optString("id") == taskId }?.let(BoardTask::of))
     LaunchedEffect(attachment.toString(), read) {
         if (attachment.optString("kind") != "browser" || taskId == null) return@LaunchedEffect
-        val detail = runCatching { session.invoke("inf:tasks:detail", JSONArray().put(taskId)) as? JSONObject }.getOrNull() ?: return@LaunchedEffect
+        val detail = runCatching { session.ask(PhoneRequest.Detail, JSONArray().put(taskId)) as? JSONObject }.getOrNull() ?: return@LaunchedEffect
         line = browserLineOf(attachment, detail)
     }
     Row(Modifier.fillMaxWidth().padding(vertical = DesignTokens.space2).testTag("card-browser-strip"),

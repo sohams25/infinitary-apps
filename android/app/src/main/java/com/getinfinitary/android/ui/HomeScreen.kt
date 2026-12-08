@@ -1,5 +1,6 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneCardRequest
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
@@ -212,7 +213,7 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
                 val answers = answersWith(reading, reply)
                 // A computer that takes the field's pictures and notes gets them in the same press; an older one waits (`carry.holds`).
                 val held = if (carry.holds) emptyList<JSONObject>() to emptyList() else photos.map { it.wire() } to notes
-                session.change("inf:cards:act", JSONArray().put(card.optString("id")).put(action.optString("id")).put("chrome")
+                session.ask(PhoneCardRequest.Act, JSONArray().put(card.optString("id")).put(action.optString("id")).put("chrome")
                     .put(heldValue(answers, held.first, held.second)).put(web.submission(reading)))
                 reply = ""
                 if (!carry.holds) { photos = emptyList(); notes = emptyList() }
@@ -235,7 +236,7 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
                         .put("changed", true).put("written", words))
                     args.put(heldValue(written, held.first, held.second))
                 }
-                session.change("inf:cards:note-done", args)
+                session.ask(PhoneCardRequest.NoteDone, args)
                 reply = ""
                 if (!carry.holds) { photos = emptyList(); notes = emptyList() }
             }.onFailure(::failed)
@@ -251,7 +252,7 @@ private fun CardPage(session: Session, card: JSONObject, onDraft: (String) -> Un
             runCatching {
                 val reading = web.collect()
                 // Every queued note goes with the words and pictures as one reply; a refusal leaves them all in the field.
-                session.change("inf:cards:reply", JSONArray().put(card.optString("id"))
+                session.ask(PhoneCardRequest.Reply, JSONArray().put(card.optString("id"))
                     .put(addHeld(JSONObject().put("text", text).put("answers", reading.optJSONArray("answers") ?: JSONArray()), sending.first, sending.second))
                     .put(web.submission(reading)))
                 reply = ""; photos = emptyList(); notes = emptyList(); pointAt = false

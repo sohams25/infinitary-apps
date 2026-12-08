@@ -22,12 +22,12 @@ class PhonePhoto private constructor(val id: String, private val jpeg: ByteArray
     val bytes: Int get() = jpeg.size
 
     companion object {
-        /** `PhoneLimits.images`: the pictures one reply takes. */
-        const val MAX_PHOTOS = 4
+        /** The pictures one reply takes. */
+        const val MAX_PHOTOS = PhoneLimits.IMAGES
         const val MAX_SIDE = 2048
         private const val MAX_BYTES = 5 * 1024 * 1024
-        /** `PhoneLimits.imageBase64`: what one picture's base64 may weigh. */
-        private const val MAX_BASE64 = 7_500_000
+        /** What one picture's base64 may weigh. */
+        private const val MAX_BASE64 = PhoneLimits.IMAGE_BASE_64
         private const val THUMBNAIL_SIDE = 192
 
         /** The size a picture is scaled to so its longer side is at most [limit]; a smaller one keeps its own. */

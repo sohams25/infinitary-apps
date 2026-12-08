@@ -132,7 +132,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
     val needsSetup: Boolean get() = client?.let { (!it.optBoolean("kept") && !(it.has("runClient") && it.optBoolean("runClient"))) || !it.isNull("refused") } ?: false
 
     suspend fun refresh() {
-        try { take(session.invoke("inf:integrations:list", org.json.JSONArray()) as? JSONObject ?: return); read = true }
+        try { take(session.ask(PhoneRequest.Integrations) as? JSONObject ?: return); read = true }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: PhoneError) { if (error.words != R.string.phoneJoinUnavailable && error.words != R.string.phoneJoinUnconfirmed) read = false }
     }
@@ -157,7 +157,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
         val id = row?.id ?: return
         if (!returning) return
         returning = false; checking = true
-        try { take(session.invoke("inf:integrations:check", org.json.JSONArray().put(id)) as? JSONObject ?: return) }
+        try { take(session.ask(PhoneRequest.IntegrationCheck, org.json.JSONArray().put(id)) as? JSONObject ?: return) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: PhoneError) { problem = error.detail ?: "" }
         finally { checking = false }
@@ -170,7 +170,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
         if (stage != Stage.Setup || file.isBlank()) return
         busy = true; setupProblem = null
         try {
-            take(session.change("inf:integrations:client", org.json.JSONArray().put(GoogleWords.KIND).put(file)) as? JSONObject ?: return)
+            take(session.ask(PhoneRequest.KeepClient, org.json.JSONArray().put(GoogleWords.KIND).put(file)) as? JSONObject ?: return)
             if (stage == Stage.Setup) stage = Stage.Notice
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: PhoneError) { setupProblem = error.detail ?: "" } finally { busy = false }
@@ -184,7 +184,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
         val current = ++asking
         scope.launch {
             try {
-                val answer = session.change("inf:integrations:sign-in", org.json.JSONArray().put(GoogleWords.KIND).put(JSONObject().put("noticeAccepted", true)), waits = false) as? JSONObject
+                val answer = session.ask(PhoneRequest.SignIn, org.json.JSONArray().put(GoogleWords.KIND).put(JSONObject().put("noticeAccepted", true)), waits = false) as? JSONObject
                 answer?.optJSONObject("view")?.let(::take)
                 if (current == asking) finish()
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -202,7 +202,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
 
     suspend fun cancel() {
         cancelling = true; busy = true
-        try { (session.change("inf:integrations:sign-in-cancel", org.json.JSONArray()) as? JSONObject)?.let(::take) }
+        try { (session.ask(PhoneRequest.SignInCancel) as? JSONObject)?.let(::take) }
         catch (cancelled: CancellationException) { throw cancelled } catch (error: PhoneError) { problem = error.detail ?: "" } finally { busy = false }
         finish()
     }
@@ -213,7 +213,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
         val said = address.trim().ifEmpty { return }
         busy = true; refused = null
         try {
-            val answer = session.change("inf:integrations:sign-in-return", org.json.JSONArray().put(JSONObject().put("id", waiting.id).put("address", said))) as? JSONObject
+            val answer = session.ask(PhoneRequest.SignInReturn, org.json.JSONArray().put(JSONObject().put("id", waiting.id).put("address", said))) as? JSONObject
             if (answer != null && answer.optInt("status") != 200) refused = ""
         } catch (cancelled: CancellationException) { throw cancelled } catch (error: PhoneError) { refused = error.detail ?: "" } finally { busy = false }
     }
@@ -221,7 +221,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
     suspend fun signOut() {
         val id = row?.id ?: return
         busy = true; problem = null
-        try { (session.change("inf:integrations:remove", org.json.JSONArray().put(id)) as? JSONObject)?.let(::take) }
+        try { (session.ask(PhoneRequest.IntegrationRemove, org.json.JSONArray().put(id)) as? JSONObject)?.let(::take) }
         catch (cancelled: CancellationException) { throw cancelled } catch (error: PhoneError) { problem = error.detail ?: "" } finally { busy = false }
     }
 
@@ -244,7 +244,7 @@ class GoogleSignIn(private val session: Session, private val scope: CoroutineSco
     }
 
     private suspend fun handBack(id: String, address: String): SignInAnswer = try {
-        val answer = session.change("inf:integrations:sign-in-return", org.json.JSONArray().put(JSONObject().put("id", id).put("address", address))) as? JSONObject
+        val answer = session.ask(PhoneRequest.SignInReturn, org.json.JSONArray().put(JSONObject().put("id", id).put("address", address))) as? JSONObject
         SignInAnswer(answer?.optInt("status", 200) ?: 200, answer?.optString("page") ?: "")
     } catch (cancelled: CancellationException) { throw cancelled } catch (error: PhoneError) {
         SignInAnswer(502, "<!doctype html><meta charset=utf-8><p>${(error.detail ?: "").replace("&", "&amp;").replace("<", "&lt;")}</p>")

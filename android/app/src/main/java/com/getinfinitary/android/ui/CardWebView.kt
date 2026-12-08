@@ -1,5 +1,7 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneCardRequest
+import com.getinfinitary.android.net.CARD_READ_CHANNELS
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
@@ -352,7 +354,7 @@ class CardWebView(context: Context, private val session: Session, private val ca
         var size = 1
         var type = ""
         while (out.size() < size) {
-            val part = session.invoke("inf:cards:media", JSONArray().put(name).put(out.size()).put(1_048_576)) as JSONObject
+            val part = session.ask(PhoneCardRequest.Media, JSONArray().put(name).put(out.size()).put(1_048_576)) as JSONObject
             val total = part.getInt("size")
             if (total <= 0 || total > 16 * 1024 * 1024 || (out.size() > 0 && total != size)) throw IllegalStateException("size")
             val bytes = Base64.decode(part.getString("data"), Base64.DEFAULT)
@@ -494,7 +496,7 @@ internal class CardBridge(
                 val name = message.optString("name")
                 if (!DATA_FILE.matches(name)) return true.also { reply(id, null, "no such file") }
                 scope.launch {
-                    runCatching { (session.invoke("inf:cards:data", JSONArray().put(name)) as JSONObject).getString("data") }
+                    runCatching { (session.ask(PhoneCardRequest.Data, JSONArray().put(name)) as JSONObject).getString("data") }
                         .onSuccess { reply(id, it, null) }.onFailure { reply(id, null, words(it)) }
                 }
             }
@@ -525,7 +527,7 @@ internal class CardBridge(
         changing = true
         scope.launch {
             try {
-                val result = session.change("inf:cards:act", JSONArray().put(card.optString("id")).put(actionId).put("frame")
+                val result = session.ask(PhoneCardRequest.Act, JSONArray().put(card.optString("id")).put(actionId).put("frame")
                     .put(message.opt("value") ?: JSONObject.NULL).put(cardSubmission(card, null)))
                 chosen = true
                 reply(id, result, null)
@@ -577,17 +579,6 @@ internal class CardBridge(
         private val DATA_FILE = Regex("^[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.json$")
     }
 }
-
-/**
- * The asks a crewmate card's page may make for its live reads: only reads, never a panel's store, files or work. The
- * iPhone's `PhonePanelRequest.cardReads`, which scripts/generate-phone-contract.ts writes from the read catalog.
- */
-internal val CARD_READ_CHANNELS = setOf(
-    "inf:automation:kept", "inf:automation:list", "inf:batches:list", "inf:cards:list", "inf:computers:resources",
-    "inf:feed:recent", "inf:forges:changes", "inf:knowledge:collections", "inf:knowledge:concepts", "inf:knowledge:direction",
-    "inf:knowledge:directions", "inf:knowledge:entry", "inf:knowledge:findings", "inf:knowledge:graph", "inf:quota:snapshot",
-    "inf:settings:current", "inf:sql:query", "inf:tasks:board", "inf:tasks:detail", "inf:tasks:search",
-)
 
 /**
  * The live reads and views the body's own script may subscribe to (docs/ui-plugins.md, "A card's reads"; the iPhone's
@@ -651,10 +642,10 @@ internal val SOUND_SOURCE = Regex("^app-frame://media/[A-Za-z0-9_-]{1,64}-[0-9a-
  */
 internal fun cardFileChannel(host: String, name: String): String? {
     val (channel, extensions) = when (host) {
-        "images" -> "inf:cards:picture" to "png|jpg|webp"
-        "typefaces" -> "inf:cards:typeface" to "woff2|woff|ttf|otf"
-        "media" -> "inf:cards:media" to "mp4|gif|m4a|mp3|wav"
-        "logs" -> "inf:cards:log" to "txt|log|json"
+        "images" -> PhoneCardRequest.Picture.channel to "png|jpg|webp"
+        "typefaces" -> PhoneCardRequest.Typeface.channel to "woff2|woff|ttf|otf"
+        "media" -> PhoneCardRequest.Media.channel to "mp4|gif|m4a|mp3|wav"
+        "logs" -> PhoneCardRequest.Log.channel to "txt|log|json"
         else -> return null
     }
     val digits = if (host == "logs") 64 else 32

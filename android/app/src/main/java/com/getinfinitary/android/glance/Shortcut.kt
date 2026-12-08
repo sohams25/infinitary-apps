@@ -1,5 +1,6 @@
 package com.getinfinitary.android.glance
 
+import com.getinfinitary.android.net.PhoneLimits
 import android.content.Context
 import android.icu.text.ListFormatter
 import com.getinfinitary.android.R
@@ -25,8 +26,8 @@ object Shortcut {
     /** How long Check what's waiting tries the computer before it answers from the record. */
     const val CHECK_LIMIT_MS = 8_000L
     private const val LOOK_MS = 100L
-    /** The most a message holds, as the message box's own limit (`PhoneLimits.text`). */
-    const val TEXT_MAX_CHARS = 20_000
+    /** The most a message holds, as the message box's own limit. */
+    const val TEXT_MAX_CHARS = PhoneLimits.TEXT
 
     sealed interface Sent {
         /** The computer accepted the message. */

@@ -32,7 +32,7 @@ class RecordRulesTest {
     fun continueRunsTheComputersOwnMoveOnTheTaskRunChannel() {
         assertEquals("continue-task", TaskRecord.Next.Continue.move)
         val (channel, args) = TaskCalls.run("t1", TaskRecord.Next.Continue.move!!)
-        assertEquals("inf:task:run", channel)
+        assertEquals("inf:task:run", channel.channel)
         assertEquals("""["t1","continue-task"]""", args.toString())
     }
 

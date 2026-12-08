@@ -136,8 +136,16 @@ data class BoardTask(
     data class Ask(val id: String, val at: Double, val text: String)
     data class Browser(val state: String, val control: String?)
 
-    /** The Mac's `nowGroupOf` (src/shared/nowPanel.ts). */
-    val group: NowGroup? get() = NowGroup.of(this)
+    /**
+     * The Mac's `nowGroupOf` (src/shared/nowPanel.ts) through its generated table. A note's answer, like a card put aside,
+     * lists under Waiting on you whatever the task's state, as the table's minimized input does.
+     */
+    val group: NowGroup? get() = NowGroup.reading(
+        status = status, work = kind == "work", required = requiredAction != null, waiting = waitingCardId != null,
+        starting = startAttempt?.phase == "preparing" || startAttempt?.phase == "checking" || (status == "active" && activity == "starting"),
+        onRequest = startPolicy == "on-request", minimized = minimizedCardId != null || answerNoteId != null,
+        backlog = backlogSince != null, handed = firstmate == "handed",
+    )
 
     companion object {
         fun of(json: JSONObject): BoardTask = BoardTask(
@@ -257,41 +265,6 @@ data class BoardTask(
             runChecks = facts.obj("runChecks")?.let { Delivery.RunChecks(it.text("state") ?: "", it.num("startedAt"), it.num("finishedAt"), it.num("at") ?: 0.0) },
             reviewVerdict = facts.text("reviewVerdict"), reviewRisk = facts.text("reviewRisk"), mode = facts.text("mode"), landedMode = facts.text("landedMode"),
         )
-    }
-}
-
-/** The Now panel's groups, in its order (`NOW_GROUPS`, src/shared/nowPanel.ts); `id` is the Mac's name for each. */
-enum class NowGroup(val id: String) {
-    Waiting("waiting"), Working("working"), Queued("queued"), Backlog("backlog"), Landed("landed");
-
-    companion object {
-        fun byId(id: String?): NowGroup? = entries.firstOrNull { it.id == id }
-
-        /**
-         * `nowGroupOf` (src/shared/nowPanel.ts), with the card put aside that `Board.presenting` sets and a note's answer,
-         * which list under Waiting on you whatever the task's state.
-         */
-        fun of(task: BoardTask): NowGroup? {
-            val status = task.status
-            // The Mac's status is one of these four; the iPhone's generated table reads any other as no group.
-            if (status !in setOf("open", "active", "done", "dropped")) return null
-            if (task.answerNoteId != null || task.minimizedCardId != null) return Waiting
-            if (task.requiredAction != null && (status == "open" || status == "active")) return Waiting
-            val phase = task.startAttempt?.phase
-            val starting = phase == "preparing" || phase == "checking" || (status == "active" && task.activity == "starting")
-            if (starting && status != "done" && status != "dropped" && task.waitingCardId == null) return Queued
-            return when (status) {
-                "done" -> if (task.kind == "work" || task.requiredAction != null) Landed else null
-                "active" -> if (task.waitingCardId != null) Waiting else if (task.backlogSince != null) Backlog else Working
-                "open" -> when {
-                    task.waitingCardId != null -> Waiting
-                    task.firstmate == "handed" -> Working
-                    task.startPolicy == "on-request" -> Backlog
-                    else -> Queued
-                }
-                else -> null
-            }
-        }
     }
 }
 

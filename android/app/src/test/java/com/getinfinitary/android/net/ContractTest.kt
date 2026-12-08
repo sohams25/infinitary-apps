@@ -34,8 +34,8 @@ class ContractTest {
 
     @Test
     fun theHelloSpeaksThePublishedVersionAndViewFloor() {
-        assertEquals(contract.getString("protocolVersion"), Session.PROTOCOL_VERSION)
-        assertEquals(contract.getJSONObject("versionRule").getInt("viewFloor"), Session.VIEW_FLOOR)
+        assertEquals(contract.getString("protocolVersion"), PhoneContract.VERSION)
+        assertEquals(contract.getJSONObject("versionRule").getInt("viewFloor"), PhoneContract.VIEW_FLOOR)
     }
 
     @Test

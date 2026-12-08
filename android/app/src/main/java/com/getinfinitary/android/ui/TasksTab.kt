@@ -1,5 +1,6 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.PhoneRequest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,7 +113,7 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
         if (words.isEmpty()) return@LaunchedEffect
         session.readClosedRows()
         delay(300)
-        earlier = runCatching { (session.invoke("inf:tasks:search", JSONArray().put(words)) as? JSONArray)?.let { found ->
+        earlier = runCatching { (session.ask(PhoneRequest.Search, JSONArray().put(words)) as? JSONArray)?.let { found ->
             (0 until found.length()).mapNotNull { found.optJSONObject(it)?.let(BoardTask::of) }
         } }.getOrNull() ?: emptyList()
     }
@@ -120,8 +121,8 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
     fun failure(error: Throwable): String =
         (error as? PhoneError)?.let { it.detail ?: context.getString(it.words) } ?: context.getString(R.string.phoneTaskChangeRefused)
 
-    fun change(call: Pair<String, JSONArray>, after: suspend () -> Unit = {}) {
-        scope.launch { runCatching { session.change(call.first, call.second) }.onSuccess { after() }.onFailure { said = failure(it) } }
+    fun change(call: Pair<PhoneRequest, JSONArray>, after: suspend () -> Unit = {}) {
+        scope.launch { runCatching { session.ask(call.first, call.second) }.onSuccess { after() }.onFailure { said = failure(it) } }
     }
 
     fun openRecord(task: BoardTask) { record = task.json }
@@ -130,8 +131,8 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
     fun showCard(task: BoardTask) {
         scope.launch {
             val card = runCatching {
-                session.change("inf:task:run", JSONArray().put(task.id).put("show-card"))
-                (session.invoke("inf:tasks:detail", JSONArray().put(task.id)) as? JSONObject)?.str("waitingCardId")
+                session.ask(PhoneRequest.Run, JSONArray().put(task.id).put("show-card"))
+                (session.ask(PhoneRequest.Detail, JSONArray().put(task.id)) as? JSONObject)?.str("waitingCardId")
             }.getOrNull()
             if (card != null) { onShowCard(card); return@launch }
             when (val next = Board.opening(task, cards, canChange = false)) {
@@ -145,7 +146,7 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
     fun open(task: BoardTask) {
         val aside = if (session.canChange) Board.minimized(task, cards) else emptyList()
         scope.launch {
-            for (card in aside) runCatching { session.change(TaskCalls.bringBack(card.id).first, TaskCalls.bringBack(card.id).second) }
+            for (card in aside) runCatching { TaskCalls.bringBack(card.id).let { (request, args) -> session.ask(request, args) } }
             when (val next = Board.opening(task, cards, aside.map { it.id }.toSet(), session.canChange)) {
                 is RowOpening.Card -> onShowCard(next.id)
                 RowOpening.ShowCard -> showCard(task)
@@ -172,7 +173,7 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
                     is RowMoves.Move.Ask -> if (move.op != "drop-task") asking = RowAsk(task, move.op, move.sentence, move.confirm, null)
                     else scope.launch {
                         // A never-started Drop task asks in its record's words, from the effects the record lists now.
-                        val detail = runCatching { session.invoke("inf:tasks:detail", JSONArray().put(task.id)) as? JSONObject }.getOrNull()
+                        val detail = runCatching { session.ask(PhoneRequest.Detail, JSONArray().put(task.id)) as? JSONObject }.getOrNull()
                         when (val ask = RowMoves.dropAsk(words, task.key, detail?.let(BoardTask::of)?.dropEffects)) {
                             is RowMoves.DropAsk.Refused -> said = ask.text
                             is RowMoves.DropAsk.Ask -> asking = RowAsk(task, move.op, ask.sentence, move.confirm, ask.review)
@@ -201,7 +202,7 @@ fun TasksScreen(session: Session, openTask: String? = null, onTaskOpened: () -> 
                 }
                 if (!open) continue
                 items(part.aside, key = { "aside-${it.id}" }) { card ->
-                    AsideRow(card) { change(TaskCalls.bringBack(card.id)) { onShowCard(card.id) } }
+                    AsideRow(card) { scope.launch { runCatching { TaskCalls.bringBack(card.id).let { (request, args) -> session.ask(request, args) } }.onSuccess { onShowCard(card.id) }.onFailure { said = failure(it) } } }
                 }
                 items(part.rows, key = { "${part.id}-${it.id}" }) { row ->
                     part.restStart(row)?.let { rest -> Micro(rest.title(words), Modifier.padding(top = DesignTokens.space3, bottom = DesignTokens.space2)) }

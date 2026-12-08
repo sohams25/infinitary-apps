@@ -50,6 +50,14 @@ class GlanceTest {
         assertEquals(GlanceCard("c1", "t1", "WEB-1", "Card c1", GlanceAsk.Decision, "Website"), glance.cards.single())
     }
 
+    // A bug the widget had: it read the board by a rule of its own that left out a task handed to the first mate.
+    @Test
+    fun countsATaskHandedToTheFirstMateAsWorking() {
+        val glance = glance(listOf(task("t1", "WEB-1", ""","firstmate":"handed"""", status = "open")), emptyList())
+        assertEquals(1, glance.working)
+        assertEquals(listOf("t1"), glance.tasks.map { it.id })
+    }
+
     @Test
     fun aTaskRestingOnOthersOrPutOffByYourWordIsNotWorking() {
         val idle = ""","workPosture":{"state":"idle","reason":"waiting",%s}"""

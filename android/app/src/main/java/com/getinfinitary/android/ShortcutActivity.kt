@@ -1,5 +1,6 @@
 package com.getinfinitary.android
 
+import com.getinfinitary.android.net.PhoneRequest
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -114,7 +115,7 @@ private fun MessageDialog(saved: Saved) {
                 sending = true
                 scope.launch {
                     // Sent once and never again: an answer lost after the words left reads as may-not-have-arrived.
-                    val sent = Shortcut.send(words, context, { session.reach == Reach.Live }, session.canChange, { session.invoke("inf:converse", it) })
+                    val sent = Shortcut.send(words, context, { session.reach == Reach.Live }, session.canChange, { session.invoke(PhoneRequest.Converse.channel, it) })
                     said = Shortcut.said(context, sent, session.computerName)
                 }
             }, enabled = !sending && words.isNotBlank()) { Text(stringResource(R.string.phoneCommonSend), color = palette.accent) }

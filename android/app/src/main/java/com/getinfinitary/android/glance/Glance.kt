@@ -3,7 +3,8 @@ package com.getinfinitary.android.glance
 import android.net.Uri
 import com.getinfinitary.android.net.objects
 import com.getinfinitary.android.net.openStack
-import com.getinfinitary.android.ui.TaskGroup
+import com.getinfinitary.android.tasks.BoardTask
+import com.getinfinitary.android.tasks.NowGroup
 import com.getinfinitary.android.ui.text
 import org.json.JSONArray
 import org.json.JSONObject
@@ -77,9 +78,9 @@ data class Glance(
             var working = 0
             val working3 = mutableListOf<IndexedValue<JSONObject>>()
             for ((index, task) in tasks.withIndex()) {
-                when (TaskGroup.of(task) ?: continue) {
-                    TaskGroup.Waiting -> waiting++
-                    TaskGroup.Working -> if (!rests(task)) { working++; working3 += IndexedValue(index, task) }
+                when (BoardTask.of(task).group ?: continue) {
+                    NowGroup.Waiting -> waiting++
+                    NowGroup.Working -> if (!rests(task)) { working++; working3 += IndexedValue(index, task) }
                     else -> {}
                 }
             }

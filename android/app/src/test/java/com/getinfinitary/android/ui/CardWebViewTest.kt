@@ -1,5 +1,6 @@
 package com.getinfinitary.android.ui
 
+import com.getinfinitary.android.net.CARD_READ_CHANNELS
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider

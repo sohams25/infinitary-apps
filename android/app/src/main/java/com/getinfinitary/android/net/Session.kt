@@ -156,7 +156,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         val kept = socket ?: return
         scope.launch {
             val answered = try {
-                withTimeout(LOOK_MS) { invoke("inf:conversation:state", JSONArray()) }; true
+                withTimeout(LOOK_MS) { ask(PhoneRequest.ConversationState) }; true
             } catch (_: TimeoutCancellationException) { false } catch (_: PhoneError) { true }
             if (!answered && socket === kept) kept.cancel()
         }
@@ -270,7 +270,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     }
 
     private fun hello() = JSONObject()
-        .put("t", "hello").put("protocolVersion", PROTOCOL_VERSION).put("as", "view").put("viewFloor", VIEW_FLOOR)
+        .put("t", "hello").put("protocolVersion", PhoneContract.VERSION).put("as", "view").put("viewFloor", PhoneContract.VIEW_FLOOR)
         // The computer's list of systems has no Android, so this phone says it is the one phone system it knows.
         .put("system", "ios").put("spellings", JSONArray(listOf("inf"))).put("changes", JSONArray(HELLO_CHANGES))
         .put("appVersion", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
@@ -349,13 +349,13 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     }
 
     private val lastTurnReread = Reread { readLastTurn() }
-    private val feedReread = Reread { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) }
+    private val feedReread = Reread { setFeed(invoke(PhoneContract.FEED, JSONArray()) as JSONArray) }
 
     /** The catch-up has landed: the screens stop saying so, and a computer that asks hears how long it took to show. */
     private fun caughtUp() {
         catchingUp = false
         lastTurnReread.ask(); feedReread.ask()
-        if (shownSent || sample != null || CATCH_UP_SHOWN !in homeChanges) return
+        if (shownSent || sample != null || PhoneContract.CATCH_UP_SHOWN !in homeChanges) return
         shownSent = true
         socket?.send(JSONObject().put("t", "shown").put("ms", (System.currentTimeMillis() - helloSent).coerceAtLeast(0)).toString())
     }
@@ -391,7 +391,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     var lastTurn by mutableStateOf<LastTurn?>(null); private set
 
     suspend fun readLastTurn() {
-        lastTurn = LastTurn.of(invoke("inf:conversation:last-turn", JSONArray()) as? JSONObject)
+        lastTurn = LastTurn.of(ask(PhoneRequest.LastTurn) as? JSONObject)
     }
 
     /**
@@ -401,9 +401,9 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     suspend fun converse(words: String, photos: List<JSONObject>) {
         if (photos.isEmpty()) {
             if (reach != Reach.Live) throw PhoneError(R.string.phoneJoinUnavailable)
-            try { invoke("inf:converse", JSONArray().put(words)) } catch (_: TimeoutCancellationException) { throw PhoneError(R.string.phoneJoinUnconfirmed) }
+            try { invoke(PhoneRequest.Converse.channel, JSONArray().put(words)) } catch (_: TimeoutCancellationException) { throw PhoneError(R.string.phoneJoinUnconfirmed) }
         } else {
-            change("inf:converse", JSONArray().put(JSONObject().put("text", words).put("images", JSONArray(photos))))
+            ask(PhoneRequest.Converse, JSONArray().put(JSONObject().put("text", words).put("images", JSONArray(photos))))
         }
         runCatching { readLastTurn() }
     }
@@ -411,51 +411,51 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     /** Reads a card's thread once; a push that arrives while the read is out is newer than it and stays. */
     suspend fun readThread(id: String) {
         val began = threadPushes.beginRead(id)
-        val thread = invoke("inf:cards:thread", JSONArray().put(id)) as? JSONObject ?: return
+        val thread = ask(PhoneCardRequest.Thread, JSONArray().put(id)) as? JSONObject ?: return
         if (threadPushes.readIsCurrent(id, began)) threads[id] = thread.optJSONArray("messages")?.objects() ?: emptyList()
     }
 
     /** Reads the computer's own update, which the Settings row names. Past the read-only gate, so a phone that only reads still sees it. */
     suspend fun readHomeUpdate() {
         if (!features.updates) return
-        (invoke("inf:home-update:status", JSONArray()) as? JSONObject)?.let { homeUpdate = HomeUpdate.of(it) }
+        (ask(PhoneRequest.HomeUpdate) as? JSONObject)?.let { homeUpdate = HomeUpdate.of(it) }
     }
 
     /** Starts the offered update (`inf:home-update:install`); the computer answers where it stands. */
     suspend fun installHomeUpdate() {
-        (invoke("inf:home-update:install", JSONArray()) as? JSONObject)?.let { homeUpdate = HomeUpdate.of(it) }
+        (ask(PhoneRequest.HomeUpdateInstall) as? JSONObject)?.let { homeUpdate = HomeUpdate.of(it) }
     }
 
     /** Lets the update go while it waits on running work (`inf:home-update:later`). */
     suspend fun laterHomeUpdate() {
-        (invoke("inf:home-update:later", JSONArray()) as? JSONObject)?.let { homeUpdate = HomeUpdate.of(it) }
+        (ask(PhoneRequest.HomeUpdateLater) as? JSONObject)?.let { homeUpdate = HomeUpdate.of(it) }
     }
 
     /** How the computer groups its crew animation, read when it takes the choice. */
     suspend fun readCrewGrouping() {
         if (!features.groupsCrew) return
-        (invoke("inf:settings:crew-grouping:get", JSONArray()) as? JSONObject)?.optString("grouping")?.takeIf { it.isNotEmpty() }?.let { crewGrouping = it }
+        (ask(PhoneRequest.CrewGrouping) as? JSONObject)?.optString("grouping")?.takeIf { it.isNotEmpty() }?.let { crewGrouping = it }
     }
 
     suspend fun setCrewGrouping(grouping: String) {
-        val answer = change("inf:settings:crew-grouping:set", JSONArray().put(JSONObject().put("grouping", grouping))) as? JSONObject
+        val answer = ask(PhoneRequest.CrewGroupingSet, JSONArray().put(JSONObject().put("grouping", grouping))) as? JSONObject
         crewGrouping = answer?.optString("grouping")?.takeIf { it.isNotEmpty() } ?: grouping
     }
 
     /** The person's own color themes as the computer worked them out; empty when it does not. */
     suspend fun readOwnThemes(): List<com.getinfinitary.android.ui.OwnTheme>? {
         if (!features.ownThemes) return null
-        val answer = invoke("inf:settings:own-themes:get", JSONArray()) as? JSONObject ?: return null
+        val answer = ask(PhoneRequest.OwnThemes) as? JSONObject ?: return null
         return answer.optJSONArray("themes")?.objects()?.mapNotNull(com.getinfinitary.android.ui.OwnTheme::of)
     }
 
     /** The reads a reload asks first, the board last (`initialReads` on the iPhone); true when every one answered. */
     private suspend fun readAll(): Boolean = listOf(
-        runCatching { setCards(invoke("inf:cards:list", JSONArray()) as JSONArray) },
-        runCatching { firstmateBusy = (invoke("inf:conversation:state", JSONArray()) as? JSONObject)?.optBoolean("busy") ?: false },
+        runCatching { setCards(invoke(PhoneContract.CARDS, JSONArray()) as JSONArray) },
+        runCatching { firstmateBusy = (ask(PhoneRequest.ConversationState) as? JSONObject)?.optBoolean("busy") ?: false },
         runCatching { readLastTurn() },
-        runCatching { setFeed(invoke("inf:feed:recent", JSONArray()) as JSONArray) },
-        runCatching { setBoard(invoke("inf:tasks:board", boardArgs()) as JSONObject) },
+        runCatching { setFeed(invoke(PhoneContract.FEED, JSONArray()) as JSONArray) },
+        runCatching { setBoard(ask(PhoneRequest.Board, boardArgs()) as JSONObject) },
     ).all { it.isSuccess }
 
     private fun setCards(list: JSONArray) {
@@ -468,7 +468,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         scope.launch {
             val told = news.notices.map { notice ->
                 if (notice.kind != NoticeKind.Reply) notice
-                else runCatching { notice.withAnswer((invoke("inf:cards:thread", JSONArray().put(notice.cardId)) as JSONObject).getJSONArray("messages").objects()) }.getOrDefault(notice)
+                else runCatching { notice.withAnswer((ask(PhoneCardRequest.Thread, JSONArray().put(notice.cardId)) as JSONObject).getJSONArray("messages").objects()) }.getOrDefault(notice)
             }
             onNews(CardNews(told, news.gone))
         }
@@ -493,7 +493,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         if (closedRowsWanted) return
         closedRowsWanted = true
         if (closedLeftOut == null || socket == null) return
-        scope.launch { runCatching { setBoard(invoke("inf:tasks:board", boardArgs()) as JSONObject) } }
+        scope.launch { runCatching { setBoard(ask(PhoneRequest.Board, boardArgs()) as JSONObject) } }
     }
 
     private fun setBoard(board: JSONObject) {
@@ -506,7 +506,7 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
 
     private fun applyDelta(delta: JSONObject) {
         if (delta.optDouble("baseSeq") != boardSeq) {
-            scope.launch { runCatching { setBoard(invoke("inf:tasks:board", boardArgs()) as JSONObject) } }
+            scope.launch { runCatching { setBoard(ask(PhoneRequest.Board, boardArgs()) as JSONObject) } }
             return
         }
         boardSeq = delta.optDouble("seq")
@@ -540,6 +540,14 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
         try { if (waits) withTimeout(30_000) { waiter.await() } else waiter.await() } finally { pending.remove(id) }
     }
 
+    /** A request the contract names: a change when the contract says it changes something on the computer, else a read. */
+    suspend fun ask(request: PhoneRequest, args: JSONArray = JSONArray(), waits: Boolean = true): Any? =
+        if (request.changes) change(request.channel, args, waits) else invoke(request.channel, args, waits)
+
+    /** A request about a card, sent as [ask] sends one. */
+    suspend fun ask(request: PhoneCardRequest, args: JSONArray = JSONArray()): Any? =
+        if (request.changes) change(request.channel, args) else invoke(request.channel, args)
+
     /** A change: refused here while the computer is out of reach or lets this phone only read. */
     suspend fun change(channel: String, args: JSONArray, waits: Boolean = true): Any? = withContext(Dispatchers.Main.immediate) {
         changeRefusal(reach, access)?.let { throw PhoneError(it) }
@@ -562,8 +570,6 @@ class Session(private val context: Context, val mac: JoinedMac, private val samp
     }
 
     companion object {
-        const val PROTOCOL_VERSION = "16.0.0"
-        const val VIEW_FLOOR = 15
         /** How long a kept connection has to answer a small read when the app returns or the network changes. */
         const val LOOK_MS = 5_000L
         const val LOG_TAG = "Infinitary"

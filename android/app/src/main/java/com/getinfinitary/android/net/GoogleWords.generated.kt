@@ -5,6 +5,7 @@ object GoogleWords {
     class Item(val name: String?, val text: String)
     class Group(val heading: String, val items: List<Item>)
     const val KIND = "google"
+    const val SIGN_IN_RETURN = "sign-in-return"
     const val NAME = "Google"
     const val SETUP_PAGE = "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
     const val CLIENT_FILE_BYTES = 16384
