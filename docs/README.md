@@ -104,10 +104,10 @@ Markdown in `docs/`, `primitives/` and the design skill is one sentence per line
 - `view.md`: the app as a view of another Mac.
 - `helper.md`: running work for another computer with no window, and the one writer of each store under `userData/work/`.
 - `run.md`: Infinitary started by a command with no window.
+- `android-app.md`: the Android app as built so far, how each part works, and where it stands against `android.md`'s plan.
 - `phone-push.md`: card pushes to a phone, and what Infinitary's relay receives.
 - `ios.md`: the native iPhone and iPad reader, its checks and TestFlight.
 - `android.md`: the Android app's phases from MVP to iPhone parity, its architecture, and the parity ledger.
-- `android-app.md`: the Android app as built so far, how each part works, and where it stands against `android.md`'s plan.
 
 ## Projects, where they live and delivery
 
