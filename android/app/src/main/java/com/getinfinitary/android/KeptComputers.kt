@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import com.getinfinitary.android.net.KeptMacs
 
 /**
- * The one writer of the computers the phone keeps (docs/android.md, "Several computers"). A join, a switch, a rename, a
+ * The one writer of the computers the phone keeps (docs/android-app.md, "Several computers"). A join, a switch, a rename, a
  * welcome's new addresses and a removal each change the list as it is saved now, so no holder of an older copy writes
  * it back over a change another made; the screens read the list from here and redraw when [revision] moves.
  */

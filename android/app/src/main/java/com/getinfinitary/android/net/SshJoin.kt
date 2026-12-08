@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * Joining a computer by its address (docs/android.md, "Joining by its address"): the phone signs in over SSH to the
+ * Joining a computer by its address (docs/android-app.md, "Joining by its address"): the phone signs in over SSH to the
  * computer's Remote Login, runs one fixed command there that asks the open Infinitary for a one-use link, and joins with
  * that link as with a scanned code. SSH carries only the joining; every connection after it is the pinned one.
  * The rules follow the iPhone's `SSHJoin.swift`: the computer's key is asked once, by its fingerprint, and a different key

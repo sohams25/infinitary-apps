@@ -91,7 +91,7 @@ class SignInReturnListener private constructor(private val server: ServerSocket,
 class GoogleRow(val id: String, val account: String?, val health: String, val client: JSONObject?)
 
 /**
- * Google's row in the phone's Settings (docs/android.md, "Google in Settings"). The sign-in runs on the computer, which
+ * Google's row in the phone's Settings (docs/android-app.md, "Google in Settings"). The sign-in runs on the computer, which
  * keeps Google's keys; this phone shows its page, catches the browser's return on its own loopback address and passes it
  * to the computer, or passes the address the person pastes when it cannot listen. Setting up the person's own client hands
  * the client file to the computer, which keeps its secret.

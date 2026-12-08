@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Settings: what the phone keeps between launches (docs/android.md, "What it does"): the computers it joined, the one
+ * Settings: what the phone keeps between launches (docs/android-app.md, "What it does"): the computers it joined, the one
  * shown first, so a relaunch reconnects to it, and its own Theme. Leaving or forgetting a computer drops that one and
  * keeps the others; the Theme stays the person's. A phone that kept one computer before reads it as that computer, shown
  * (docs/ios.md, "Several computers").

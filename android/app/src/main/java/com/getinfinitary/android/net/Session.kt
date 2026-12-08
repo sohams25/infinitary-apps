@@ -39,10 +39,10 @@ enum class Reach { Reaching, Live, OutOfReach }
  * pushes that keep them current and the changes it sends. It speaks the same contract as the iPhone's ReadOnlySession.
  */
 class Session(private val context: Context, val mac: JoinedMac, private val sample: SampleHome? = null, private val onRemoved: () -> Unit) {
-    /** Whether this is the made-up computer (docs/android.md, "The sample"): answered on this phone, never dialed. */
+    /** Whether this is the made-up computer (docs/android-app.md, "The sample"): answered on this phone, never dialed. */
     val isSample: Boolean get() = sample != null
     private val watch = CardWatch()
-    /** Told of each card the computer sent while the app is in the background (docs/android.md, "Card notifications"). */
+    /** Told of each card the computer sent while the app is in the background (docs/android-app.md, "Card notifications"). */
     var onNews: (CardNews) -> Unit = {}
     /** Whether the computer's cards have been read on this connection, so a card a notification names is known to be there or gone. */
     var cardsRead by mutableStateOf(false); private set

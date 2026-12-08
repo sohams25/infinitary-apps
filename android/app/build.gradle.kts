@@ -45,9 +45,9 @@ dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
-    // Remote Login: the phone signs in over SSH to ask its computer for a one-use link (docs/android.md, "Joining by its address").
+    // Remote Login: the phone signs in over SSH to ask its computer for a one-use link (docs/android-app.md, "Joining by its address").
     implementation("org.connectbot:sshlib:2.2.53")
-    // The phone's behavior tests run on the JVM against Android's own classes (docs/android.md, "Its tests").
+    // The phone's behavior tests run on the JVM against Android's own classes (docs/android-app.md, "Its tests").
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.7.0")
     testImplementation("org.robolectric:robolectric:4.16.1")
@@ -55,7 +55,7 @@ dependencies {
 
 /**
  * The app reads the iPhone app's own typefaces, icon and card runtime where they live, so Android never holds a second
- * copy that could drift (docs/android.md). Its words and colors are generated files the repository's phone generators write.
+ * copy that could drift (docs/android-app.md). Its words and colors are generated files the repository's phone generators write.
  */
 val repoRoot: File = rootDir.parentFile
 

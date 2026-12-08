@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The app's three shortcuts, the iPhone's three Shortcuts actions (docs/android.md, "The widget and the shortcuts"):
+ * The app's three shortcuts, the iPhone's three Shortcuts actions (docs/android-app.md, "The widget and the shortcuts"):
  * Message your first mate, Check what's waiting and Open a waiting card. None answers a card, merges or changes work.
  * A small dialog over whatever the person was doing says what happened, so the app itself does not open, except for
  * Open a waiting card, which opens Infinitary on the card.

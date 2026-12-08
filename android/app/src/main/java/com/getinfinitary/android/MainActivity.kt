@@ -76,7 +76,7 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
     /**
-     * A widget, shortcut or notification tap's link, until what it names is shown (docs/android.md, "The widget and the
+     * A widget, shortcut or notification tap's link, until what it names is shown (docs/android-app.md, "The widget and the
      * shortcuts" and "Card notifications").
      */
     private var opened by mutableStateOf<GlanceLink?>(null)
@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Foreground.visible = false
-        // Going to the background writes the widget's record once more (docs/android.md, "The widget and the shortcuts").
+        // Going to the background writes the widget's record once more (docs/android-app.md, "The widget and the shortcuts").
         Connection.background()
         super.onStop()
     }

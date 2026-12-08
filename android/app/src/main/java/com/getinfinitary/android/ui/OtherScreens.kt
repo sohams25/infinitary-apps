@@ -63,7 +63,7 @@ import kotlinx.coroutines.withContext
 /**
  * Settings: the computers (the one shown, the other kept ones, Add another computer), then the sections in the iPhone's
  * order: General, Appearance, the computer's own pages (Projects, Intelligence, Runbooks, Usage, Automation), Integrations
- * and Devices (docs/android.md, "Settings"). A page the computer does not answer stays off the list. Leave sits on the
+ * and Devices (docs/android-app.md, "Settings"). A page the computer does not answer stays off the list. Leave sits on the
  * computer shown while it is in reach, Forget while it is not; each asks first.
  */
 @Composable

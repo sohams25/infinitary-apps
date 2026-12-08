@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Answering a card (docs/android.md, "Answering a card"): a choice, a live note's button and a reply each take the card's
+ * Answering a card (docs/android-app.md, "Answering a card"): a choice, a live note's button and a reply each take the card's
  * one change, read the body fresh and send once, and a refusal leaves the field as it was. The three share one press, so
  * the card's one change at a time holds for every one of them.
  */

@@ -12,7 +12,7 @@ import com.getinfinitary.android.glance.GlanceStore
 import com.getinfinitary.android.glance.GlanceWriter
 
 /**
- * The connections the app holds (docs/android.md, "Card notifications"). The computer shown has the one the screens and
+ * The connections the app holds (docs/android-app.md, "Card notifications"). The computer shown has the one the screens and
  * the service share: each holder takes it with [open] and gives it back with [release], and it ends when the last one
  * has. Each other kept computer has one of its own while the service runs ([watch]), which only listens for its cards.
  * A computer never has two: showing one ends its listening connection first, and the one shown before is listened to.
@@ -47,7 +47,7 @@ object Connection {
         end()
         watched.remove(mac.pin)?.stop()
         holders = 1
-        // The sample sends no card news and is never removed by a computer (docs/android.md, "The sample").
+        // The sample sends no card news and is never removed by a computer (docs/android-app.md, "The sample").
         return Session(app, mac, if (sample) SampleHome(app) else null) { removed(app, mac) }.also {
             if (!sample) {
                 val shown = Notices(app, mac.pin, it::computerName, quietInFront = true).also { notices = it }
@@ -55,7 +55,7 @@ object Connection {
                 if (Foreground.visible) shown.clear()
                 it.onNews = { news -> shown.deliver(news); heard(news) }
                 it.onRoutes = readdress(app, mac)
-                // The Home Screen widget's record follows this connection; the sample writes nothing (docs/android.md).
+                // The Home Screen widget's record follows this connection; the sample writes nothing (docs/android-app.md).
                 glance = GlanceWriter(app, it).also { writer -> writer.start() }
             }
             session = it

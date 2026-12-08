@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The made-up computer the first screen offers beside the ways in (docs/android.md, "The sample"; the iPhone's
+ * The made-up computer the first screen offers beside the ways in (docs/android-app.md, "The sample"; the iPhone's
  * `PhoneSampleHome`). It answers the connection's frames on this phone, in the computer's own shapes, so the app's own
  * screens draw its cards, tasks and Activity and no network is touched. A card answered leaves the stack and its task
  * moves to Done, a reply or a message gets one fixed answer, and anything else is refused in words that say so.

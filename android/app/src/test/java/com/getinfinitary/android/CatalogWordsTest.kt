@@ -11,7 +11,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 /**
- * The app speaks every language the catalog has (docs/android.md, "One design system"), for a bug where a phone set to
+ * The app speaks every language the catalog has (docs/android-app.md, "One design system"), for a bug where a phone set to
  * Vietnamese showed English because the build's own list of languages left Vietnamese out.
  */
 @RunWith(RobolectricTestRunner::class)

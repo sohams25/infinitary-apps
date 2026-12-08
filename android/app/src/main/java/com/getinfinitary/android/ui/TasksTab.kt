@@ -72,7 +72,7 @@ private const val SAID_MS = 8_000L
 private data class RowAsk(val task: BoardTask, val op: String, val sentence: String, val confirm: String, val review: Map<String, List<String>>?)
 
 /**
- * Tasks: the Mac's Tasks panel in a phone's hands, as the iPhone's (docs/ios.md, "Talk and tasks"; docs/android.md,
+ * Tasks: the Mac's Tasks panel in a phone's hands, as the iPhone's (docs/ios.md, "Talk and tasks"; docs/android-app.md,
  * "Tasks"). The groups, order, depth, words and marks come from the ported rules (`TaskList`, `TaskFacts`), a tap follows
  * the Mac's `openTask` order (`Board.opening`), and a long press offers the Mac's board menu with the row's own controls
  * (`RowMoves.longPress`). Every move runs on the computer's own channels; a refused one says why on the list's line.

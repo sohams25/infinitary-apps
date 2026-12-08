@@ -333,7 +333,7 @@ fun Capsule(
 
 /**
  * The message box: the conversation's last turn above it, then words and photos to the first mate, the way the Mac's
- * composer sends them (docs/android.md, "The message box"). A send clears the box at the tap; a refusal puts the words
+ * composer sends them (docs/android-app.md, "The message box"). A send clears the box at the tap; a refusal puts the words
  * and photos back in front of anything typed since.
  */
 @Composable
@@ -344,10 +344,10 @@ private fun MessageBox(session: Session, room: HomeRoom, focus: Boolean = false,
     var photos by remember { mutableStateOf<List<PhonePhoto>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    // The widget's message box only opens Home ready to type (docs/android.md, "The widget and the shortcuts").
+    // The widget's message box only opens Home ready to type (docs/android-app.md, "The widget and the shortcuts").
     val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { if (focus) { runCatching { focuser.requestFocus() }; onFocused() } }
-    // A card's draft is put in the box unsent, for the captain to finish (docs/android.md, "Drafts, task keys and the browser strip").
+    // A card's draft is put in the box unsent, for the captain to finish (docs/android-app.md, "Drafts, task keys and the browser strip").
     LaunchedEffect(draft) { if (draft != null) { text = draftInto(text, draft); onDrafted(); runCatching { focuser.requestFocus() } } }
     val live = session.reach == com.getinfinitary.android.net.Reach.Live
     Column(Modifier.padding(horizontal = DesignTokens.space4, vertical = DesignTokens.space2)) {

@@ -19,7 +19,7 @@ data class GlanceCard(val id: String, val task: String?, val key: String?, val t
 data class GlanceTask(val id: String, val key: String, val title: String)
 
 /**
- * What the Home Screen widget and the shortcuts say, kept apart from the screens (docs/android.md, "The widget and
+ * What the Home Screen widget and the shortcuts say, kept apart from the screens (docs/android-app.md, "The widget and
  * the shortcuts"; `PhoneGlance` on the iPhone). It holds only what Home already shows: the computer shown, when its
  * facts were true, the waiting and working totals of every project on it, how many cards of the open stack still wait,
  * up to four of them in Home's order and up to three working tasks.

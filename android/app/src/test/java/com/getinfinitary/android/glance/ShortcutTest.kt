@@ -17,7 +17,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * The three shortcuts (docs/ios.md, "Shortcuts"; docs/android.md, "The widget and the shortcuts"): what Check what's
+ * The three shortcuts (docs/ios.md, "Shortcuts"; docs/android-app.md, "The widget and the shortcuts"): what Check what's
  * waiting says, live and from the record, and what each end of a send says. A send goes once: it says Sent only after
  * the computer accepted, says nothing was sent while the computer is out of reach, and says the words may not have
  * arrived when the answer is lost after they left, never trying again.

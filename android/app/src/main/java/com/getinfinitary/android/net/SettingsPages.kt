@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.getinfinitary.android.R
 
-/** The computer's own Settings pages the phone shows (docs/android.md, "Settings pages in the computer's words"). */
+/** The computer's own Settings pages the phone shows (docs/android-app.md, "Settings pages in the computer's words"). */
 enum class SettingsSection { Intelligence, Automation, Usage, Projects, Runbooks }
 
 /**

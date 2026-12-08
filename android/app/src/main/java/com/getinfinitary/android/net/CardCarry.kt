@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What a card's field holds besides its words: pictures and queued notes (docs/android.md, "Photos and notes on a card").
+ * What a card's field holds besides its words: pictures and queued notes (docs/android-app.md, "Photos and notes on a card").
  * The rules are the iPhone's (`PhoneChoiceCarry`, `PhoneCardHeld`, `PhoneCardNotes`), so a press carries the same value.
  */
 

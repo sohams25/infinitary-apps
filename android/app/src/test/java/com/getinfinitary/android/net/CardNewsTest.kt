@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Card notifications (docs/android.md, "Card notifications"): which cards the computer sends are news for a phone in
+ * Card notifications (docs/android-app.md, "Card notifications"): which cards the computer sends are news for a phone in
  * the background. The rules are the computer's own `CardNotifier` (src/core/notifications.ts, cases in
  * src/core/notifications.test.ts): the first snapshot only seeds, a card is news when it reaches the stage, and a
  * reply is news when its author answers; a body update alone and an ended card are not.

@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 
 /**
- * The computer's own Settings pages on this phone (docs/android.md, "Settings pages in the computer's words"): each
+ * The computer's own Settings pages on this phone (docs/android-app.md, "Settings pages in the computer's words"): each
  * page reads what the computer's page reads, hands it to the computer's own rules and draws the rows back; a page the
  * computer refuses stays off Settings, and what a page changes goes through the computer's existing actions. The page
  * builder stands for the bundled script, which the computer's own tests own.

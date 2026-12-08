@@ -10,7 +10,7 @@ import org.json.JSONTokener
 import java.util.Locale
 
 /**
- * The computer's own Settings rules and words, run on the phone (docs/android.md, "Settings pages in the computer's
+ * The computer's own Settings rules and words, run on the phone (docs/android-app.md, "Settings pages in the computer's
  * words"). The script is the code the computer's Settings runs, bundled by `scripts/generate-phone-settings.ts` and read
  * from the iPhone app's own copy at build time: the phone hands it what the computer answered and draws the rows it hands
  * back, so no rule or sentence is written a second time in Kotlin. It runs in a WebView that loads no page, no network and

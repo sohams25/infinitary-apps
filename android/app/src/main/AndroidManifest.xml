@@ -2,14 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- A new card raises a notification while the app is in the background (docs/android.md, "Card notifications"). -->
+    <!-- A new card raises a notification while the app is in the background (docs/android-app.md, "Card notifications"). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- The listening starts again after the phone restarts or the app is updated (`RestartReceiver`). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Settings → Devices asks once to leave Infinitary out of battery optimization, so the phone's maker does not
-         end its connection while it waits for cards (docs/android.md, "Card notifications"). -->
+         end its connection while it waits for cards (docs/android-app.md, "Card notifications"). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
@@ -40,7 +40,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="infinitary" android:host="join" />
             </intent-filter>
-            <!-- The Home Screen widget's taps (docs/android.md, "The widget and the shortcuts"). -->
+            <!-- The Home Screen widget's taps (docs/android-app.md, "The widget and the shortcuts"). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -67,7 +67,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/glance_widget" />
         </receiver>
-        <!-- A camera photo for a card's reply is written to a file only the camera is handed (docs/android.md, "Photos and notes on a card"). -->
+        <!-- A camera photo for a card's reply is written to a file only the camera is handed (docs/android-app.md, "Photos and notes on a card"). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.photos"

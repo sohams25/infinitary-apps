@@ -57,7 +57,7 @@ import org.json.JSONObject
 fun hasCrewmateTab(task: JSONObject): Boolean = !task.isNull("startedAt")
 
 /**
- * A task's record as a sheet, following the Mac's record card and the iPhone's (docs/android.md, "The task record"):
+ * A task's record as a sheet, following the Mac's record card and the iPhone's (docs/android-app.md, "The task record"):
  * the status pill, Info, the Crewmate tab's transcript and its status line, and the record bar's moves. It reads the
  * record again each second while it is open and runs every move on the computer's own channels, never on a phone worker.
  */

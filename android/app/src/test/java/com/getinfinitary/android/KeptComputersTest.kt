@@ -9,7 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The kept computers have one writer (docs/android.md, "Several computers"), for a bug where a screen that read the list
+ * The kept computers have one writer (docs/android-app.md, "Several computers"), for a bug where a screen that read the list
  * before a welcome saved a computer's new addresses wrote the old addresses back when it renamed or switched computers.
  */
 @RunWith(RobolectricTestRunner::class)

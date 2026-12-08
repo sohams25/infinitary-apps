@@ -31,7 +31,7 @@ interface CardBody {
 }
 
 /**
- * Answering one card (docs/android.md, "Answering a card"): what waits in its field - the reply's words, pictures and
+ * Answering one card (docs/android-app.md, "Answering a card"): what waits in its field - the reply's words, pictures and
  * queued notes - and the three ways it goes to the computer: a choice, a live note's one button, and a reply. Each press
  * takes the card's one change, reads the body fresh, sends once and leaves the field as the iPhone's `PhoneCardPane` does.
  */

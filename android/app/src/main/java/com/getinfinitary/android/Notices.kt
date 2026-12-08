@@ -39,7 +39,7 @@ object Foreground {
 }
 
 /**
- * Card notifications (docs/android.md, "Card notifications"): one for each new card and each answered reply from one kept
+ * Card notifications (docs/android-app.md, "Card notifications"): one for each new card and each answered reply from one kept
  * computer, in the words the computer's own notification shows, and a tap opens that card on Home on that computer.
  * The iPhone is woken by Apple through Infinitary's relay; Android has no wake of ours, so [NoticeService] keeps the
  * phone's connections and this raises the notifications on the phone, from what each computer sends.
@@ -91,7 +91,7 @@ class Notices(private val context: Context, private val pin: String, private val
 
         /**
          * The launch a notification's tap sends: the widget's card link, so a card of a computer not shown shows that
-         * computer first, and a computer no longer kept ends at Home (docs/android.md, "The widget and the shortcuts").
+         * computer first, and a computer no longer kept ends at Home (docs/android-app.md, "The widget and the shortcuts").
          */
         fun openCard(context: Context, cardId: String, pin: String): Intent =
             Intent(Intent.ACTION_VIEW, GlanceLink.Card(cardId, pin).uri(), context, MainActivity::class.java)

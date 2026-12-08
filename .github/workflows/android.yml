@@ -1,6 +1,6 @@
 name: android
 
-# The Android app's own tests (docs/android.md, "Its tests"): each pushed task branch and pull request that touches
+# The Android app's own tests (docs/android-app.md, "Its tests"): each pushed task branch and pull request that touches
 # android/ builds the app and runs its JVM unit tests, which cover joining, cards, task actions and settings. The app
 # stays outside every release, so nothing here is read by the batch, main's check or an alpha; a red run holds a merge
 # only through this branch's own checks.

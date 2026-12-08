@@ -50,7 +50,7 @@ class Saved(context: Context) : TrustStore {
     }.getOrNull()
 
     /**
-     * The computers' SSH keys this phone said yes to, by address and port (docs/android.md, "Joining by its address"): a
+     * The computers' SSH keys this phone said yes to, by address and port (docs/android-app.md, "Joining by its address"): a
      * saved yes, never a secret. A write that fails to reach storage throws, so the sheet says it and asks again.
      */
     override var homes: TrustedHomes

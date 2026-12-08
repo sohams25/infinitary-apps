@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The Settings sections that are not the computer's own pages (docs/android.md, "Settings"): General (language, the
+ * The Settings sections that are not the computer's own pages (docs/android-app.md, "Settings"): General (language, the
  * computer's update), Appearance (themes, crew grouping) and Integrations (Google), in the iPhone's order and words.
  */
 
@@ -73,7 +73,7 @@ fun LanguageRow(computer: String) {
     }
 }
 
-/** Infinitary on the computer, its version and its update, where the computer answers them (docs/android.md, "Updating the computer"). */
+/** Infinitary on the computer, its version and its update, where the computer answers them (docs/android-app.md, "Updating the computer"). */
 @Composable
 fun HomeUpdateRow(session: Session) {
     val palette = LocalPalette.current
@@ -196,7 +196,7 @@ private fun Swatch(palette: Palette) {
     }
 }
 
-/** Google's row: signed in or not, its one next step, and Sign in or out; the sign-in itself runs on the computer (docs/android.md, "Google in Settings"). */
+/** Google's row: signed in or not, its one next step, and Sign in or out; the sign-in itself runs on the computer (docs/android-app.md, "Google in Settings"). */
 @Composable
 fun GoogleSection(session: Session, google: GoogleSignIn) {
     val palette = LocalPalette.current

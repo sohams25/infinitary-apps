@@ -24,7 +24,7 @@ import com.getinfinitary.android.ui.fill
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The widget's three sizes, drawn as the iPhone's are (docs/android.md, "The widget and the shortcuts"). */
+/** The widget's three sizes, drawn as the iPhone's are (docs/android-app.md, "The widget and the shortcuts"). */
 enum class GlanceSize { Small, Medium, Large;
     companion object {
         /** From the room the launcher gives it, in dp: a wide, short widget is the medium, a tall one the large. */

@@ -17,7 +17,7 @@ import java.util.TimeZone
 
 /**
  * What the three shortcuts send and say, apart from the screen that shows them so tests reach it (`PhoneShortcut` on the
- * iPhone; docs/android.md, "The widget and the shortcuts"). Message your first mate uses the phone's own pinned
+ * iPhone; docs/android-app.md, "The widget and the shortcuts"). Message your first mate uses the phone's own pinned
  * connection; Check what's waiting and Open a waiting card read the widget's record ([Glance]).
  */
 object Shortcut {
