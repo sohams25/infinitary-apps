@@ -174,7 +174,7 @@ function launchColor(scope: string, darkVariant: boolean) {
 const launch = `${JSON.stringify({ colors: [launchColor(light!, false), launchColor(dark!, true)], info: { author: "xcode", version: 1 } }, null, 2)}\n`;
 /**
  * The Android app draws the same built-in themes: each palette as the computer's `workOutTheme` worked it out, in the
- * fields its own `Palette` has (`DesignTokens.kt`, written at build time from the same color tokens).
+ * fields its own `Palette` has (`DesignTokens.generated.kt`, written below from the same color tokens).
  */
 const androidNames = { background: "bg-0", panel: "bg-1", surface: "bg-2", raised: "bg-3", line: "line-1", lineStrong: "line-2", text: "fg-1",
   secondary: "fg-2", muted: "fg-3", accent: "accent", accentDim: "accent-dim", ok: "ok", warning: "warn", danger: "danger", captain: "captain", idle: "idle" };
@@ -206,8 +206,27 @@ const androidThemes = [
   ")",
   "",
 ].join("\n");
+/** The design skill's Dark and Light palettes and its lengths as Kotlin, which every Android screen reads. */
+const androidTokens = [
+  "// Written by scripts/generate-phone-theme.ts from .claude/skills/infinitary-design/tokens; never edit it by hand.",
+  "package com.getinfinitary.android.ui",
+  "",
+  "import androidx.compose.ui.graphics.Color",
+  "import androidx.compose.ui.unit.dp",
+  "",
+  `data class Palette(${Object.keys(androidNames).map((name) => `val ${name}: Color`).join(", ")}, val onAccent: Color)`,
+  "",
+  "object DesignTokens {",
+  ...[["dark", dark!], ["light", light!]].map(([name, scope]) =>
+    // Dark and Light keep the fixed near-black the window's colors.css names for words on the accent.
+    `    val ${name} = Palette(${Object.entries(androidNames).map(([field, token]) => `${field} = ${kotlinColor(scope!, token)}`).join(", ")}, onAccent = ${kotlinColor(`--on-accent:${SHIPPED_ON_ACCENT};`, "on-accent")})`),
+  ...Object.entries(lengths).map(([name, token]) => `    val ${name} = ${Number(new RegExp(`--${token}:([\\d.]+)px;`).exec(geometry)![1])}.dp`),
+  "}",
+  "",
+].join("\n");
 const outputs = {
   "android/app/src/main/java/com/getinfinitary/android/ui/BuiltInThemes.generated.kt": androidThemes,
+  "android/app/src/main/java/com/getinfinitary/android/ui/DesignTokens.generated.kt": androidTokens,
   "ios/Infinitary/InfinitaryApp/PhoneTheme.generated.swift": text,
   "ios/Infinitary/InfinitaryKit/Sources/InfinitaryKit/PhoneColorThemes.generated.swift": kit,
   "ios/Infinitary/InfinitaryApp/Assets.xcassets/LaunchBackground.colorset/Contents.json": launch,

@@ -115,6 +115,7 @@ class SettingsPagesTest {
         assertEquals("zh-Hant", SettingsScript.settingsLanguage(Locale.forLanguageTag("zh-TW")))
         assertEquals("zh-Hans", SettingsScript.settingsLanguage(Locale.forLanguageTag("zh-CN")))
         assertEquals("de", SettingsScript.settingsLanguage(Locale.forLanguageTag("de-AT")))
+        assertEquals("vi", SettingsScript.settingsLanguage(Locale.forLanguageTag("vi-VN")))
         assertEquals("en", SettingsScript.settingsLanguage(Locale.forLanguageTag("sv-SE")))
     }
 

@@ -1,5 +1,6 @@
 package com.getinfinitary.android.tasks
 
+import com.getinfinitary.android.CATALOG_LANGUAGES
 import android.content.Context
 import com.getinfinitary.android.R
 import com.getinfinitary.android.ui.fill
@@ -26,14 +27,12 @@ class Words(val context: Context) {
     val locale: Locale get() = context.resources.configuration.locales[0]
 
     /**
-     * The language the catalog words the phone in: the phone's own when the build wrote its strings, English otherwise,
+     * The language the catalog words the phone in: the phone's own when the app has its strings, English otherwise,
      * as the iPhone's `PhoneWords.language` reads the localization iOS chose.
      */
-    val language: String get() = locale.language.takeIf { it in CATALOG_LANGUAGES } ?: "en"
+    val language: String get() = locale.language.takeIf { language -> CATALOG_LANGUAGES.any { it.substringBefore('-') == language } } ?: "en"
 
     companion object {
-        /** The languages android/app/build.gradle.kts writes besides English (`catalogLanguages`). */
-        private val CATALOG_LANGUAGES = setOf("ar", "de", "es", "fr", "ja", "ko", "pt", "zh")
 
         /** Words led by a capital, as a heading reads the Mac's lowercase group name (`PhoneWords.sentence`). */
         fun sentence(words: String): String {

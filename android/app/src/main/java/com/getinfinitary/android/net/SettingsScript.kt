@@ -1,5 +1,6 @@
 package com.getinfinitary.android.net
 
+import com.getinfinitary.android.CATALOG_LANGUAGES
 import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.WebView
@@ -51,7 +52,7 @@ class SettingsScript(context: Context, private val language: String = settingsLa
 
         /** The catalog's own language for a locale, as the app speaks it: a catalog language by its tag, its script or its language alone. */
         fun settingsLanguage(locale: Locale): String {
-            val catalog = listOf("ar", "de", "es", "fr", "ja", "ko", "pt-BR", "zh-Hans", "zh-Hant")
+            val catalog = CATALOG_LANGUAGES
             val tag = locale.toLanguageTag()
             catalog.firstOrNull { it.equals(tag, ignoreCase = true) }?.let { return it }
             if (locale.language == "zh") {
