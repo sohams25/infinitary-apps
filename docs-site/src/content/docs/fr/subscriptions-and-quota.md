@@ -9,9 +9,9 @@ source:
   "#more-than-one-claude-subscription":
     "4d8701f23ec98b6f"
   "#your-google-ai-plan-through-antigravity":
-    "749013664cf80dde"
+    "0a5175a6617a3ed8"
   "#read-your-plans-allowance":
-    "768b25fe184bdda6"
+    "1ec09ec4907e7315"
   "#claude-code-access-through-a-hub":
     "d07234a332419e52"
   "#amazon-bedrock-through-your-organization":
@@ -28,18 +28,26 @@ source:
     "8db1c0aa66b73938"
   "#custom-api":
     "2e1518e1d11daa32"
+  "#your-organizations-certificates":
+    "59b035e615342af2"
   "#reasoning-on-your-own-server":
-    "702798c5e936302b"
+    "84555c2cd7666ab4"
   "#a-custom-apis-allowance":
     "cb66cde74bd78cbc"
+  "#a-spending-budget":
+    "36b179f2be217c30"
   "#connections-from-a-file":
     "db93c0184ee2b71b"
   "#on-your-other-computers":
     "4687a2d45ad0cb59"
   "#usage":
     "b5ee4ecde9b11381"
+  "#web-search":
+    "10c7499e6c2c21a0"
+  "#image-generation":
+    "1809c6fdaa40e69e"
   "#long-conversations":
-    "929a6d93f00adcc5"
+    "f756a03c1df3f4c5"
 title: Abonnements et allocation
 description: Comment ajouter vos abonnements d’IA, voir ce qui reste de l’allocation de votre forfait, et ce que fait votre équipage quand elle est épuisée.
 ---
@@ -105,22 +113,29 @@ Les conditions d’Anthropic n’autorisent pas le partage d’une connexion, et
 
 ## Votre forfait Google AI via Antigravity {#your-google-ai-plan-through-antigravity}
 
-Si Antigravity de Google est installé sur votre ordinateur, **Ajouter un compte** propose aussi **Antigravity**, pour que vos équipiers travaillent avec les modèles Gemini de votre forfait Google AI.
+Antigravity ne fait tourner que vos équipiers, jamais votre second.
+Infinitary exécute Antigravity CLI tel que Google le distribue et confie à chaque équipier une tâche entière, l’usage que permettent les conditions de Google et [la réponse de Google dans le suivi des tickets d’Antigravity CLI](https://github.com/google-antigravity/antigravity-cli/issues/2065).
+Sa puce figure parmi les abonnements marqués **équipage seulement**, et votre second tourne sur un autre abonnement.
+Si votre second était sur un modèle Antigravity, Infinitary le passe à son prochain démarrage au choix automatique parmi vos autres abonnements, et une carte nomme le nouveau modèle ; sans autre abonnement connecté, le premier écran vous demande d’en connecter un.
+
+Si Antigravity CLI (`agy`) de Google est installé sur votre ordinateur, **Ajouter un compte** propose aussi **Antigravity**, pour que vos équipiers travaillent avec les modèles Gemini de votre forfait Google AI.
+Infinitary lance Antigravity CLI, que Google installe à part de son app et de son IDE Antigravity.
+Sans lui, la puce **Antigravity** est grisée avec **installez d’abord Antigravity CLI**, et le lien **Installer Antigravity CLI** à côté ouvre [la page d’installation de Google](https://antigravity.google/docs/getting-started/?tab=cli).
+Sur un Mac doté de l’app ou de l’IDE Antigravity sans Antigravity CLI, la puce le dit quand vous vous y arrêtez.
 
 Un ordinateur de travail jumelé peut aussi utiliser sa propre installation d’Antigravity et sa propre connexion Google.
 Mettez les deux ordinateurs à jour, puis choisissez **Antigravity** dans les commandes d’ajout de compte de cet ordinateur.
-Ouvrez le lien Google sur l'ordinateur principal et collez le code dans les réglages pour connecter ce compte dans son propre dossier sur l'ordinateur de travail.
-Votre second peut aussi l’utiliser : choisissez un modèle Gemini sous **Modèle du second**.
-Tant qu’il fonctionne avec Antigravity, votre second ne lit pas lui-même Gmail, Agenda ni d’autres contenus Google, car Antigravity garde sa propre copie de la conversation, que **Supprimer le contenu Google** n’atteint pas ; vos équipiers continuent de les lire.
-Avant la connexion, Infinitary affiche ce que disent les conditions de Google : elles permettent à une autre app d’exécuter Antigravity sans modification, et si Google estime qu’un usage enfreint ses conditions, il peut suspendre votre accès à Antigravity, ce dont vous pouvez faire appel.
-La propre connexion Google d'Antigravity connecte chaque compte dans son propre dossier dans Infinitary, séparé de la connexion Antigravity de votre terminal, de sorte qu'Infinitary ne voit jamais votre mot de passe ni vos jetons.
-Vous pouvez connecter plusieurs comptes Antigravity — chacun doit être votre propre forfait Google AI — et chaque ligne affiche le niveau du forfait et le nom que vous lui donnez, jamais votre adresse Google.
-Un seul compte Antigravity est **Actif** à la fois sur chaque ordinateur, et Infinitary ne bascule jamais tout seul d’un compte à l’autre : choisissez **Activer** dans le menu d’une autre ligne à tout moment, ou cliquez sur la carte de changement lorsque le compte actif est épuisé.
-Les comptes Antigravity existants continuent d'utiliser la connexion de votre terminal jusqu'à ce que vous vous reconnectiez une fois sur la carte affichée par Infinitary.
-Infinitary demande à Antigravity quels modèles Gemini votre forfait actif propose au démarrage, toutes les quelques heures et quand vous ouvrez **Intelligence** dans les Réglages, sans envoyer de message, donc un modèle que Google ajoute à votre forfait actif apparaît tout seul ; les autres lignes Antigravity ne sont vérifiées que lorsque vous choisissez **Rechercher de nouveaux modèles** dans leur menu.
+Avant la connexion, Infinitary affiche ce que disent les conditions de Google : elles permettent à une autre app d’exécuter Antigravity sans modification, seuls vos équipiers tournent dessus, et si Google estime qu’un usage enfreint ses conditions, il peut suspendre votre accès à Antigravity, ce dont vous pouvez faire appel.
+Quand le travail d’un équipier revient avec le refus d’un fournisseur, comme cette suspension, votre second déplace la tâche vers un autre fournisseur et retient ce compte, si bien qu’aucun nouveau travail de l’équipage n’y démarre et que celui qui y tourne déjà attend ; une carte cite les mots du fournisseur, et **Reprendre le travail de l’équipage là-bas** sur cette carte lève cette retenue. Le compte sur lequel tourne votre second lui-même n’est jamais retenu ainsi.
+Infinitary utilise le compte Google auquel Antigravity CLI est connecté sur chaque ordinateur et n'enregistre aucune connexion à lui, il ne voit donc jamais votre mot de passe ni vos jetons.
+Si Antigravity CLI n'est pas encore connecté, **Se connecter avec Google** lance sa propre connexion : ouvrez le lien Google et collez le code dans les Réglages, sur l'ordinateur principal pour un ordinateur de travail.
+Chaque ordinateur connecte un seul compte Antigravity, qui doit être votre propre forfait Google AI, et sa ligne affiche le niveau de votre forfait et le nom que vous lui donnez, jamais votre adresse Google.
+Pour utiliser un autre compte Google, connectez Antigravity CLI à ce compte sur l'ordinateur ; Infinitary le suit.
+Arrêtez d’abord tout travail Antigravity sur cet ordinateur, car un Antigravity CLI en cours peut réécrire le compte précédent.
+Si vous aviez connecté plus d'un compte Antigravity sur un ordinateur, Infinitary garde le compte actif, retire les autres, supprime les connexions Antigravity qu'il avait enregistrées, et une carte vous le dit.
+Infinitary demande à Antigravity quels modèles Gemini votre forfait propose au démarrage, toutes les quelques heures et quand vous ouvrez **Intelligence** dans les Réglages, sans envoyer de message, donc un modèle que Google ajoute à votre forfait apparaît tout seul.
 Les modèles Orchestrator d’Antigravity sont écartés car ils ne fonctionnent que dans Antigravity.
-Pour utiliser un autre compte Google sur une ligne existante, choisissez **Se connecter avec un autre compte Google** dans le menu du compte ; cela se connecte dans le dossier propre à cette ligne et laisse l'Antigravity de votre terminal inchangé.
-L’allocation du compte actif est lue toutes les cinq minutes pendant que votre équipage ou votre second y travaille ; les autres comptes Antigravity ne sont lus que lorsque vous ouvrez **Intelligence** ou appuyez sur **Actualiser**, et une fois lorsque le compte actif est épuisé afin que la carte de changement puisse en proposer un qui a de la marge.
+Son quota est lu toutes les cinq minutes pendant que votre équipage travaille dessus, et quand vous ouvrez **Intelligence** ou appuyez sur **Actualiser**.
 
 ## Lire l’allocation de votre forfait {#read-your-plans-allowance}
 
@@ -143,7 +158,11 @@ Laissez le pointeur sur une jauge pour voir quand elle se réinitialise.
 
 **Actualiser**, en haut de la liste, relit chaque allocation.
 Infinitary ne lit pas d’allocation pour OpenRouter ni pour une API personnalisée sans lecteur d’allocation, et la ligne le dit.
-Amazon Bedrock est facturé à l’usage sur votre compte AWS ; sa ligne affiche l’estimation de ce mois-ci d’après le travail qu’Infinitary a enregistré.
+Amazon Bedrock est facturé à l’usage sur votre compte AWS.
+OpenRouter, Amazon Bedrock et chaque API personnalisée sans lecteur de quota affichent ce qu’ils ont dépensé ce mois civil, tel qu’Infinitary l’estime d’après le travail enregistré sur chacun de vos ordinateurs.
+La ligne compte les réponses sans prix ou sans jetons indiqués, et ne les considère jamais comme gratuites.
+Quand un modèle d’une API personnalisée n’a pas de prix, la ligne le nomme, et **Ajouter des prix** ouvre **Nom et prix** de ce modèle dans **Modifier**.
+L’estimation est un repère, pas une facture : la facture de votre fournisseur fait foi.
 
 ### Accès Claude Code via un hub {#claude-code-access-through-a-hub}
 
@@ -258,6 +277,14 @@ Quand le serveur n’indique aucune taille, un modèle dont le profil de raisonn
 **Enregistrer** vérifie chaque modèle avant que votre équipage puisse l’utiliser.
 Vous choisissez ensuite sur le tableau **Modèles** si votre équipage utilise ces modèles.
 
+### Les certificats de votre organisation {#your-organizations-certificates}
+
+Si le serveur de votre organisation utilise un certificat de sa propre autorité de certification, **Enregistrer** indique que le certificat du serveur n’a pas pu être vérifié et affiche **Certificats de l’organisation**.
+Choisissez-y le fichier du certificat CA de votre organisation : un fichier `.pem`, `.crt` ou `.cer`, y compris sous la forme binaire qu’exporte Windows.
+Infinitary liste chaque certificat CA du fichier et nomme chaque certificat qu’il écarte : le certificat propre d’un serveur, un certificat expiré ou une seconde copie.
+Cochez **J’approuve ces certificats uniquement pour cette connexion privée** et appuyez sur **Enregistrer** : seuls les certificats CA listés sont enregistrés, et seule cette connexion leur fait confiance.
+Si le fichier est refusé, la ligne sous le champ dit pourquoi, par exemple une clé privée dans le fichier ou un lot PKCS #7.
+
 ### Le raisonnement sur votre propre serveur {#reasoning-on-your-own-server}
 
 Si aucun **Profil de raisonnement** ne convient, laissez **Détecter lors de la vérification** sélectionné pour rechercher un réglage que le serveur respecte.
@@ -268,6 +295,8 @@ Si aucune réponse ne montre que le réglage change le raisonnement du modèle, 
 Choisissez **Celui du modèle · rien n’est envoyé** pour ignorer la détection. Avec ce choix ou si rien n’est trouvé, Infinitary n’envoie aucun réglage.
 Le tableau **Modèles** affiche alors son raisonnement comme **Celui du modèle** : le modèle raisonne, ou non, selon son serveur.
 Si **Enregistrer** voit le modèle raisonner malgré tout, sa ligne affiche **Raisonne de lui-même**.
+Si votre serveur refuse les réglages qu’envoie le **Profil de raisonnement** d’un modèle mais répond sans eux, **Enregistrer** l’indique sous le raisonnement de ce modèle et garde le profil choisi.
+Appuyez alors sur **Détecter lors de la vérification** pour rechercher plutôt un réglage que le serveur respecte ; la **Conservation du cache** passe alors à **Aucune**, car la requête qui a reçu une réponse n’envoyait aucun réglage de cache.
 
 **Conservation du cache** ne propose que les options que permettent le protocole du modèle et son **Profil de raisonnement**, et une ligne en dessous dit pourquoi les autres sont désactivées.
 Sur Chat Completions ou Responses, **Courte** et **Longue** demandent un profil qui y met en cache, même si le serveur peut mettre en cache de lui-même ; sur Anthropic Messages, **Longue** demande un profil avec un cache d’une heure ; un profil choisi auquel manque une option le dit.
@@ -281,6 +310,20 @@ Infinitary l’exécute ensuite toutes les cinq minutes, et la connexion affiche
 Votre équipage pèse alors les modèles de cette connexion selon l’allocation restante, comme pour un abonnement.
 Quand le serveur refuse du travail pour cause de trop de requêtes, Infinitary exécute le lecteur aussitôt, et une allocation qu’il lit à 0 % met la connexion en pause jusqu’à ce que cette allocation se renouvelle.
 Sans lecteur, l’allocation de la connexion reste inconnue.
+
+### Un budget de dépenses {#a-spending-budget}
+
+OpenRouter, Amazon Bedrock et une API personnalisée sans lecteur d’allocation peuvent avoir à la place un budget de dépenses : un montant en dollars américains par jour, par semaine ou par mois.
+Définissez-le depuis le menu du compte avec **Budget de dépenses**, depuis le bouton **Budget** ou **Modifier** d’une API personnalisée, ou avec **Définir un budget de dépenses** dans la recherche de commandes.
+Un jour commence à minuit, une semaine le lundi et un mois le 1er, à l’heure de cet ordinateur.
+Infinitary compte ce que le compte a dépensé sur cette période à partir du prix de chaque modèle, sur n’importe lequel de vos ordinateurs, et votre équipage pèse le compte comme il pèse l’allocation d’un abonnement.
+Tant que les dépenses sont en retard sur un rythme régulier jusqu’à la fin de la période, l’équipage utilise davantage le compte ; dès qu’elles sont en avance, l’équipage utilise d’abord d’autres comptes.
+Quand le budget est dépensé, le compte est mis en pause jusqu’au début du jour, de la semaine ou du mois suivant.
+Avec deux comptes OpenRouter ou Amazon Bedrock ou plus, donnez un budget à chacun : tant qu’ils n’en ont pas tous un, tous sont pondérés comme sans budget.
+Une API personnalisée a d’abord besoin d’un prix ou de **Gratuit** sur chaque modèle, et une API personnalisée dont tous les modèles sont **Gratuit** n’a rien à compter.
+Quand des réponses n’avaient pas de prix ou pas de nombre de jetons, la ligne indique que son montant est au moins celui affiché ; sans aucune réponse avec un prix pour l’instant, le compte est pesé comme sans budget.
+Un lecteur d’allocation, s’il est défini, l’emporte sur un budget.
+**Why this model** et la carte d’une allocation épuisée nomment le budget.
 
 ### Connexions depuis un fichier {#connections-from-a-file}
 
@@ -331,6 +374,44 @@ Elle est dessinée sur votre ordinateur, et rien n’est envoyé.
 Sous **Intelligence**, **Demander avant qu’une tâche dépense plus de** fixe un montant.
 Une tâche qui le dépasse s’arrête à un point sûr et vous demande sur une carte avant de dépenser davantage.
 
+## Recherche web {#web-search}
+
+Sous **Intelligence**, après **Modèles**, **Recherche web** liste ce avec quoi votre équipage peut chercher sur le web, chacun avec un interrupteur.
+
+- **Codex** cherche avec votre forfait Codex et compte sur son allocation ; les requêtes de votre équipage vont à OpenAI. Il s’affiche tant qu’un abonnement Codex est connecté.
+- **Claude** cherche avec votre forfait Claude et compte sur son allocation ; les requêtes vont à Anthropic. Il s’affiche tant qu’un abonnement Claude est connecté.
+- **Brave Search** et **Exa** apparaissent une fois ajoutés avec votre propre clé d’API, après vos forfaits ; leurs requêtes vont à ce service, facturées sur votre clé.
+- **Exa Free** est la recherche publique gratuite d’Exa, sans compte ; Exa peut conserver les requêtes qu’il reçoit. Il est toujours là, en dernier.
+
+Chaque source est autorisée au départ.
+Un équipier cherche avec la recherche de son propre forfait quand cette source est autorisée, et sinon avec la première source autorisée de la liste.
+Un équipier qui travaille sur un autre de vos ordinateurs cherche depuis cet ordinateur, avec les abonnements qui y sont connectés, et passe un forfait dont cet ordinateur n’a aucun abonnement.
+Seuls les mots qu’il cherche sont envoyés, jamais votre projet.
+Quand Exa Free est saturé, l’équipier apprend qu’il est limité pour l’instant et réessaie plus tard ou utilise des adresses qu’il connaît.
+Désactivez toutes les sources et votre équipage n’a plus d’outil de recherche.
+Tab atteint chaque interrupteur, et Espace l’active ou le désactive.
+
+Sous la liste, **Ajouter un service de recherche** propose **Brave Search** et **Exa avec votre clé**, pour un service de recherche que vous payez avec votre propre clé d’API.
+Choisissez-en un, collez sa clé d’API et choisissez **Ajouter** ; le champ n’affiche jamais la clé, et Échap annule.
+Infinitary garde la clé dans [Secrets](/fr/secrets/) et ne l’envoie qu’à ce service, avec chaque recherche.
+Le service apparaît alors dans la liste après vos forfaits et avant Exa Free, avec son propre interrupteur.
+Si le service refuse votre clé, sa ligne le dit : retirez le service, puis ajoutez-le de nouveau avec une clé qui fonctionne.
+Pour retirer un service, choisissez **Retirer** sur sa ligne, puis **Retirer le service** ; Infinitary oublie sa clé.
+
+## Génération d’images {#image-generation}
+
+Sous **Intelligence**, après **Recherche web**, **Génération d’images** liste ce avec quoi votre équipage peut créer des images, chacun avec un interrupteur.
+
+- **Codex** crée des images avec le modèle d’images d’OpenAI grâce à votre forfait Codex et compte sur son allocation ; la consigne de l’équipier et les images qu’il nomme vont à OpenAI. Il s’affiche tant qu’un abonnement Codex à un forfait payant est connecté, sur cet ordinateur ou sur un ordinateur qui exécute votre travail.
+
+Il est activé au départ.
+Un équipier crée une image quand son travail en demande une, comme une icône, un sprite ou une illustration, et l’enregistre comme un nouveau PNG dans sa copie de travail ou le dossier de sa tâche, jamais par-dessus un fichier.
+Il regarde chaque image avant de l’utiliser.
+Un équipier qui travaille sur un autre de vos ordinateurs y crée ses images, avec l’abonnement Codex connecté sur cet ordinateur.
+Les forfaits Free de Codex ne créent pas d’images, et une fois l’allocation d’un forfait épuisée, votre équipage n’en crée plus avec lui, sauf si **Continuer avec les crédits** est activé pour ce compte.
+Désactivez l’interrupteur et votre équipage n’a plus d’outil d’images.
+Tab atteint l’interrupteur, et Espace l’active ou le désactive.
+
 ## Longues conversations {#long-conversations}
 
 Quand une conversation s’allonge, votre second et votre équipage la résument et continuent à partir du résumé, pour que chaque message coûte moins et tienne encore dans le modèle.
@@ -340,6 +421,7 @@ Sous **Intelligence**, **Résumer les longues conversations à** fixe le moment 
 - **150 000 jetons**, **200 000 jetons**, **300 000 jetons** ou **500 000 jetons** résume à ce nombre, ou à la limite propre du modèle si elle est plus petite.
 - **La limite de chaque modèle** ne résume que près de la limite propre de chaque modèle, qui peut atteindre un million de jetons.
 
+Près de la limite propre d’un modèle, une conversation résume un peu avant son seuil, tant que le résumé a encore la place d’être écrit.
 Un nombre plus bas coûte moins ; un nombre plus haut garde une plus grande part de la conversation en entier.
 Quand le nombre choisi laisse un modèle dépasser un seuil où ses requêtes coûtent plus cher, la ligne nomme ce modèle et ce seuil.
 Une conversation déjà ouverte suit un changement à son message suivant, sur vos autres ordinateurs aussi ; une conversation avec Claude le suit à son prochain démarrage.

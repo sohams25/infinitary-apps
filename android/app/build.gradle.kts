@@ -1,130 +1,133 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.roborazzi)
+    alias(libs.plugins.play.publisher)
+    alias(libs.plugins.baselineprofile)
 }
 
+// android-release.yml hands the release build its version and Play's upload key (docs/android.md, "Releases on
+// Google Play"); every other build keeps the placeholders and stays unsigned for release. Play App Signing holds the
+// key the installed app is signed with, so this key only proves an upload came from us.
+val releaseVersionCode = providers.gradleProperty("infinitary.versionCode").map(String::toInt)
+val releaseVersionName = providers.gradleProperty("infinitary.versionName")
+val uploadKeystore = providers.environmentVariable("INFINITARY_UPLOAD_KEYSTORE")
+val uploadKeyPassword = providers.environmentVariable("INFINITARY_UPLOAD_KEY_PASSWORD")
+
 android {
-    namespace = "com.getinfinitary.android"
-    compileSdk = 36
-    defaultConfig {
-        applicationId = "com.getinfinitary.android"
-        // TLS 1.3, which the computer's connection requires, is on from Android 10.
-        minSdk = 29
-        targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-experiment"
+    namespace = "com.getinfinitary.app"
+    // Compose 1.13 and androidx.core 1.19 compile only against API 37.1 or later.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
     }
-    buildTypes {
-        release {
-            isMinifyEnabled = false
+
+    defaultConfig {
+        applicationId = "com.getinfinitary.app"
+        minSdk = 29
+        // Play requires apps to target API level 36 from August 31, 2026.
+        targetSdk = 36
+        versionCode = releaseVersionCode.getOrElse(1)
+        versionName = releaseVersionName.getOrElse("0.0.0")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures { compose = true }
+
+    signingConfigs {
+        if (uploadKeystore.isPresent) {
+            create("upload") {
+                storeFile = file(uploadKeystore.get())
+                storeType = "pkcs12"
+                // A PKCS #12 store has one password for the store and its key.
+                storePassword = uploadKeyPassword.get()
+                keyAlias = "upload"
+                keyPassword = uploadKeyPassword.get()
+            }
         }
     }
-    buildFeatures {
-        compose = true
-        buildConfig = true
+
+    buildTypes {
+        release {
+            // R8 runs in full mode, AGP's default since 8.0. The bundle also carries the Baseline Profiles the
+            // libraries ship, such as Compose's, and the app's own under src/main/generated/baselineProfiles.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("upload")
+        }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
     testOptions {
-        // Robolectric reads the app's merged resources, so a test can name a catalog word by its id.
         unitTests.isIncludeAndroidResources = true
+        // The words tests read the catalog itself, the source every language's strings.xml is written from.
+        unitTests.all {
+            it.systemProperty("infinitary.catalog", rootDir.resolve("../src/shared/i18n/messages").absolutePath)
+            // The screen tests' stand-in computer holds the iPhone kit's own Home fixture, as the kit's tests do.
+            it.systemProperty("infinitary.iosFixtures", rootDir.resolve("../ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures").absolutePath)
+        }
     }
-    // The task rules' tests replay the fixtures the iPhone's tests replay, recorded from the desktop's own rules, where they live.
-    sourceSets.getByName("test").resources.srcDir(rootDir.parentFile.resolve("ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures"))
+}
+
+// The emulator journeys' connectedDebugAndroidTest reads more than the build and JVM tests fetch: the instrumented test
+// APK's libraries, and the test platform AGP runs it with, a configuration AGP adds only while it configures that task.
+// This task takes every file that one reads, so it builds and downloads all of them with no device; android.yml runs it
+// on main, whose Gradle cache every emulator job restores (docs/testing.md, "The Android check on request").
+tasks.register("fetchJourneyInputs") {
+    description = "Builds and downloads every file connectedDebugAndroidTest reads, with no device."
+    val journeyInputs = tasks.named("connectedDebugAndroidTest").get().inputs.files
+    inputs.files(journeyInputs)
+    doLast { logger.lifecycle("Fetched ${journeyInputs.files.size} files the emulator journeys read") }
+}
+
+// Credentials come from ANDROID_PUBLISHER_CREDENTIALS, which only android-release.yml's Play jobs set.
+play {
+    track.set("internal")
+    defaultToAppBundles.set(true)
+}
+
+// One profile for every build type, kept under src/main where git tracks it: the repository ignores every release/ folder.
+baselineProfile {
+    mergeIntoMain = true
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.core:core-ktx:1.16.0")
-    implementation("androidx.webkit:webkit:1.14.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
-    // Remote Login: the phone signs in over SSH to ask its computer for a one-use link (docs/android-app.md, "Joining by its address").
-    implementation("org.connectbot:sshlib:2.2.53")
-    // The phone's behavior tests run on the JVM against Android's own classes (docs/android-app.md, "Its tests").
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("androidx.test:core:1.7.0")
-    testImplementation("org.robolectric:robolectric:4.16.1")
-}
-
-/**
- * The app reads the iPhone app's own typefaces, icon and card runtime where they live, so Android never holds a second
- * copy that could drift (docs/android-app.md). Its words and colors are generated files the repository's phone generators write.
- */
-val repoRoot: File = rootDir.parentFile
-
-abstract class SharedResources : DefaultTask() {
-    @get:InputDirectory abstract val fonts: DirectoryProperty
-    @get:InputFile abstract val appIcon: RegularFileProperty
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun write() {
-        val out = outputDir.get().asFile
-        out.deleteRecursively()
-        val fontDir = out.resolve("font").apply { mkdirs() }
-        fonts.get().asFile.resolve("SpaceGrotesk.ttf").copyTo(fontDir.resolve("space_grotesk.ttf"))
-        fonts.get().asFile.resolve("JetBrainsMono.ttf").copyTo(fontDir.resolve("jetbrains_mono.ttf"))
-        val icon = out.resolve("mipmap-xxxhdpi").apply { mkdirs() }
-        appIcon.get().asFile.copyTo(icon.resolve("ic_launcher.png"))
-    }
-}
-
-abstract class CardRuntime : DefaultTask() {
-    @get:InputDirectory abstract val source: DirectoryProperty
-    @get:InputFile abstract val licenses: RegularFileProperty
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val out = outputDir.get().asFile
-        out.deleteRecursively()
-        val runtime = out.resolve("card").apply { mkdirs() }
-        source.get().asFile.listFiles()!!.filter { it.name == "CardHost.generated.js" || it.extension == "woff2" }
-            .forEach { it.copyTo(runtime.resolve(it.name)) }
-        licenses.get().asFile.copyTo(out.resolve("Font-licenses.txt"))
-    }
-}
-
-/** The computer's own Settings rules and words, as the iPhone app bundles them: read from that copy so the phone never holds a second. */
-abstract class SettingsRuntime : DefaultTask() {
-    @get:InputFile abstract val script: RegularFileProperty
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val out = outputDir.get().asFile
-        out.deleteRecursively()
-        script.get().asFile.copyTo(out.resolve("settings").apply { mkdirs() }.resolve("SettingsWords.generated.js"))
-    }
-}
-
-val sharedResources = tasks.register<SharedResources>("sharedResources") {
-    fonts.set(repoRoot.resolve("ios/Infinitary/InfinitaryApp/Fonts"))
-    appIcon.set(repoRoot.resolve("ios/Infinitary/InfinitaryApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png"))
-    outputDir.set(layout.buildDirectory.dir("generated/shared/res"))
-}
-val cardRuntime = tasks.register<CardRuntime>("cardRuntime") {
-    source.set(repoRoot.resolve("ios/Infinitary/InfinitaryApp/CardAssets"))
-    licenses.set(repoRoot.resolve("ios/Infinitary/InfinitaryApp/Fonts/Font-licenses.txt"))
-    outputDir.set(layout.buildDirectory.dir("generated/shared/assets"))
-}
-
-val settingsRuntime = tasks.register<SettingsRuntime>("settingsRuntime") {
-    script.set(repoRoot.resolve("ios/Infinitary/InfinitaryApp/SettingsWords.generated.js"))
-    outputDir.set(layout.buildDirectory.dir("generated/settings/assets"))
-}
-
-androidComponents {
-    onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(settingsRuntime, SettingsRuntime::outputDir)
-        variant.sources.res?.addGeneratedSourceDirectory(sharedResources, SharedResources::outputDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(cardRuntime, CardRuntime::outputDir)
-    }
+    implementation(project(":kit"))
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.webkit)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+    // Installs the Baseline Profile on phones whose store did not, so the scene and Home start compiled.
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":benchmark"))
+    testImplementation(testFixtures(project(":kit")))
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    // The empty activity Robolectric draws a picture's composable in.
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    // The journeys that drive the app's screens, such as the sample's.
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
 }

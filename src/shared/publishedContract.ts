@@ -55,6 +55,7 @@ import {
   standbyPeersOrders,
 } from "./standbyPeers";
 import { COMPUTER_TAILNET_CHANGE, TAILSCALE_ORDER_CHANNELS, tailscaleOrders } from "./tailscale";
+import { terminalStepOrders } from "./terminalStep";
 import { WORK_ORDER_CHANNELS, workOrders } from "./work";
 import { BROWSER_ORDER_CHANNELS, browserOrders } from "./workBrowsers";
 import {
@@ -164,7 +165,7 @@ export const VERSION_RULE = {
   major:
     "Anything a client written against an older version could not survive: a request, push or field removed or renamed, a field made required, or a meaning changed.",
   window:
-    "A home answers every request of a computer that runs work only on its own major or one of the majorsBehind before it. A view (hello as view) changes things from the home's viewFloor up to the home's major, and on an older home when the viewFloor its own hello says reaches that home's major. A computer viewing whose hello says no viewFloor is answered as work is; a phone (system ios) that says none is measured against the home's viewFloor. A client outside its window is answered its reads (effect read) and sent every push, and each change (effect change) is refused until the older side is updated. The welcome's access says which the client got.",
+    "A home answers every request of a computer that runs work only on its own major or one of the majorsBehind before it. A view (hello as view) changes things from the home's viewFloor up to the home's major, and on an older home when the viewFloor its own hello says reaches that home's major. A computer viewing whose hello says no viewFloor is answered as work is; a phone (system ios or android) that says none is measured against the home's viewFloor. A client outside its window is answered its reads (effect read) and sent every push, and each change (effect change) is refused until the older side is updated. The welcome's access says which the client got.",
   reading:
     "A client ignores fields, pushes and capabilities it does not know, so what the home sends is published open. A value the home sends from one of the openLists that the client's file does not list is read as that list's unknown. The home ignores envelope fields it does not know; a request's arguments are read as published.",
   // The closed sets a view reads that a newer home may add to (src/shared/openLists.ts).
@@ -398,6 +399,23 @@ export function publishedContract() {
             },
           ];
         }),
+      ),
+    },
+    // The home opens a step in a computer's own terminal from the
+    // `terminal-step` change on (docs/required-actions.md).
+    terminalStepOrders: {
+      change: "terminal-step",
+      requests: Object.fromEntries(
+        Object.entries(terminalStepOrders).map(([channel, declared]) => [
+          channel,
+          {
+            effect: declared.effect,
+            // i18n-exempt: descriptions in the published contract, never shown
+            request: received(`The ${channel} order`, declared.request),
+            // i18n-exempt: descriptions in the published contract, never shown
+            response: sent(`The ${channel} answer`, declared.response),
+          },
+        ]),
       ),
     },
     resourceOrders: {

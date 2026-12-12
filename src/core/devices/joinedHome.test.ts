@@ -107,6 +107,41 @@ it("keeps a window's color theme beside its look, where an older version still r
   expect(joined.look()?.appearance).not.toHaveProperty("colorTheme");
 });
 
+// #430's approved plan: a controlling computer's own look keeps a size below
+// 100 beside appearance.json, which keeps 100 for an older version's strict
+// read. Bounded check over every size, saved after every size or none.
+it("keeps a window's size below 100 beside its look, and reads back every size it saved", () => {
+  const OLDER_VERSION_SIZES = [100, 110, 125, 150];
+  const CHOSEN = [80, 90, 100, 110, 125, 150] as const;
+  for (const before of [undefined, ...CHOSEN]) {
+    for (const size of CHOSEN) {
+      const dir = scratchDir("joined-smaller-size-");
+      const joined = new JoinedHome(dir);
+      const where = `${before ?? "none"} then ${size}`;
+      if (before !== undefined)
+        joined.setLook({
+          appearance: { ...DEFAULT_APPEARANCE, size: before },
+          layout: DEFAULT_LAYOUT,
+        });
+      joined.setLook({ appearance: { ...DEFAULT_APPEARANCE, size }, layout: DEFAULT_LAYOUT });
+      expect(new JoinedHome(dir).look()?.appearance.size, where).toBe(size);
+      const saved = JSON.parse(readFileSync(join(dir, "appearance.json"), "utf8"));
+      expect(OLDER_VERSION_SIZES, where).toContain(saved.appearance.size);
+      expect(existsSync(join(dir, "smaller-size.json")), where).toBe(size < 100);
+    }
+  }
+  // An older version chose 110 since: its choice wins over the kept 80.
+  const dir = scratchDir("joined-smaller-size-");
+  const joined = new JoinedHome(dir);
+  joined.setLook({ appearance: { ...DEFAULT_APPEARANCE, size: 80 }, layout: DEFAULT_LAYOUT });
+  const saved = JSON.parse(readFileSync(join(dir, "appearance.json"), "utf8"));
+  writeFileSync(
+    join(dir, "appearance.json"),
+    JSON.stringify({ ...saved, appearance: { ...saved.appearance, size: 110 } }),
+  );
+  expect(joined.look()?.appearance.size).toBe(110);
+});
+
 // Intent: a bug report that the window was unreadable over a bright desktop;
 // every saved 0% wash moves to the 40% default once, a window controlling
 // another computer's included, and a 0% chosen afterwards stays.
@@ -307,4 +342,52 @@ it("notes the one-time join of the own list until this computer joins or leaves 
   joined.markOwnListJoined();
   joined.leave({ name: "MacBook Pro", reason: "left", at: 2 });
   expect(joined.ownListJoined()).toBe(false);
+});
+
+// INF-9845: a computer keeping several first mates keeps each one's own list as it last heard it,
+// apart from the look they share; like the joined mark, it goes with that first mate's grant.
+it("keeps a first mate's own list as last heard until this computer joins or leaves it", () => {
+  const dir = scratchDir("joined-own-list-copy-");
+  const joined = new JoinedHome(dir);
+  const grant = {
+    at: "127.0.0.1:1",
+    homeKey: "home-key",
+    deviceId: "studio",
+    kind: "mac" as const,
+    key: "key",
+    cert: "cert",
+  };
+  const list = {
+    styles: [
+      {
+        id: "own-rain",
+        name: "Rain",
+        words: "Lo-fi beats with soft rain",
+        like: "deep-drift" as const,
+        bpm: 72,
+      },
+    ],
+    themes: [
+      {
+        id: "own-harbour",
+        name: "Harbour",
+        colors: {
+          background: "#0b3a44",
+          text: "#eef6f7",
+          accent: "#3fd0c9",
+          hot: "#ffd23d",
+          danger: "#ff5a4d",
+          captain: "#c79bff",
+        },
+      },
+    ],
+  };
+  expect(joined.ownListCopy()).toBeNull();
+  joined.keepOwnListCopy(list);
+  expect(new JoinedHome(dir).ownListCopy()).toEqual(list);
+  joined.join(grant, 1);
+  expect(joined.ownListCopy()).toBeNull();
+  joined.keepOwnListCopy(list);
+  joined.leave({ name: "MacBook Pro", reason: "left", at: 2 });
+  expect(joined.ownListCopy()).toBeNull();
 });

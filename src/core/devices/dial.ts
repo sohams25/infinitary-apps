@@ -57,6 +57,11 @@ export class HomeKeyMismatchError extends Error {
   }
 }
 
+/** Nothing finished a pinned dial's handshake within its time limit. */
+export class HomeDialTimeoutError extends Error {
+  override name = "HomeDialTimeoutError";
+}
+
 /** The home refused a link (docs/devices.md, "Joining"). */
 export class PairRefusedError extends Error {
   constructor(
@@ -89,7 +94,13 @@ export type DialOptions = {
   timeoutMs?: number;
   target?: DialTarget;
   relay?: string | null;
-  /** Ends a Firstmate fetch at once, as when the run that asked for it stops (`fetchFirstmate`). */
+  /**
+   * Ends a Firstmate fetch at once, as when the run that asked for it stops
+   * (`fetchFirstmate`), and a dial at whatever step it is on: each pinned
+   * dial, the local-network search and the Tailscale dial (`dialHome`, as
+   * when a window was given another address while it dials).
+   * After TLS succeeds it still closes the socket.
+   */
   signal?: AbortSignal;
   /**
    * A connection's last way to its home (`dialHome`): the addresses heard
@@ -104,7 +115,7 @@ export type DialOptions = {
    * Dials a Tailscale `host:port` target through this computer's built-in
    * Tailscale device when saved direct addresses do not answer.
    */
-  dialTailscale?: (target: string, timeoutMs: number) => Promise<Socket>;
+  dialTailscale?: (target: string, timeoutMs: number, signal?: AbortSignal) => Promise<Socket>;
 };
 
 /**
@@ -117,6 +128,53 @@ export class HomeRouteMissingError extends Error {
     super(`The connection from ${HOME.the} to ${HERE.this} is not open, so nothing was dialed.`);
     this.name = "HomeRouteMissingError";
   }
+}
+
+/** The dial's `signal` ended it before anything answered. */
+export class DialStoppedError extends Error {
+  constructor() {
+    super("The dial stopped before anything answered."); // i18n-exempt: never shown; the link dials again
+    this.name = "DialStoppedError";
+  }
+}
+
+function dialStopReason(signal: AbortSignal): unknown {
+  const reason: unknown = signal.reason;
+  return reason instanceof DOMException && reason.name === "AbortError"
+    ? new DialStoppedError()
+    : reason;
+}
+
+function checkDialStop(signal?: AbortSignal): void {
+  if (signal?.aborted) throw dialStopReason(signal);
+}
+
+/**
+ * `work`, or a rejection as soon as `signal` ends it. What `work` gives after
+ * that goes to `drop`, so a socket that opens late is closed, not left open.
+ */
+function untilStopped<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+  drop?: (late: T) => void,
+): Promise<T> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const stopped = () => reject(dialStopReason(signal));
+    if (signal.aborted) stopped();
+    else signal.addEventListener("abort", stopped, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", stopped);
+        if (signal.aborted) drop?.(value);
+        else resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", stopped);
+        reject(error);
+      },
+    );
+  });
 }
 
 /**
@@ -173,6 +231,11 @@ export function pinnedSocket(
   device: DeviceKey | null,
   options: DialOptions = {},
 ): Promise<TLSSocket> {
+  if (options.signal?.aborted) {
+    if ("stream" in target) target.stream.destroy();
+    return Promise.reject(dialStopReason(options.signal));
+  }
+  const signal = options.signal && AbortSignal.any([options.signal]);
   const address = "address" in target ? addressOf(target.address) : null;
   const relay = address && (options.relay === undefined ? relayFor(address.host) : options.relay);
   return new Promise((resolve, reject) => {
@@ -193,15 +256,26 @@ export function pinnedSocket(
       minVersion: "TLSv1.3",
       ...(device ? { key: device.key, cert: device.cert } : {}),
     });
-    const timer = setTimeout(() => {
-      socket.destroy();
-      reject(new Error(`${HOME.The} did not answer.`));
-    }, options.timeoutMs ?? HOME_DIAL_TIMEOUT_MS);
-    const failed = (error: Error) => {
+    const timer = setTimeout(
+      () => failed(new HomeDialTimeoutError(`${HOME.The} did not answer.`)),
+      options.timeoutMs ?? HOME_DIAL_TIMEOUT_MS,
+    );
+    const settled = () => {
       clearTimeout(timer);
+    };
+    const failed = (error: unknown) => {
+      settled();
       socket.destroy();
       reject(error);
     };
+    const abort = () => {
+      if (signal) failed(dialStopReason(signal));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    socket.once("close", () => {
+      if ("stream" in target) target.stream.destroy();
+      signal?.removeEventListener("abort", abort);
+    });
     socket.once("error", failed);
     if (carried) {
       // Nothing answering there is the relay's error; later ones close the socket.
@@ -210,7 +284,7 @@ export function pinnedSocket(
       socket.once("close", () => carried.destroy());
     }
     socket.once("secureConnect", () => {
-      clearTimeout(timer);
+      settled();
       carried?.off("error", failed);
       if (peerPin(socket) !== homeKey) {
         socket.destroy();
@@ -259,6 +333,7 @@ async function pinnedFirst(
     try {
       return await pinnedSocket({ address: at }, homeKey, device, options);
     } catch (error) {
+      checkDialStop(options.signal);
       if (error instanceof HomeKeyMismatchError) mismatch = error;
       else last = error;
     }
@@ -285,6 +360,7 @@ async function answeredAt(
     try {
       return { at, socket: await pinnedSocket({ address: at }, homeKey, device, options) };
     } catch (error) {
+      checkDialStop(options.signal);
       if (error instanceof HomeKeyMismatchError) mismatch = error;
       else last = error;
     }
@@ -311,9 +387,14 @@ async function dialOverTailscale(
   let failure: unknown;
   let mismatch: HomeKeyMismatchError | null = null;
   for (const at of addresses.filter(isTailscaleDialTarget)) {
+    checkDialStop(options.signal);
     try {
       const parsed = addressOf(at);
-      const raw = await options.dialTailscale(at, options.timeoutMs ?? HOME_DIAL_TIMEOUT_MS);
+      const raw = await untilStopped(
+        options.dialTailscale(at, options.timeoutMs ?? HOME_DIAL_TIMEOUT_MS, options.signal),
+        options.signal,
+        (late) => late.destroy(),
+      );
       const socket = await pinnedSocket(
         { stream: raw, servername: !isIP(parsed.host) ? parsed.host : "" },
         homeKey,
@@ -322,6 +403,7 @@ async function dialOverTailscale(
       );
       return { ok: true, result: { at, socket } };
     } catch (error) {
+      checkDialStop(options.signal);
       if (error instanceof HomeKeyMismatchError) mismatch = error;
       else failure = error;
     }
@@ -343,6 +425,7 @@ export function pinnedAny(
   device: DeviceKey | null,
   options: DialOptions,
 ): Promise<{ at: string; socket: TLSSocket }> {
+  if (options.signal?.aborted) return Promise.reject(dialStopReason(options.signal));
   return new Promise((resolve, reject) => {
     if (addresses.length === 0) {
       reject(new Error(`Could not reach the ${COMPUTER.one}.`));
@@ -396,6 +479,7 @@ async function pinnedRoute(
   let failure: unknown;
   let mismatch: HomeKeyMismatchError | null = null;
   const failed = (error: unknown) => {
+    checkDialStop(options.signal);
     if (error instanceof HomeKeyMismatchError) mismatch = error;
     else failure = error;
   };
@@ -411,6 +495,7 @@ async function pinnedRoute(
   // home that comes back there while they are still being tried is found at once.
   const kept = linkAddresses(grant);
   for (const at of kept) tried.add(at);
+  checkDialStop(options.signal);
   if (kept.length > 1) {
     try {
       return await pinnedAny(kept, grant.homeKey, grant, options);
@@ -418,13 +503,15 @@ async function pinnedRoute(
       failed(error);
     }
   }
+  checkDialStop(options.signal);
   if (options.find) {
     let found: readonly string[] = [];
     try {
-      found = await options.find();
+      found = await untilStopped(options.find(), options.signal);
     } catch {
       // Nothing heard on the local network is no way to the home.
     }
+    checkDialStop(options.signal);
     const fresh = found.filter((at) => !tried.has(at) && splitDialAddress(at) !== null);
     if (fresh.length > 0) {
       try {
@@ -434,6 +521,7 @@ async function pinnedRoute(
       }
     }
   }
+  checkDialStop(options.signal);
   if (options.dialTailscale) {
     const viaTs = await dialOverTailscale(kept, grant.homeKey, grant, options);
     if (viaTs.ok) return viaTs.result;
@@ -451,7 +539,7 @@ type PairingDevice = {
   found?: FoundTools;
   /** Firstmate at its own first launch, with its window, rather than its work mode. */
   window?: true;
-  /** The system it runs; a phone (`ios`) joins as a view whichever link it used (docs/devices.md, "Joining"). */
+  /** The system it runs; a phone (`ios` or `android`) joins as a view whichever link it used (docs/devices.md, "Joining"). */
   system?: DeviceSystem;
   /**
    * It joins as a computer that only controls, whatever the link was made
@@ -485,6 +573,7 @@ export async function claimLink(
         ? `This link is for another user on that ${COMPUTER.one}.`
         : `This link is for another ${COMPUTER.one}.`,
     );
+  checkDialStop(options.signal);
   const own = createKeyIdentity("Firstmate device");
   const { grant, at } = await pair(link, own, device, false, options);
   return deviceGrantSchema.parse({
@@ -574,6 +663,7 @@ async function pair(
 ): Promise<{ grant: PairGrant; at: string }> {
   const dialed = await answeredAt(link, link.key, own, options);
   const socket = dialed.socket;
+  checkDialStop(options.signal);
   const { host, port } = addressOf(dialed.at);
   const body = JSON.stringify({
     code: link.code,
@@ -592,6 +682,7 @@ async function pair(
         host,
         port,
         method: "POST",
+        ...(options.signal ? { signal: options.signal } : {}),
         path: PAIR_PATH,
         headers: {
           "content-type": "application/json",
@@ -620,8 +711,8 @@ async function pair(
     quietFor(asked, options, () => asked.destroy(new Error(`${HOME.The} did not answer.`)));
     asked.once("error", reject);
     asked.end(body);
-  });
-  socket.destroy();
+  }).finally(() => socket.destroy());
+  checkDialStop(options.signal);
   const json = (() => {
     try {
       return JSON.parse(answer.text) as unknown;
@@ -791,6 +882,7 @@ export async function fetchFromHome(
  */
 export async function dialHome(grant: DeviceGrant, options: DialOptions = {}): Promise<WebSocket> {
   const { at, socket } = await pinnedRoute(grant, options);
+  checkDialStop(options.signal);
   options.reached?.(at);
   return new WebSocket(homeSocketUrl(at, CONNECTION_PATH), {
     createConnection: () => socket,

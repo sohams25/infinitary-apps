@@ -41,6 +41,22 @@ FI3-1014 piece 6 added what a panel that draws tasks draws them with, so its row
 | `DROP_TASK_LABEL`, `dropConfirmLead`, `dropPartsRefusal`, `dropReviewKeys`, `dropUnderwayLine`, `dropWaitingLine` | Drop task's question, in the task record's own sentences |
 | `PanelExpandChevron` | The chevron a group or a strip opens with |
 
+### Fields that send
+
+A panel's frame is sandboxed with scripts alone (`FRAME_SANDBOX`), so a form's submit never fires there, and a raw `<textarea>` has no send key.
+The library's fields send from the keyboard instead (the outside request #429): the panel passes what it sends as `onSend`.
+
+| Field | Sends on | Enter |
+|---|---|---|
+| `Input` | Enter, ⌘Enter or Ctrl+Enter | Sends |
+| `TextArea` | ⌘Enter or Ctrl+Enter | Adds a line |
+
+⌘Enter and Ctrl+Enter send on every system, as they do from the message box.
+Neither field sends on an input method's Enter, which confirms its candidate, or on a held key's repeats, which the field keeps (`sendKeyAction`, `src/renderer/src/design/core/fieldKeys.ts`).
+A key the field's own `onKeyDown` prevented sends nothing, and a field with no `onSend` keeps every key as before.
+`TextArea` is `Input`'s look in many lines; a card a panel opens uses the same fields.
+`fieldKeys.test.ts` checks Enter and two other keys under every combination of the four modifiers, composition and repeat in both fields, and `tests/browser/library-field-send.test.tsx` presses them in Chromium.
+
 The app's own Tasks and Activity panels are folders built on exactly this library and API (`src/panels/now/`, `src/panels/activity/`; `docs/ui-plugins.md`, "The app's own panels are ordinary folders"), so either is a working example of a panel that lists tasks or lines.
 
 A panel may bring a stylesheet of its own: `import styles from "./board.css"` reads the file as text (the compiler's `board.css.mjs`), which the panel puts in a `<style>`; the lint reads it like any panel file, so a raw color in it is named with its token.
@@ -79,6 +95,12 @@ In every build `reads` may name `knowledge.collections`, `knowledge.graph`, `kno
 The value types a panel sees are the structural `PanelQuotaSnapshot`, `PanelTaskBoard` and `PanelFeedLine` in `src/shared/personal/contracts.ts` (so `infinitary-env.d.ts` stays self-contained), and `contracts.test.ts` pins that the wire schemas are assignable to them.
 Assignable is not the same as equal, so `quota.snapshot` reaches a panel or a card through `panelQuotaSnapshot` (`src/shared/quota.ts`), which the read executor applies in a desktop window and on the phone alike and which builds `PanelQuotaSnapshot` field by field.
 Each account's internal id, the identity the provider reports (an email or an organization), credits, saved resets and the sensor's machine reasons stay on the reading Settings draws, and a field later added to the reading reaches no panel until the panel contract names it.
+A panel's `accountLabel` is the reading's `panelAccountLabel`, which the home lays on every reading it keeps (`stampPanelAccountLabels`, `src/core/quota/panelAccountLabels.ts`): the label the captain gave the account, or for a Claude account, whose label is the sign-in email its client reports, its place among the Claude accounts in the order Settings lists them ("Account 2"), paused ones counted.
+A row the home named nothing gives a panel no account name, and `v_quota_windows_v1` and `v_usage_v1` name accounts by the same field (`docs/ui-plugins.md`, "The record, through SQL (plugin data surface, Phase B)").
+A line in `v_feed_v1` or `v_task_events_v1` names a Claude account the same way: the home also lays on each reading it keeps the name of every Claude sign-in email it knows (`panelSignInNames`, `src/core/quota/panelAccountLabels.ts`), this computer's accounts by their places and then the accounts of computers that run work and those no longer listed, and the views write each such email in a line as that name.
+The list never reaches a panel, since it holds the emails.
+A panel's or a card's `feed.recent` and `tasks.detail` name them the same way: every frame that is not the app's own asks with `{ panel: true }` (`isAppPlugin`, `src/shared/plugins/appPlugin.ts`), and the home writes each such email anywhere in the answer, a saved fact's fills included, as that name (`panelNamed`, `src/shared/panelSignIns.ts`; `panel-read-names.md`).
+The app's own Activity panel and a task's record read without it and keep the email.
 The `quota` and `tasks-and-feed` skills teach the read beside the instrument and the honesty rules; their fixtures (`quota-glance`, `crew-reports`) are written on it, and the e2e feeds the quota one through the fixture seam (`INFINITARY_QUOTA_FIXTURE_DIR`).
 
 Task panels use `PanelTaskRow.waitingCardId`, not `flags.needsYou`, for "waiting on you".
@@ -126,6 +148,7 @@ It **rewrites nothing**: it returns findings the author reads and fixes, which i
 | `two-accents` | warn | One accent per panel; names both families it found |
 | `undeclared-integration` | refuse | A literal `integrations.call`, `.on` or `.show` names a connection, action or event the manifest does not name under `integrations`, in the words the app refuses the call with (`undeclaredIntegrationMessage`) |
 | `list-without-empty` | note | A list that renders nothing when empty reads as broken (`.tsx` only: a `.ts` helper renders nothing) |
+| `raw-send-field` | note | A raw `<textarea>` has no send key, and a form's submit handler never runs in a panel's frame; both point at `Input` and `TextArea` with the panel's send as `onSend` ("Fields that send") |
 
 Naming the nearest token needs the scale as data, which a stylesheet cannot give Node: `src/shared/designTokens.ts` mirrors it, and its test parses `src/renderer/src/design/tokens/*.css` and fails the moment the two drift.
 There is one fixture directory per rule (`tests/fixtures/personal-lint/`) plus `clean/`, which must produce nothing, and a test that the fixtures cover every rule the lint can raise.
@@ -196,11 +219,14 @@ A build is looked at on the captain's own rail before it reports (INF-607): the 
 `place_panel` (`PersonalExtensions.place`) writes the working files of the extension it names, or of every one with uncommitted changes, to a git tree through a scratch index (`workingTree` in `liveWorkspace.ts`, `GIT_INDEX_FILE`, so the workspace's own index is never touched).
 For the rest of the session the rails take that tree in place of the last commit, compiled from the same committed copy a commit's tree is, and a draft whose working files are the placed tree is dropped, so the panel is drawn once, on the rail, with the running dot.
 The window that answers is the one on the first mate's own computer: a window on another computer draws the captain's panels too and says what it did with each, and the first mate keeps none of that, since the rail a crewmate photographs is the one beside it (`docs/view.md`, "Panels in every window").
+Beside a command the first mate's program draws no window (`docs/run.md`, "The window opened beside it"), so the window's own program takes the capture: the first mate asks it with the `capture-panel` kind of `inf:own-window:ask` (`OwnWindow.capturePanel`, `src/core/ownWindow.ts`), the window photographs the panel as it would its own (`captureDockedPanel`), and the PNG comes back in its answer, sent in parts when it is longer than a frame.
+A capture that finds no window to look in, with none open or none beside the command, says so whatever the window last said of the panel, and a panel the window last called drawn that the capture did not find there reads as not found yet, never as off screen (`PanelBuildTools.capture`).
+A window from before the `window-panel-capture` contract change is never asked, and the capture says to open it again.
 That window answers for every panel it knows (`startPanelMounts`, `src/renderer/src/plugins/panelMounts.ts`), read from the records the rails draw from: the registered panels, the captain's layout, the panel's own `rail.show`, a refusal at registration (`railRefusals`: a real registration error, such as a panel of the captain's named after one of the app's whose id the app's panel already holds, kept with its words), each body's own word (`panelBodies`: imported and drawn, or stopped with the error's first line), and what each rail's room ladder did as the rail last measured it (`railFolds`, which `Rail.tsx` draws from too; `docs/ui-plugins.md`, "When a rail runs out of room").
 Its states are `drawn`, `collapsed`, `folded`, `gathered`, `loading`, `stopped`, `off`, `hidden` and `refused`, each with its version, its rail and the reason (`src/shared/personal/mounts.ts`).
 `folded` is a panel the rail folded to its header because it is too short for its body, and `gathered` one it gathered into its More row because it is too short even for its header; a gathered panel reads gathered whatever its collapse choice, since nothing of it is on the rail.
 A body that stopped reads stopped wherever it sits, and a panel out of sight reads by where it went even before its frame drew, since a frame out of sight may not draw until it is shown again; only a panel in sight whose body has not spoken for its version reads `loading`.
-A row whose state puts something on a rail also says when the rails themselves are out of sight (`away`, `RAILS_AWAY`): `folded` while they are folded away for a card that needs their room, a maximized card or the main message (`foldRails`, `src/renderer/src/app/shellLayout.ts`), and `settings` while Settings is open, where the window draws no rails at all.
+A row whose state puts something on a rail also says when the rails themselves are out of sight (`away`, `RAILS_AWAY`): `folded` while they are folded away for a card that needs their room, a maximized card short of a Full card's width between them or with no panel expanded, or the main message (`foldRails`, `src/renderer/src/app/shellLayout.ts`), and `settings` while Settings is open, where the window draws no rails at all.
 A folded rail keeps its panels at their size, so a docked panel is still photographed; with Settings open there is nothing to photograph, and the refusal says so.
 A frame on a folded rail is out of sight and throttled, so its height report never comes and a version placed there keeps the earlier one's height; the capture sizes each auto-height frame from its own document instead (`readFrames` in `src/main/host/panelCapture.ts`), so the picture is the panel as it draws once the rails come back, and the live window is never touched.
 Each panel is named by its kind - the app's own, the captain's own, or one the captain added - as well as its id, since a refused panel of the captain's and the app's panel holding its id share the id, and every reader matches both (`mountOf`).
@@ -313,6 +339,32 @@ A runtime that was stopped or replaced is answered nothing, so a late write neve
 A `server.ts` runs only when its manifest says `"api": 2`.
 One written for the store that answered at once is refused before any of it runs, with the line saying what to change (`olderServerApiLine`), and its panel still draws.
 Nothing transforms saved data and nothing runs older code in the app's process: the captain's existing panels are updated by personal-workspace tasks.
+
+## Files a panel shows
+
+Outside issue #623 asks that a panel of the captain's own show a PDF or a video, such as a report its background work fetched, without leaving the app.
+A `server.ts` keeps a file with `context.files.keep(path, { name })`, and the panel's rail page or one of its cards shows it with `props.files.show(id)` in the app's own file viewer (`docs/live-prototype-security.md`, "The file viewer's frame").
+
+**Keeping.**
+`keep` answers `{ id, name, size, kind }` (`PanelKeptFile`, `src/shared/personal/contracts.ts`), or refuses in words that start `Not kept:` and say why.
+`PanelKeptFiles` (`src/core/personal/panelKeptFiles.ts`) is the one writer of every panel's kept files, in a folder of its own per panel under `panel-files/` in the app's data folder.
+It refuses a relative path, a link, a folder, an empty file, the app's own sign-ins and keys (`isProtectedFile`, `src/core/files/fileReach.ts`), a file over 1 GB, a file whose own first bytes say no kind the viewer shows, and a PDF over the viewer's 256 MB.
+It copies the file it looked at as the files command sets a file aside (`setAsideFile`, `docs/files.md`), in a process of its own, because the core holds the app's databases and closing any handle to one of their files there would drop its locks; a link swapped in after the look is refused.
+It then judges the copy, never the file named: the kind, the limits and the hash all come from the bytes kept, so what it keeps is what it judged.
+Each copy is named by its SHA-256 and its id is that hash's first 32 hex characters, so keeping the same bytes again keeps one copy, under the newest name, and makes it the newest.
+One panel keeps at most 2 GB (`PANEL_KEPT_FILES_MAX_BYTES`): a keep past it lets that panel's oldest files go first.
+The kept files travel with the panel's store that names them: a home move carries `panel-files/` and a computer that keeps a copy receives it (`RECORD_ROOTS`, `docs/devices.md`).
+The ask travels its own lane, `files`, so a long copy never holds a store write behind it.
+A crewmate's draft keeps into a slice of its own that no page shows, cleared when the draft ends and when the app starts.
+
+**Showing.**
+`files.show(id)` is the page's `files.show` frame action, declared only on a page of the captain's own panel with a `server.ts`, never on a draft's or an added panel's page, where it rejects.
+It opens the viewer only on the captain's own click or key while the panel's frame holds the window's focus (`frameHoldsFocus`), and answers `true` once it shows the file, `false` otherwise: a call made once focus has left the panel's frame, or for an id the panel does not keep, shows nothing.
+The window opens the view before anything shows (`PanelFileViewer`), and the viewer reads the file's pieces through the core's `inf:plugins:kept-file`, which answers only a file in that panel's own index; the panel's frame never loads the file and keeps `FRAME_CSP`.
+The viewer has Save, which copies the file into Downloads (`inf:plugins:save-kept-file`), and Close, which gives focus back to the frame that asked.
+
+**Letting go.**
+A panel's copies go when the captain removes it, with the Settings purge, and when a draft ends.
 
 ## A paused panel
 

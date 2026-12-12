@@ -10,7 +10,7 @@ import { Type } from "typebox";
 import type { CiReadingFact } from "../orchestrator/ciFact";
 import type { LaneHold, SteerDelivery } from "../orchestrator/crewRuntime";
 import { crewHoldWays, type HoldRefusal, renderHold } from "../orchestrator/holds";
-import { parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
+import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
 import { boundTool, stringEnum } from "../session/tools";
 import type { CardRefusalReason } from "../storage/taskRecords";
 import type { SettleRefusal } from "../tasks/taskGraph";
@@ -234,6 +234,8 @@ export type CrewDelegate = {
   }>;
   /** The record's id for a task id or key; a ref that names no record comes back as given. */
   taskId?(ref: string): string;
+  /** Checks `into` where the project lives before anything is spawned (`checkTaskInto`). */
+  checkInto?: IntoChecker;
   /**
    * The work started from the captain's reply under a card (`from_card`):
    * the app's line in that card's thread naming the task, answered in words.
@@ -267,7 +269,7 @@ export type CrewDelegate = {
     taskId: string,
     mode: "interrupt" | "cancel",
     closingSentence?: string,
-  ): Promise<{ approvalEnded?: true } | undefined>;
+  ): Promise<{ approvalEnded?: true; refused?: string; wrote?: string[] } | undefined>;
   crewStatus(taskId?: string): CrewStatusEntry[];
   /**
    * Moves a started task to another computer at a safe pause, or cancels
@@ -279,6 +281,7 @@ export type CrewDelegate = {
     computer: string | null,
     keep?: string[],
     leaveBehind?: boolean,
+    asked?: { fromCard?: string; why?: string },
   ): Promise<{ ok: boolean; text: string }>;
   /**
    * Records a task started with `repairs_batch` as the repair of its
@@ -339,7 +342,7 @@ export const STOP_ENDED_APPROVAL =
   "This stop ended the kept merge approval: it does not carry on, whatever the checks read next, so never tell the crewmate that it does. Only a new merge card the captain clicks merges the change.";
 
 export const CLOSING_SENTENCE_DESCRIPTION =
-  "Required except done answered or carried_on: one plain sentence for the captain on what became of the work and why.";
+  "Required except done answered or carried_on, and then too when the close ends the captain's merge click on a card: one plain sentence for the captain on what became of the work and why, which the app also writes in that card's thread as your line.";
 
 export function closingSentenceMissing(mode: string): string {
   return `Not closed: ${mode} needs closing_sentence, one plain sentence for the captain on what became of this task's work and why. Call it again with one.`;
@@ -368,10 +371,15 @@ function groupDescription(lead: string, rules: Record<string, string>): string {
  * each field means rides the array's own description (contract v4.13): a
  * Claude seat's client drops every description below a top-level parameter.
  */
-export const CONSTRAINTS_DESCRIPTION = groupDescription("Constraints.", {
-  kind: "read-only: answer; operation: named effect; never code, merge or prepare a merge card. Steer the pull request's owning crewmate to its merge card (past branch rules, check_change skipRules), or start one without this kind; otherwise change; free: relayed verbatim",
-  text: "Required when kind is free; optional qualifier otherwise",
-});
+// INF-9858: the first mate kept the goal clean but wrote the consent ask into the operation
+// constraint, which the brief prints beside the goal.
+export const CONSTRAINTS_DESCRIPTION = groupDescription(
+  "Constraints. Add no ask, here or in the goal, for a confirmation the captain's words already gave.",
+  {
+    kind: "read-only: answer; operation: named effect; never code, merge or prepare a merge card. Steer the pull request's owning crewmate to its merge card (past branch rules, check_change skipRules), or start one without this kind; otherwise change; free: relayed verbatim",
+    text: "Required when kind is free; optional qualifier otherwise",
+  },
+);
 
 export const CONSTRAINTS_PARAM = Type.Optional(
   Type.Array(
@@ -407,7 +415,7 @@ const SHAPE_FIELD_RULES = {
   ongoing:
     "True for work continuing across turns until explicitly finished; routine personal-workspace turns commit without waking the first mate.",
   intelligence:
-    "Intelligence: low, medium or high; premium needs the captain's premium ask. To the captain a level is the task's difficulty: high Hard, medium Normal, low Simple, premium Premium.",
+    "Low, medium or high; premium needs the captain's premium ask. To the captain a level is its difficulty: high Hard, medium Normal, low Simple, premium Premium.",
   kind: "Declare kind: read-only answers use plan/retrieval/research/reproduce; changes use implement/fix/chore. The classifier sorts what you omit; review is host-owned.",
   delivery_ask:
     "Only when the user asked in words for this task to ship as a pull request or stay local. The repository default is unchanged.",
@@ -426,12 +434,12 @@ const SHAPE_FIELD_RULES = {
   runs_on_ask: "As update_task's runs_on.",
   internal_step: INTERNAL_STEP_DESCRIPTION,
   unsafe_data_reader:
-    "True only on a read-only task whose brief reads words strangers can write, such as its project's issues and pull requests. Its crewmate gets no shell or browser and reads only its own project (or with no repo_id an empty folder of its own), the integrations' reads the captain set to Always allow, and public web pages, each new address waiting for the captain's click once it holds something of theirs; every other call it makes waits for the captain's click. It has no folder for files, so it can never open an email's attachment or any other file an integration saves: a brief that needs one is not a reader's.",
+    "True only on a read-only task, given the read-only constraint, whose brief reads words strangers can write, such as its project's issues and pull requests. Its crewmate gets no shell or browser and reads only its own project (or with no repo_id an empty folder of its own), the integrations' reads the captain set to Always allow, and public web pages, each new address waiting for the captain's click once it holds something of theirs; every other call it makes waits for the captain's click. It has no folder for files, so it can never open an email's attachment or any other file an integration saves: a brief that needs one is not a reader's.",
   in_folder: "Operate in the project's folder; ships nothing.",
   skipped_plan_because:
-    "For a direct build without a chosen basis, which sequences test parts passed: one nameable place, no changed rule, state or meaning, and a result checkable by looking. The host shows it unjudged.",
+    "For a direct build without a chosen basis, which sequences test parts passed. The host shows it unjudged.",
   review_of:
-    "Task whose committed work an independent reviewer checks read-only; pass the user's original words and same repo_id. It runs on its builder's computer: omit runs_on_ask.",
+    "Task whose committed work an independent reviewer checks read-only; its fields: the delivery guide. On a planning task it critiques the ready plan card instead.",
   repairs_batch:
     "True only on the one task you start to repair a project's held batch: the host records it as that batch's repair, which the captain sees.",
 } as const satisfies Record<keyof typeof SHAPE_FIELDS, string>;
@@ -534,6 +542,46 @@ export const BRANCH_PARAM = Type.String({
     "The task's branch, as the naming runbook says; the app adds a short code. Omit to name it from the title.",
 });
 
+/**
+ * A task's own branch (docs/forge.md, "A task's own branch"): this
+ * description, which create_task and update_task point to, says what it is
+ * and when; its rules are the delivery guide's (`DELIVERY_GUIDE`).
+ */
+export const INTO_PARAM = Type.String({
+  description:
+    "The branch this task starts from and its change goes into, when the captain names a branch for this one piece of work; it wins over the project's working branch. Its rules: the delivery guide.",
+});
+
+/** What a tool call's own-branch check answers: the refusal, or the branch it keeps and a note. */
+export type IntoAnswer = { refused: string } | { into?: string; note?: string };
+
+/** The check a tool call runs on `into` before it files, spawns or edits anything. */
+export type IntoChecker = (input: {
+  into: string;
+  /** The project named on the call, when one is. */
+  repoId?: string;
+  /** The parent named on the call, whose project a new task takes when it names none. */
+  parent?: string;
+  /** The task an edit changes. */
+  task?: string;
+  /** The branch name written on the same call. */
+  branch?: string;
+}) => Promise<IntoAnswer>;
+
+/**
+ * Runs the check on a written `into`; undefined when none was written. Where
+ * no checker is wired nothing vouches for the branch, so it is refused rather
+ * than kept as written.
+ */
+export async function checkInto(
+  checker: IntoChecker | undefined,
+  input: Parameters<IntoChecker>[0],
+): Promise<IntoAnswer | undefined> {
+  if (!input.into.trim()) return undefined;
+  // i18n-exempt: a tool answer served to the first mate, not shown to a person
+  return checker ? checker(input) : { refused: "into cannot be checked here. Leave into out." };
+}
+
 export const NOTHING_SPAWNED = "Nothing was spawned.";
 
 /**
@@ -589,6 +637,8 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
       return `The computer task ${taskId} runs on is being updated, ${kept} once the update is over and it is back. ${tail}`;
     case "out-of-reach":
       return `The computer task ${taskId} runs on is out of reach or still catching up, ${kept} once it is back and caught up. ${tail}`;
+    case "local-yes":
+      return `${hold.computer}, where task ${taskId} runs, waits for the person there to say yes, as its administrator's policy asks, ${kept} once they do. ${tail}`;
     default:
       return `Task ${taskId} cannot take messages right now, ${kept} when it can. ${tail}`;
   }
@@ -686,7 +736,10 @@ export function createCrewTools(delegate: CrewDelegate) {
             "Start from this task’s last commit, held here; for work on another computer, name its pushed version in the brief.",
         }),
       ),
+      // Its rule is said once, in the served sequences guide, as branch_from's (INF-799).
+      merge_from: Type.Optional(Type.Array(Type.String())),
       branch: Type.Optional(BRANCH_PARAM),
+      into: Type.Optional(INTO_PARAM),
       start_after: Type.Optional(
         Type.Object(
           {
@@ -728,6 +781,13 @@ export function createCrewTools(delegate: CrewDelegate) {
         };
         return { text: renderHold(hold) };
       }
+      const into = await checkInto(delegate.checkInto, {
+        into: params.into ?? "",
+        ...(params.repo_id ? { repoId: params.repo_id } : {}),
+        ...(params.parent ? { parent: params.parent } : {}),
+        ...(params.branch ? { branch: params.branch } : {}),
+      });
+      if (into && "refused" in into) return { text: `${NOTHING_SPAWNED} ${into.refused}` };
       const startAfter = startAfterFrom(params.start_after ?? {});
       const { repairs_batch: repairsBatch, ...shapeRest } = shapeParams;
       const shape = shapeAskFrom({
@@ -739,7 +799,9 @@ export function createCrewTools(delegate: CrewDelegate) {
           ? { result_schema: params.result_schema as Record<string, unknown> }
           : {}),
         ...(params.branch_from ? { branch_from: params.branch_from } : {}),
+        ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
         ...(params.branch ? { branch: params.branch } : {}),
+        ...(into && "into" in into && into.into ? { into: into.into } : {}),
       });
       const intent = parseSpawnIntent({
         goal: params.goal,
@@ -748,6 +810,12 @@ export function createCrewTools(delegate: CrewDelegate) {
         ...(params.delivery_note !== undefined ? { delivery_note: params.delivery_note } : {}),
         ...(params.personal_ui ? { kind: "personal-ui" } : {}),
       });
+      const contradicts = answerKindRefusal(
+        intent,
+        shapeParams.kind,
+        shapeParams.in_folder === true,
+      );
+      if (contradicts) return { text: `${NOTHING_SPAWNED} ${contradicts}` };
       const { taskId, crewmate, review, key, title } = await delegate.commission({
         title: params.title,
         intent,
@@ -764,7 +832,8 @@ export function createCrewTools(delegate: CrewDelegate) {
       const named = `${key ? `, key ${key}` : ""}${title ? `, titled "${title}"` : ""}`;
       const fromCard = params.from_card?.trim();
       const started = fromCard ? (delegate.startedFrom?.(fromCard, taskId, queued) ?? "") : "";
-      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}`;
+      const intoNote = into && "note" in into && into.note ? ` ${into.note}` : "";
+      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}`;
       // A named model routes only when it can serve, so which model took
       // the task is told once it runs, never the named one on its own
       // (FI3-444).
@@ -874,7 +943,10 @@ export function createCrewTools(delegate: CrewDelegate) {
       task_id: Type.String({ description: "Task id or key" }),
       mode: stringEnum(["interrupt", "cancel"]),
       closing_sentence: Type.Optional(
-        Type.String({ description: "Required with cancel, as settle_task's." }),
+        Type.String({
+          description:
+            "Required with cancel, as settle_task's. With interrupt, required when it ends the captain's merge click on a card: why, written in that card's thread as your line.",
+        }),
       ),
     }),
     run: async (params) => {
@@ -883,13 +955,17 @@ export function createCrewTools(delegate: CrewDelegate) {
       const done = await delegate.interruptCrewmate(
         delegate.taskId?.(params.task_id) ?? params.task_id,
         params.mode,
-        ...(params.mode === "cancel" && sentence ? [sentence] : []),
+        ...(sentence ? [sentence] : []),
       );
+      if (done?.refused) return { text: done.refused };
+      const wrote = done?.wrote?.length
+        ? ` The app wrote your closing sentence as your line under card ${done.wrote.join(", ")}.`
+        : "";
       return {
         text:
           params.mode === "cancel"
-            ? `Cancelled task ${params.task_id}.`
-            : `Interrupted task ${params.task_id}; it remains steerable.${done?.approvalEnded ? ` ${STOP_ENDED_APPROVAL}` : ""}`,
+            ? `Cancelled task ${params.task_id}.${wrote}`
+            : `Interrupted task ${params.task_id}; it remains steerable.${done?.approvalEnded ? ` ${STOP_ENDED_APPROVAL}` : ""}${wrote}`,
       };
     },
   });
@@ -978,7 +1054,7 @@ export function createCrewTools(delegate: CrewDelegate) {
     description:
       "Moves started work to another work computer or this Mac at a safe pause: " +
       "its crewmate's turn and running commands finish first, and a heavy run still waiting in its " +
-      "computer's line leaves it, for its crewmate to run again there. It keeps " +
+      "computer's line leaves it, for its crewmate to run again there, unless the task's own review is open, which may need those runs. It keeps " +
       "its key, branch, uncommitted work, files and record, and continues in a new conversation " +
       "there on the same model. Only on the captain's ask, never to balance load. cancel stops a " +
       "move before crossing starts. Files git ignores stay behind and go with the old copy unless keep names them. " +
@@ -990,6 +1066,17 @@ export function createCrewTools(delegate: CrewDelegate) {
         Type.String({ description: "The computer's name or deviceId from app_state, or this-mac" }),
       ),
       cancel: Type.Optional(Type.Boolean()),
+      from_card: Type.Optional(
+        Type.String({
+          description: "Card id whose captain choice asked this move; cancelling it then needs why",
+        }),
+      ),
+      why: Type.Optional(
+        Type.String({
+          description:
+            "With cancel of a move asked on a card: to the captain, what you cancel and why; the app writes it in that card's thread as your line",
+        }),
+      ),
       keep: Type.Optional(
         Type.Array(Type.String(), {
           description:
@@ -1009,7 +1096,13 @@ export function createCrewTools(delegate: CrewDelegate) {
         params.cancel ? null : (params.computer ?? "").trim(),
         params.keep,
         // Only the captain's yes to what stays behind moves off a computer out of reach.
-        ...(params.leave_behind === true ? [true] : []),
+        params.leave_behind === true ? true : undefined,
+        params.from_card?.trim() || params.why?.trim()
+          ? {
+              ...(params.from_card?.trim() ? { fromCard: params.from_card.trim() } : {}),
+              ...(params.why?.trim() ? { why: params.why.trim() } : {}),
+            }
+          : undefined,
       );
       return { text: done.text };
     },
@@ -1067,7 +1160,9 @@ function shapeAskFrom(params: {
   skipped_plan_because?: string;
   result_schema?: Record<string, unknown>;
   branch_from?: string;
+  merge_from?: string[];
   branch?: string;
+  into?: string;
 }): WorkShapeAsk | undefined {
   const basis = params.basis?.trim();
   const override = params.override_model_id?.trim();
@@ -1105,7 +1200,9 @@ function shapeAskFrom(params: {
       : {}),
     ...(params.result_schema ? { result_schema: params.result_schema } : {}),
     ...(params.branch_from?.trim() ? { branch_from: params.branch_from.trim() } : {}),
+    ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
     ...(params.branch?.trim() ? { branch: params.branch.trim() } : {}),
+    ...(params.into?.trim() ? { into: params.into.trim() } : {}),
   };
   return Object.keys(ask).length > 0 ? ask : undefined;
 }

@@ -28,6 +28,26 @@ extension EnvironmentValues {
     var openTask: String?
     /// INF-2935: a closed card a task record's Cards row read again, for Home to show as a past card.
     var pastCard: String?
+
+    /// Shows a card on Home: one on the stage comes forward, one put aside comes back first,
+    /// and an ended one opens as a past card.
+    func openCard(_ id: String, in session: ReadOnlySession, beforeShow: (@MainActor () -> Void)? = nil) {
+        if let target = session.cards.first(where: { $0.id == id }), target.awaiting == nil || target.sentBackAt != nil {
+            if target.minimized {
+                guard session.canChange else { return }
+                Task { try? await session.change(.bringBack(card: id), .minimize, [.string(id), .bool(false)]) }
+            }
+            beforeShow?()
+            restoring = id
+            return
+        }
+        Task {
+            try? await session.readPast(id)
+            guard session.pastCards.contains(where: { $0.id == id }) else { return }
+            beforeShow?()
+            pastCard = id
+        }
+    }
     /// INF-3830 piece 3: a task a panel pointed at from the captain's own tap, for Tasks to open as a row's tap opens
     /// it, or straight to its record.
     struct PointTask: Equatable { let id: String; let record: Bool }
@@ -41,6 +61,10 @@ extension EnvironmentValues {
     /// Home shows a card, the computer's or a panel's own, which a maximized card needs; with none the split shows.
     var cardShown = false
     var cardWidth: String?
+    /// INF-10660: a held Swipe to decide throw's reason, which the top bar shows in the tab strip's place.
+    var swipeReason: PhoneSwipeReasonShown?
+    /// How far that reason's pill has faded in; only the pill and the tab strip's fade read it.
+    var swipeReasonOpacity: Double = 0
     var cardFirst = false
     var replyTucked = false
     /// INF-1524: a card's draft button, or a panel's `point.draft`, for the message box to take its words, unsent.
@@ -301,7 +325,15 @@ struct PhoneWorkspace<Tasks: View, Composer: View>: View {
             if !wideBar {
                 ToolbarItem(placement: .principal) {
                     PhoneTabStrip(tabs: tabs, selection: $selection)
+                        .modifier(PhoneSwipeReasonFades(context: messageContext))
+                        .overlay {
+                            if let reason = messageContext.swipeReason {
+                                PhoneCardSwipeReasonPill(reason: reason, context: messageContext)
+                            }
+                        }
                 }
+            } else if let reason = messageContext.swipeReason {
+                ToolbarItem(placement: .principal) { PhoneCardSwipeReasonPill(reason: reason, context: messageContext) }
             }
         }
         // The panel toggle runs when a card replaces the crew scene, and on Home with no card the Tailscale offer's
@@ -384,12 +416,7 @@ struct PhoneWorkspace<Tasks: View, Composer: View>: View {
         .onChange(of: session.projectFocus, initial: true) { _, focus in messageContext.projectFocus = focus; panels.focus = focus }
         // The message box is Home's alone, so a keyboard typing into it closes with the tab it leaves.
         .onChange(of: shown) { _, tab in if tab != .home { dismissPhoneKeyboard() } }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-            if phoneKeyboardArrives(note) { messageContext.keyboardUp = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            messageContext.keyboardUp = false
-        }
+        .onPhoneKeyboard { up in messageContext.keyboardUp = up }
         .onChange(of: messageContext.restoring) { _, id in if id != nil { selection = .home } }
         .onChange(of: messageContext.showOnHome) { _, id in if id != nil { selection = .home } }
         // A panel's draft starts the message on Home, whose message box takes the words once it shows.

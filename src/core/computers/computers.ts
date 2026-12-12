@@ -20,12 +20,16 @@ import type {
   ForgeKeySignInResult,
   ForgeSignInFlow,
 } from "@shared/forges";
+import type { ManagedPolicy } from "@shared/managedPolicy";
 import type { QuotaSnapshotView } from "@shared/quota";
 import type { NamingRule } from "@shared/runbooks";
-import type { ComputerSignIns, SignInPlace } from "@shared/signIns";
+import type { AntigravityMoved, ComputerSignIns, LimitRefusal, SignInPlace } from "@shared/signIns";
 import type { ContractChangeName } from "../connection/contractChanges";
 import type { AuthInteractionBridge } from "../pi/piAuth";
+import type { CustomTokenConnection } from "../quota/readerless";
+import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
+import { TaskService } from "../tasks/taskService";
 import { copyKeeper } from "../workspace/copyKeeper";
 import { REMOTE_TIMEOUT_MS } from "../workspace/git";
 import type { WorkspacePaths, WorkspaceService } from "../workspace/workspaceService";
@@ -62,6 +66,12 @@ export type AccountChange =
   /** The projects it may serve, or null for All projects (docs/subscriptions-tab.md, "Use on"). */
   | { kind: "use-on"; accountId: string; projects: string[] | null }
   | { kind: "allow-new-project"; accountId: string; projectId: string }
+  /**
+   * Holds the account as its provider refused it, read by the first mate
+   * from a crewmate's report, or ends that refusal on the captain's word
+   * (docs/inbox.md, "A refusal in a crewmate's report").
+   */
+  | { kind: "refusal"; accountId: string; refused: boolean }
   /** Signs the computer out of the account; its row goes. */
   | { kind: "remove"; accountId: string };
 
@@ -90,6 +100,16 @@ export type SignInsNow = {
   accounts: readonly AccountNow[];
   /** Its newest allowance reading; null while it has none. */
   allowance: QuotaSnapshotView | null;
+  /**
+   * Each of its accounts a turn was refused for its limit on while its run
+   * lasts, with when (`OwnAllowance.refusedForLimit`); absent or empty from
+   * a computer too old to say.
+   */
+  limitRefused?: readonly LimitRefusal[];
+  /** Its enabled custom connections with a token command and no allowance reader (`readerlessOf`); absent, none. */
+  readerless?: readonly CustomTokenConnection[];
+  /** What its start's move onto one Antigravity account did (`AntigravityHome.moved`); absent, nothing moved. */
+  antigravityMoved?: AntigravityMoved;
 };
 
 /** Interactive sign-in bridge supplied by the dispatcher for home-side account sign-ins. */
@@ -206,6 +226,12 @@ export type Computer = {
   /** Whether its contract lists a change; the home's own always does. */
   supports: (change: ContractChangeName) => boolean;
   readonly signIns: ComputerSignInsSide;
+  /**
+   * Its administrator's policy (docs/managed-policy.md): the home's own as it
+   * reads it now, another computer's as it last said it, or null while that
+   * computer has said nothing since the home started.
+   */
+  policy: () => ManagedPolicy | null;
   /** Its working copies, retired by one rule on every computer (`./copies.ts`). */
   readonly copies: ComputerCopiesSide;
 };
@@ -222,6 +248,11 @@ export class ComputerPort {
     return deviceId === null ? this.home : this.there(deviceId);
   }
 
+  /** The computer a crew machine id names: the home for `LOCAL_MACHINE_ID`. */
+  atMachine(machineId: string): Computer {
+    return this.at(machineId === LOCAL_MACHINE_ID ? null : machineId);
+  }
+
   /**
    * The computer owning a sign-in flow: the home when no remote `signInId`
    * is given, that flow's work computer when tracked, or null when the
@@ -236,14 +267,22 @@ export class ComputerPort {
 
 /**
  * The home's copy keeper: the naming runbook's rule, the hosts the person
- * signs in to, the pool's own limits and the dispatch fetch's bound.
+ * signs in to, the pool's own limits, the dispatch fetch's bound and each
+ * project's working branch.
  */
 export function homeCopyKeeper(
   paths: WorkspacePaths,
   namingRule: () => NamingRule | null,
   knownHosts: () => readonly KnownForgeHost[],
+  workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined,
 ): WorkspaceService {
-  return copyKeeper(paths, { namingRule, knownHosts, pool: {}, fetchTimeoutMs: REMOTE_TIMEOUT_MS });
+  return copyKeeper(paths, {
+    namingRule,
+    knownHosts,
+    pool: {},
+    fetchTimeoutMs: REMOTE_TIMEOUT_MS,
+    ...(workingBranch ? { workingBranch } : {}),
+  });
 }
 
 /** The home's own working copies on the port: a running task's by its record, a leftover by its folder. */
@@ -251,7 +290,10 @@ export function homeCopiesOf(
   tasks: { get: (taskId: string) => TaskRecord | undefined },
   workspace: HomeCopiesWorkspace & Pick<WorkspaceService, "workspaceAt">,
 ): ComputerCopiesSide {
-  return homeCopies(workspace, recordedCopy(tasks, workspace));
+  return homeCopies(workspace, recordedCopy(tasks, workspace), (taskId) => {
+    const record = tasks.get(taskId);
+    return record !== undefined && TaskService.isClosed(record);
+  });
 }
 
 /**

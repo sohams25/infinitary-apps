@@ -158,6 +158,11 @@ declare module "@infinitary/contracts" {
     /** Quota provider id: codex, grok, claude. */
     provider: string;
     label: string;
+    /**
+     * The account's name here: the one the captain gave it, or for a Claude
+     * account its place among the Claude accounts ("Account 2"), never a
+     * sign-in email. Absent when the reading names no account: show \`label\`.
+     */
     accountLabel?: string;
     plan?: string;
     /**
@@ -300,6 +305,11 @@ declare module "@infinitary/contracts" {
     /** A crewmate filed it and the captain has not opened its record yet. */
     filingNew?: boolean;
     /**
+     * A crew filing waiting in the backlog: \`unread\` before the first mate's verdict, \`yours\` after
+     * it, with that verdict. Absent on any other row, and on an older home.
+     */
+    crewFiling?: { state: "unread" | "yours"; verdict?: string };
+    /**
      * Open or underway work only: which of the six moves it allows now, and why not, by the task
      * record's own rule. The app checks again when a move runs.
      */
@@ -307,9 +317,9 @@ declare module "@infinitary/contracts" {
     /**
      * Where it runs when another computer runs it: that computer's name as the feed says it, where as
      * the row says it after the project (\`on <name>\`, or \`as <user>\` for another user of this
-     * computer), and, on open or underway work, the core's single reach reading; \`catchingUpSince\`
-     * (epoch ms) while that computer is connected and still catching up with the task. Absent for a
-     * task this computer runs.
+     * computer), both in the window's language, and, on open or underway work, the core's single
+     * reach reading; \`catchingUpSince\` (epoch ms) while that computer is connected and still catching
+     * up with the task. Absent for a task this computer runs.
      */
     place?: {
       name: string;
@@ -548,6 +558,8 @@ declare module "@infinitary/contracts" {
     paused?: number | null;
     /** Waiting-line practice ran against a verified snapshot of the currently held batch. */
     practiceOnHeld?: boolean;
+    /** Waiting-line practice ran against the early run's commit of the stale held batch ahead. */
+    practiceOnTrial?: boolean;
     /** The approved changes waiting, in approval order. */
     line: (PanelBatchTask & {
       at: number;
@@ -555,6 +567,12 @@ declare module "@infinitary/contracts" {
       fix: boolean;
       practice?: "fits" | "rebuilding" | "waiting-repair";
       practiceAheadKey?: string | null;
+      /** Key of the unmerged change practice skipped it for, with no \`practice\` result of its own. */
+      practiceWaitsKey?: string;
+      /** It clashes on the early run's commit, with no \`practice\` result of its own. */
+      practiceClashes?: boolean;
+      /** No reading: the open batch ahead is stale with no early run to count on. */
+      practiceWaitsBatch?: boolean;
     })[];
     open: {
       number: number | null;
@@ -575,6 +593,11 @@ declare module "@infinitary/contracts" {
       stale: boolean;
       /** The declared fixes for its hold, by key. */
       fixKeys: string[];
+      /**
+       * Ready to merge, the members whose crewmates have not yet answered your newer words, each
+       * since the batch first waited for it; absent with none, and from an older home.
+       */
+      waits?: (PanelBatchTask & { since: number })[];
       checks: PanelBatchChecks | null;
       /**
        * The task repairing its hold: the one recorded as its repair, or a held batch of one's own
@@ -597,6 +620,11 @@ declare module "@infinitary/contracts" {
       /** A declared fix joins it at the next pass; absent from an older home. */
       fixJoins?: boolean;
       checkingFix: PanelBatchTask | null; // the declared fix its checks run with before approval
+      /**
+       * The early run with a declared fix while it stands, failed or passed included: when its
+       * commit was pushed and how its checks last read; absent from an older home.
+       */
+      fixRun?: (PanelBatchTask & { since: number; outcome: "running" | "failed" | "passed" }) | null;
     } | null;
     /** The changes left out: why, the change ahead each clashes with, and what says its next step. */
     leftOut: (PanelBatchTask & {
@@ -926,7 +954,12 @@ declare module "@infinitary/contracts" {
     updatedAt: number;
     /** Where the current revision was heard from the captain; absent when it was not. */
     heard?: PanelKnowledgeDirectionHeard;
+    /** The task whose finish retires the direction, by id and key; absent when none does. */
+    until?: PanelKnowledgeDirectionUntil;
   };
+
+  /** The task a direction is kept until: the app retires the direction when that task is done. */
+  export type PanelKnowledgeDirectionUntil = { taskId: string; key: string };
 
   export type PanelKnowledgeDirections =
     | {
@@ -951,6 +984,7 @@ declare module "@infinitary/contracts" {
       evidence: string;
       at: number;
       heard?: PanelKnowledgeDirectionHeard;
+      until?: PanelKnowledgeDirectionUntil;
     }[];
     page: number;
     total: number;
@@ -1050,7 +1084,8 @@ declare module "@infinitary/contracts" {
     | "v_routing_v1"
     | "v_placements_v1"
     | "v_projects_v1"
-    | "v_repos_v1";
+    | "v_repos_v1"
+    | "v_task_time_v1";
 
   /** A value bound to a \`?\` in the query, in order. */
   export type SqlParam = string | number | null;
@@ -1339,9 +1374,11 @@ declare module "@infinitary/contracts" {
     /**
      * The task the pointer or the keyboard rests on, with its box in this
      * page, or null to let go: the app opens the crew summary beside it,
-     * adding where the page sits in the window.
+     * adding where the page sits in the window. \`part\` is the part of a task
+     * key it rests on: \`project\` opens the summary of that task's project
+     * instead; none, or \`number\`, the task's.
      */
-    peekTask: (peek: { taskId: string; box: PanelBox } | null) => void;
+    peekTask: (peek: { taskId: string; box: PanelBox; part?: "project" | "number" } | null) => void;
     /** Rest on a line returned by feed.recent; the host checks the recorded line. */
     peekLine: (peek: { line: PanelFeedLine; box: PanelBox } | null) => void;
     /**
@@ -1511,6 +1548,7 @@ declare module "@infinitary/contracts" {
     | "runbook-copy"
     | "show-in-dock"
     | "show-whats-new"
+    | "side-by-side-views"
     | "start-at-login"
     | "summary-point"
     | "theme"
@@ -1651,6 +1689,54 @@ declare module "@infinitary/contracts" {
     ) => () => void;
   };
 
+  // --- files a panel shows -------------------------------------------------------
+
+  /**
+   * The kinds of file the app's own viewer shows, as a file's own first bytes
+   * say: a PDF, a video (MP4, MOV, M4V, WebM), a picture (PNG, JPEG, WebP,
+   * GIF) or a sound (MP3, M4A, WAV).
+   */
+  export type PanelKeptFileKind = "pdf" | "video" | "picture" | "sound";
+
+  /** One file a panel's \`server.ts\` kept (\`context.files.keep\`), for its pages to show. */
+  export type PanelKeptFile = {
+    /** What \`props.files.show\` takes: 32 hex, the same for the same bytes. */
+    id: string;
+    /** The name the viewer shows and Save to Downloads gives it. */
+    name: string;
+    /** Its size in bytes. */
+    size: number;
+    kind: PanelKeptFileKind;
+  };
+
+  /**
+   * Keeping a file for the panel's pages to show (docs/personal-panels.md,
+   * "Files a panel shows"). \`keep\` copies the file at an absolute path on
+   * this computer into the panel's own kept files and answers what to show
+   * it by. It rejects with words saying why for a link, a folder, the app's
+   * own sign-ins or keys, an empty file, a file over 1 GB, a PDF over 256 MB
+   * or a kind the viewer does not show, judged by the file's own bytes,
+   * never its name. A panel keeps at most 2 GB: a keep past that lets its
+   * oldest files go first. Keeping the same bytes again names them anew and
+   * makes them the newest. The copies go when the panel is removed.
+   */
+  export type ServerFiles = {
+    keep: (path: string, options?: { name?: string }) => Promise<PanelKeptFile>;
+  };
+
+  /**
+   * Showing a kept file (\`PanelProps.files\`): \`show\` opens it in the app's own
+   * viewer over the window, only while this page holds the window's focus
+   * after the captain's own click or key in it, and answers whether it opened.
+   * Call it from that click's or key's own handler: once the captain has
+   * moved elsewhere it opens nothing and answers false, and so does an id
+   * this panel's server does not keep. It rejects in a panel with no
+   * \`server.ts\` and for a value that is not a kept file's id.
+   */
+  export type PanelShownFiles = {
+    show: (id: string) => Promise<boolean>;
+  };
+
   /** What the host hands a panel component on every render. */
   export type PanelProps = {
     /** The extension's id: its directory name in the personal workspace. */
@@ -1666,6 +1752,8 @@ declare module "@infinitary/contracts" {
     reads: PanelReads;
     /** The integrations the manifest names (\`integrations\`), under each action's own rule. */
     integrations: PanelIntegrations;
+    /** Showing a file its \`server.ts\` kept in the app's own viewer, on the captain's press. */
+    files: PanelShownFiles;
     /** The shell's theme; the design tokens already follow it. */
     theme: PanelTheme;
     /** The cards this panel puts up on the main card stack (emitCard). */
@@ -1723,6 +1811,8 @@ declare module "@infinitary/contracts" {
     sql: (sql: string, params?: SqlParam[]) => Promise<SqlAnswer>;
     /** The integrations \`manifest.json\` \`integrations\` names, the same verbs the drawing gets. */
     integrations: PanelIntegrations;
+    /** Keeping a file for the panel's pages to show in the app's own viewer. */
+    files: ServerFiles;
   };
 
   export type ServerAction = (input: unknown, context: ServerContext) => unknown;

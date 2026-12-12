@@ -21,6 +21,21 @@ import { scratchDir } from "./scratchDirs";
 
 export const VERSION = "0.8.0-alpha.600";
 
+/** The pin of the key the destination joined with, as the old home keeps it. */
+export const MINI_PIN = "pin-of-the-mini";
+
+/**
+ * A destination's reach listener that listens at every address it offers
+ * (`home-move-reach`), for the tests whose network is not what they check;
+ * the reach check's own tests dial a real listener (`reach.test.ts`).
+ */
+export function listensEverywhere(addresses: () => string[]) {
+  return {
+    answer: async () => ({ addresses: addresses().map((address) => ({ address })) }),
+    close: () => {},
+  };
+}
+
 export function sh(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 }
@@ -64,7 +79,11 @@ export const ROOMY = 1024 ** 4;
 export const GB = 1024 ** 3;
 
 /** The destination: a computer that runs work, its app's data folder beside its work folder. */
-export function destination(startHome?: () => Promise<boolean>, free: () => number = () => ROOMY) {
+export function destination(
+  startHome?: (signal?: AbortSignal) => Promise<boolean>,
+  free: () => number = () => ROOMY,
+  remoteAccessSignal?: () => AbortSignal,
+) {
   const root = scratchDir("infinitary-home-move-new-");
   const homeData = join(root, "data");
   const homeDir = join(root, "home");
@@ -73,11 +92,13 @@ export function destination(startHome?: () => Promise<boolean>, free: () => numb
   const incomingAt = (start = startHome) =>
     new IncomingHomeMove({
       homeData,
+      remoteAccessSignal,
       arrivingDir: join(homeData, "work", HOME_ARRIVING_DIR),
       homeDir,
       claudeDir: null,
       appVersion: VERSION,
       addresses: () => ["192.168.1.30:47213"],
+      reach: listensEverywhere(() => ["192.168.1.30:47213"]),
       background: true,
       free,
       startHome:
@@ -129,7 +150,8 @@ export function move(
     claudeDir: null,
     appVersion: VERSION,
     ownName: async () => "MacBook Pro",
-    computer: (id) => (id === "mini" ? { name: "Mac mini", runsWork: true } : undefined),
+    computer: (id) =>
+      id === "mini" ? { name: "Mac mini", shown: "Mac mini", runsWork: true } : undefined,
     ask: async (_id, channel, args) => {
       orders.push(channel);
       const answer = await to.incoming.answer(
@@ -140,6 +162,9 @@ export function move(
     },
     speaksMove: () => true,
     inReach: () => false,
+    pinOf: (id) => (id === "mini" ? MINI_PIN : undefined),
+    // Every address the destination offers answers with its key, unless a test dials otherwise.
+    dial: async () => {},
     homeNumber: () => 1,
     raiseHomeNumber: () => {},
     homeKey: () => "pin-of-the-home",

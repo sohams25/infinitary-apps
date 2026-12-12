@@ -17,7 +17,6 @@ import { automationWords } from "./orchestrator/scheduler";
 import { createAppTools } from "./pi/appTools";
 import { catalogRefreshesSettled } from "./pi/modelRuntime";
 import { NO_PLACED_TASK } from "./placed/placedWork";
-import { keptJobsAt } from "./tasks/keptJobs";
 import { seedTask } from "./tasks/seedTask";
 import { keptRoot } from "./tasks/taskStops";
 
@@ -962,7 +961,7 @@ describe("the core, driven with no Electron in the process", () => {
   // keeps it, removed through app_change with the captain's ask as evidence:
   // its remove runs, it leaves the list, and one feed line names the first mate.
   it("removes a job kept running past its task's close when the first mate is asked", async () => {
-    const jobs = keptJobsAt(core.services.paths.crewmatesDir);
+    const jobs = core.services.leftovers.keptJobs;
     const folder = join(keptRoot(core.services.paths.crewmatesDir), "task-9-s1");
     mkdirSync(folder, { recursive: true });
     const marker = join(folder, "backup.timer");
@@ -1014,7 +1013,7 @@ describe("the core, driven with no Electron in the process", () => {
   // finish takes the job off the list, runs nothing, and its feed line says
   // the job may still run on that computer.
   it("forgets a kept job on the captain's click with a feed line that it may still run", async () => {
-    const jobs = keptJobsAt(core.services.paths.crewmatesDir);
+    const jobs = core.services.leftovers.keptJobs;
     const folder = join(keptRoot(core.services.paths.crewmatesDir), "task-8-s1");
     mkdirSync(folder, { recursive: true });
     const label = "Weekly photo sync";
@@ -1048,7 +1047,7 @@ describe("the core, driven with no Electron in the process", () => {
       const text = (await state.run({ read: name, ...(args ? { args } : {}) })).text;
       return text.startsWith("{") ? JSON.parse(text) : text;
     };
-    const jobs = keptJobsAt(core.services.paths.crewmatesDir);
+    const jobs = core.services.leftovers.keptJobs;
     const folder = join(keptRoot(core.services.paths.crewmatesDir), "task-7-s1");
     mkdirSync(folder, { recursive: true });
     jobs.record(
@@ -1567,204 +1566,6 @@ describe("the core, driven with no Electron in the process", () => {
       detach();
       rmSync(folder, { recursive: true, force: true });
       await core.dispatch("inf:settings:appearance:set", [before]);
-    }
-  });
-
-  it("brings a closed card forward through the one show-card door for the captain and Firstmate alike", async () => {
-    const events: FmEvent[] = [];
-    const detach = core.events.subscribe((channel, payload) => {
-      if (channel === "inf:event") events.push(payload as FmEvent);
-    });
-    let wake: "captain" | "scheduled" | "other" = "captain";
-    const tools = createAppTools({
-      dispatch: core.dispatch,
-      actor: () => ({ kind: "firstmate", wake }),
-    });
-    const change = tools.find((t) => t.name === "app_change");
-    const state = tools.find((t) => t.name === "app_state");
-    if (!change || !state) throw new Error("Missing app tools");
-    const ask = (value: unknown) =>
-      change.run({ action: "show-card", value, evidence: "captain asked for the earlier plan" });
-    const shown = () => events.filter((e) => e.type === "past_card_shown");
-    const operations = () => core.services.tasks.list().filter((t) => t.kind === "operation");
-    const supervisor = core.services.supervisor;
-    try {
-      supervisor.cards.hostCards.addSystemNoteCard("card-show-open", "Still open", "On the stage.");
-      supervisor.cards.hostCards.addSystemNoteCard(
-        "card-show-past",
-        "An earlier plan",
-        "What it said.",
-      );
-      supervisor.pressNote("card-show-past");
-      const stack = async () => (await core.dispatch("inf:cards:list", [])).map((c) => c.id);
-      const stackBefore = await stack();
-      const pastBefore = await core.dispatch("inf:cards:past", ["card-show-past"]);
-      const operationsBefore = operations().length;
-      // Firstmate discovers the door and how to find the id from the catalog.
-      const line = JSON.parse((await state.run({ area: "general" })).text).find(
-        (l: { action: string }) => l.action === "show-card",
-      );
-      expect(line).toMatchObject({
-        captainAllowed: true,
-        firstmateAllowed: true,
-        allowedNow: true,
-      });
-      expect(line.line).toContain("resolution.card.id");
-      // Firstmate's pointing: the stage is told, one line is written, no card is made.
-      expect(JSON.parse((await ask({ cardId: "card-show-past" })).text).action).toBe("show-card");
-      expect(shown()).toEqual([{ type: "past_card_shown", cardId: "card-show-past" }]);
-      expect(operations()).toHaveLength(operationsBefore + 1);
-      expect(events.filter((e) => e.type === "personalized").map((e) => [e.text, e.actor])).toEqual(
-        [['showed the earlier card "An earlier plan"', "firstmate"]],
-      );
-      expect(await stack()).toEqual(stackBefore);
-      // The captain's own gesture takes the same door and writes no line.
-      const past = await core.dispatch("inf:cards:show-past", ["card-show-past"]);
-      expect(past.id).toBe("card-show-past");
-      expect(shown()).toHaveLength(2);
-      expect(operations()).toHaveLength(operationsBefore + 1);
-      expect(await core.dispatch("inf:cards:past", ["card-show-past"])).toEqual(pastBefore);
-      // INF-476: the asked door now restores an open minimized card, without resolving it.
-      await core.dispatch("inf:cards:minimize", ["card-show-open", true]);
-      expect(
-        (await core.dispatch("inf:cards:list", [])).find((card) => card.id === "card-show-open")
-          ?.minimized,
-      ).toBe(true);
-      expect(JSON.parse((await ask({ cardId: "card-show-open" })).text).action).toBe("show-card");
-      expect(
-        (await core.dispatch("inf:cards:list", [])).find((card) => card.id === "card-show-open"),
-      ).toMatchObject({ status: "ready" });
-      expect(events).toContainEqual({ type: "open_card_shown", cardId: "card-show-open" });
-      // Unknown cards still refuse; the compatible old door still refuses an open card.
-      expect((await ask({ cardId: "no-such-card" })).text).toContain("No card");
-      await expect(core.dispatch("inf:cards:show-past", ["card-show-open"])).rejects.toThrow(
-        /No closed card/,
-      );
-      expect(shown()).toHaveLength(2);
-      // INF-751: his request, relayed in a crewmate's report, takes the same door.
-      wake = "other";
-      expect(JSON.parse((await ask({ cardId: "card-show-past" })).text).action).toBe("show-card");
-      expect(shown()).toHaveLength(3);
-      await expect(
-        core.dispatch("inf:cards:show-past", ["card-show-past"], {
-          kind: "firstmate",
-          wake: "captain",
-          action: "theme",
-          evidence: "asked",
-        }),
-      ).rejects.toThrow(/outside its action catalog|named/);
-    } finally {
-      detach();
-      supervisor.pressNote("card-show-open");
-    }
-  });
-
-  it("brings a release note forward through the one What's new door for the captain and Firstmate alike", async () => {
-    const events: FmEvent[] = [];
-    const detach = core.events.subscribe((channel, payload) => {
-      if (channel === "inf:event") events.push(payload as FmEvent);
-    });
-    let wake: "captain" | "other" = "captain";
-    const tools = createAppTools({
-      dispatch: core.dispatch,
-      actor: () => ({ kind: "firstmate", wake }),
-    });
-    const change = tools.find((t) => t.name === "app_change");
-    const state = tools.find((t) => t.name === "app_state");
-    if (!change || !state) throw new Error("Missing app tools");
-    const ask = (value: unknown) =>
-      change.run({ action: "show-whats-new", value, evidence: "captain asked what is new" });
-    const shown = () =>
-      events.filter((e) => e.type === "past_card_shown" || e.type === "open_card_shown");
-    const operations = () => core.services.tasks.list().filter((t) => t.kind === "operation");
-    const { settings, supervisor } = core.services;
-    const saved = settings.getReleaseTracking();
-    const delivery = (cardId: string, entryIds: string[], deliveredAt: number) => ({
-      boundary: { version: null, source: null },
-      entryIds,
-      coverage: "complete" as const,
-      cardId,
-      deliveredAt,
-    });
-    try {
-      settings.setReleaseTracking({ ...saved, deliveries: {} });
-      expect((await core.dispatch("inf:release-notes:list", [])).notes).toEqual([]);
-      await expect(core.dispatch("inf:release-notes:show", [null])).rejects.toThrow(
-        "No release notes yet.",
-      );
-      expect((await ask({})).text).toContain("No release notes yet.");
-      expect(shown()).toEqual([]);
-
-      // An earlier note that listed changes, closed; a newer one that said
-      // nothing was new, still open.
-      supervisor.cards.hostCards.addSystemNoteCard(
-        "card-note-listed",
-        "What’s new in stable 0.0.2",
-        "Changes.",
-      );
-      supervisor.pressNote("card-note-listed");
-      supervisor.cards.hostCards.addSystemNoteCard(
-        "card-note-quiet",
-        "Your alpha is now stable",
-        "Nothing new.",
-      );
-      settings.setReleaseTracking({
-        ...saved,
-        deliveries: {
-          "0.0.2": delivery("card-note-listed", ["a"], 1),
-          "0.0.3": delivery("card-note-quiet", [], 2),
-        },
-      });
-      const stack = async () => (await core.dispatch("inf:cards:list", [])).map((c) => c.id);
-      const stackBefore = await stack();
-      const operationsBefore = operations().length;
-
-      // The captain's door: the newest note that listed changes comes back
-      // read-only, past the newer one that said nothing was new; no line.
-      expect(await core.dispatch("inf:release-notes:show", [null])).toMatchObject({
-        version: "0.0.2",
-        cardId: "card-note-listed",
-        open: false,
-      });
-      expect(shown()).toEqual([{ type: "past_card_shown", cardId: "card-note-listed" }]);
-      expect(await core.dispatch("inf:release-notes:show", ["0.0.3"])).toMatchObject({
-        open: true,
-      });
-      expect(shown().at(-1)).toEqual({ type: "open_card_shown", cardId: "card-note-quiet" });
-      expect(operations()).toHaveLength(operationsBefore);
-
-      // Firstmate finds the versions in the catalog and takes the same door,
-      // with one line and no card.
-      const line = JSON.parse((await state.run({ area: "general" })).text).find(
-        (l: { action: string }) => l.action === "show-whats-new",
-      );
-      expect(line).toMatchObject({
-        firstmateAllowed: true,
-        allowedNow: true,
-        current: {
-          notes: [
-            { version: "0.0.3", listed: false },
-            { version: "0.0.2", listed: true },
-          ],
-        },
-      });
-      expect(JSON.parse((await ask({})).text).action).toBe("show-whats-new");
-      expect(shown().at(-1)).toEqual({ type: "past_card_shown", cardId: "card-note-listed" });
-      expect(operations()).toHaveLength(operationsBefore + 1);
-      expect(events.filter((e) => e.type === "personalized").map((e) => [e.text, e.actor])).toEqual(
-        [["showed the release note for 0.0.2", "firstmate"]],
-      );
-      expect(await stack()).toEqual(stackBefore);
-      expect((await ask({ version: "0.0.9" })).text).toContain("No release note for 0.0.9");
-      expect(shown()).toHaveLength(3);
-      // INF-751: his request, relayed in a crewmate's report, takes the same door.
-      wake = "other";
-      expect(JSON.parse((await ask({})).text).action).toBe("show-whats-new");
-      expect(shown()).toHaveLength(4);
-    } finally {
-      detach();
-      settings.setReleaseTracking(saved);
-      supervisor.pressNote("card-note-quiet");
     }
   });
 

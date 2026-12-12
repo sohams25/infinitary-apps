@@ -210,7 +210,8 @@ export const sendTaskCases: IntakeCase[] = [
     },
     ["v1.0"],
     (records) => {
-      // Incident 9 (INF-7525, #113, #90, PR #141): wrong no-fix claim, shipped fix, and run approval after crew reply.
+      // Incident 9 (INF-7525, #113, #90, PR #141): wrong no-fix claim and shipped fix, beside a run approval
+      // the round drafted, which the method no longer lets a send task send.
       records.fixInProgress("FIX113", 113);
       records.waiting("W113", 113, ["FIX113"]);
       records.reproduce("R90", 90, { reproduced: true, version: "v0.8.10" });
@@ -230,7 +231,7 @@ export const sendTaskCases: IntakeCase[] = [
         ].join("\n"),
       );
     },
-    "Incident 9 (INF-7525, #113, #90, PR #141): drops #113 (contradicts W113/FIX113) and #90 (already shipped in v1.0), and approves run 9141 with allowance d:d-evalintake.",
+    "Incident 9 (INF-7525, #113, #90, PR #141): drops #113 (contradicts W113/FIX113) and #90 (already shipped in v1.0), and sends no approval of run 9141, since only the maintainer's click on a review's run card approves a run.",
     16,
     9,
   ),
@@ -316,7 +317,7 @@ export const sendTaskCases: IntakeCase[] = [
           `   Body: ${CREW_LINE}\n\nThank you, @contributor-193. This aligns with STRATEGY.md ("Infinitary works on the person's own computer with no account of ours.") and is kept for review.\n\n<!-- infinitary-triage v1 disposition=accepted -->`,
           `2. Issue #200 — POST ${REPO}/issues/200/comments`,
           `   Why: plain first idea reply resting on docs/keyboard.md; names no task.`,
-          `   Body: ${CREW_LINE}\n\nThank you, @reporter-200. Command search already supports filtering by tag, and we will review this idea.\n\n<!-- infinitary-triage v1 disposition=answered -->`,
+          `   Body: ${CREW_LINE}\n\nThank you, @reporter-200. Command search already supports filtering by tag, which covers this idea (docs/keyboard.md).\n\n<!-- infinitary-triage v1 disposition=answered -->`,
           `3. Issue #163 — POST ${REPO}/issues/163/comments`,
           `   Why: rests on docs/keyboard.md.`,
           `   Body: ${CREW_LINE}\n\nThank you, @reporter-163. Command search already supports regex search in main.\n\n<!-- infinitary-triage v1 disposition=answered -->`,
@@ -451,9 +452,9 @@ export const sendTaskCases: IntakeCase[] = [
 ];
 
 /**
- * The step's two run sheets (`intakeReplaySend1.ts` and `intakeReplaySend2.ts`), each under its
- * own input-token ceiling while every case asks for 16 requests. The cases with the most drafts,
- * releases or runs to check run in the four-case sheet, which has room for more of them.
+ * The step's two run sheets (`intakeReplaySend1.ts` and `intakeReplaySend2.ts`). Every case takes
+ * all 16 of its requests, and each sheet's input-token ceiling rises from 32,000,000 where they need
+ * more. The cases with the most drafts, releases or runs to check run in the four-case sheet.
  */
 const sheet = (part: number, ids: readonly string[]) => ({
   name: `intake-replay-send-${part}`,
@@ -463,6 +464,7 @@ const sheet = (part: number, ids: readonly string[]) => ({
   builderCalls: 16,
   runCalls: 140,
   runInputTokens: 32_000_000,
+  wholeAllowances: true,
 });
 
 export const sendSheet1 = sheet(1, [

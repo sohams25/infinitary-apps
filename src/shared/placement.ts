@@ -265,6 +265,26 @@ export function placementUseOnWait(project: string): PlacementWait {
   const fact = saidPart("placeUseOnWait", { project });
   return { kind: "model", words: englishOf(fact), said: fact };
 }
+/**
+ * A task that only a sign-in a cut-off withholds on this computer would
+ * serve (docs/helper.md, "Runs on"): it waits, as a task for another
+ * computer waits for that computer's own sign-in, and starts by itself once
+ * it serves again. Saved as a fact beside its English.
+ */
+export function placementSignInWait(provider: string): PlacementWait {
+  const fact = saidPart("placeSignInWait", { provider });
+  return { kind: "model", words: englishOf(fact), said: fact };
+}
+/**
+ * A task that branches from another whose crewmate closed while its work
+ * is still on the computer that ran it: it waits for that work to come
+ * home and be saved (docs/task-record.md, "A typed result and where a
+ * working copy starts"), saved as a fact beside its English.
+ */
+export function placementSourceHomeWait(task: string, computer: string): PlacementWait {
+  const fact = saidPart("placeSourceHomeWait", { task, computer });
+  return { kind: "other", words: englishOf(fact), said: fact };
+}
 export const PLACEMENT_HELD_WAIT = `Waiting for room set aside for other tasks that are starting. ${STAYS}`;
 
 /**
@@ -283,7 +303,7 @@ export const placementWaitSchema = z.object({
   words: z.string(),
   /**
    * The words as a fact, worded where they are shown; `words` is its English
-   * (docs/i18n.md, "Saved facts"). Only the premium-model and Use on waits carry one yet.
+   * (docs/i18n.md, "Saved facts"). Only the premium-model, Use on and source-home waits carry one yet.
    */
   said: saidPartSchema.optional(),
   /** When this kind of placement wait began; unchanged by fresh resource readings. */
@@ -550,9 +570,12 @@ export function placementCandidateLines(snapshot: PlacementSnapshot): string[] {
  * `listed`: an `away` move that replaced a move or cancel `from`'s line
  * may still list the task by, so its cancel still waits for that line's
  * answer (docs/heavy-runs.md, "A task that moves").
- * `unconfirmed`: `from`'s heavy-run line has not yet answered an order that
- * lists the task as moving, so the move does not look for its safe pause
- * (docs/heavy-runs.md, "A task that moves").
+ * `unconfirmed`: `from`'s heavy-run line has not yet answered an order sent
+ * after the move, one listing the task as moving or, while its independent
+ * review is open, leaving it out, so the move does not look for its safe
+ * pause (docs/heavy-runs.md, "A task that moves").
+ * `card`: the card whose captain choice asked the move (move_task's
+ * `from_card`); a cancel by the first mate writes its why in that thread.
  */
 export const computerMoveSchema = z.object({
   from: z.string().min(1),
@@ -568,6 +591,7 @@ export const computerMoveSchema = z.object({
   problem: z.string().optional(),
   unconfirmed: z.literal(true).optional(),
   listed: z.literal(true).optional(),
+  card: z.string().min(1).optional(),
 });
 export type ComputerMove = z.infer<typeof computerMoveSchema>;
 

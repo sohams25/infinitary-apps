@@ -84,6 +84,41 @@ Retry, and it stays stopped through restarts and through your next save until th
 presses Retry. Its store stays as it was. A slow `await` (a fetch, a command) is never
 stopped. When you fix a stopped panel, say so in your report: the captain's Retry starts it.
 
+## A PDF or a video the panel shows
+
+To show the captain a PDF, a video, a picture or a sound, keep it in `server.ts` and show it
+from the panel. `await context.files.keep(path, { name })` copies the file at an absolute
+path into the panel's own kept files and answers `{ id, name, size, kind }`, `kind` one of
+`pdf`, `video`, `picture` or `sound`; `name` is what the viewer shows, the file's own name
+when left out. Store the answer, and in the panel call `props.files.show(id)` from a button's
+`onClick`: the app's own viewer opens over the window, with page and zoom for a PDF, play on
+the captain's press for a recording, Save and Close. It opens only on the captain's own click
+or key in the panel, so never call it from an effect or a timer; it answers `false` when it
+showed nothing. The panel never loads the file itself, so do not put a path or a file in an
+`<img>`, `<video>` or link.
+
+`keep` refuses, in words starting `Not kept:`, a relative path, a link, a folder, an empty
+file, the app's own sign-ins and keys, a file over 1 GB, a PDF over 256 MB, and a file whose
+own first bytes are not a PDF, an MP4, MOV, M4V or WebM video, a PNG, JPEG, WebP or GIF, or
+an MP3, M4A or WAV; its name never decides. Keeping the same bytes again keeps one copy. A
+panel keeps at most 2 GB, and a keep past it lets its oldest files go first, so keep what the
+captain will look at, not an archive. The copies go when the panel is removed.
+
+```ts
+// server.ts
+export const actions = {
+  fetchReport: async (_input, context) => {
+    const kept = await context.files.keep("/path/to/report.pdf", { name: "Boiler report.pdf" });
+    await context.db.set("report", kept);
+  },
+};
+```
+
+```tsx
+// panel.tsx
+<Button onClick={() => void files.show(report.id)}>Show report</Button>
+```
+
 ## Services outside the captain's projects: integrations
 
 A panel reaches GitHub, a calendar or any other service outside the captain's projects the
@@ -164,7 +199,10 @@ With `"actions": ["theme", "window-size"]` in `manifest.json` it gets
 mate's `app_change` does, with the same value (`PanelChangeSetting` lists the settings a panel
 may name). It counts only while the captain's own click or key is in the panel, as a move
 does, and answers `{ ok: true }` or `{ ok: false, text }` in the app's words; the feed names
-the panel. A panel drawn on another computer's window or the phone gets no `settings`.
+the panel. In another computer's window a setting that lives with the first mate changes
+there, a window's own look, layout or update changes that computer's own window, and one
+that stays with the first mate's computer (start at login, the Dock, dictation) answers
+`{ ok: false, text }` and is left out of what that window may change.
 Any panel, whatever it reads, may start the captain's next message: `point.draft(words)`
 puts one line at the head of the message field for him to finish, from his own click or key,
 and sends nothing. Any panel may also open Settings from his own click or key:
@@ -290,11 +328,17 @@ by a pixel. Build from these before you write your own markup:
 | `Empty` | One quiet line where a list would be. |
 | `Disclosure` | A region that shows only its count until it is clicked. |
 | `StatusDot` | State as one 6px dot: `ok` / `ring` / `warn` / `danger` / `idle` / `busy`. |
-| `Badge`, `KeyCap`, `Switch`, `Input`, `Button`, `IconButton`, `RowMenu` | The controls, when a panel genuinely needs one. |
+| `Badge`, `KeyCap`, `Switch`, `Button`, `IconButton`, `RowMenu` | The controls, when a panel genuinely needs one. |
+| `Input`, `TextArea` | The fields. Pass what the panel sends as `onSend`: `Input` sends on Enter, `TextArea` on ⌘Enter or Ctrl+Enter while Enter adds a line. |
 | `QuotaMicroMeter`, `QuotaMeter`, `SlotBadge` | Quota, in the app's own instrument. |
 | `TaskStatusMark` with `taskStatusOf`, `taskStatusLabel` | A task's status mark and its words, exactly as the Tasks panel draws them. |
 | `nowGroupOf`, `NOW_GROUP_LABELS` | The lane a task belongs in and the lane's name, as the Tasks panel and the board say them. |
 | `focusWithRing`, `useInPlaceReveal` | The keyboard's ring when your code moves focus, and the drift a group opens with. |
+
+**Send from the field, never a form.** A panel's frame never fires a form's
+submit, so a `<form onSubmit>` does nothing, and a raw `<textarea>` has no
+send key. Use `Input` or `TextArea` with the panel's send as `onSend`, and
+give a Send button the same function as its `onClick`.
 
 A stylesheet of your own (`board.css`) is for layout: grids, gaps, columns.
 Every color, size and radius in it is still a token, and the lint reads it

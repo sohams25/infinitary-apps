@@ -5,6 +5,8 @@ import { listsChange } from "../connection/contractChanges";
 import type { DeviceSignIns } from "../devices/deviceSignIns";
 import type { PlacedCopies } from "../placed/placedCopies";
 import type { WorkDevices } from "../placed/workDevices";
+import type { SaidPolicies } from "../policy/computerPolicies";
+import { readerlessOf } from "../quota/readerless";
 import type { AccountChange, Computer, SignInsNow } from "./computers";
 
 export type DeviceComputerOptions = {
@@ -15,6 +17,8 @@ export type DeviceComputerOptions = {
   versions: Pick<WorkDevices, "version">;
   /** Its working copies, each step an order there. */
   copies: Pick<PlacedCopies, "copiesOn">;
+  /** What each computer last said of its administrator's policy. */
+  policies: Pick<SaidPolicies, "of">;
   now: () => number;
 };
 
@@ -36,6 +40,9 @@ export function signInsNowOf(said: ComputerSignIns, now: number): SignInsNow {
       ...(row.organization ? { organization: row.organization } : {}),
     })),
     allowance: said.quota,
+    limitRefused: said.limitRefused ?? [],
+    readerless: readerlessOf(said.accounts, said.custom ?? []),
+    ...(said.antigravityMoved ? { antigravityMoved: said.antigravityMoved } : {}),
   };
 }
 
@@ -79,7 +86,8 @@ export function deviceComputer(options: DeviceComputerOptions, deviceId: string)
           addOptions.enterpriseHost,
           addOptions.connectedAtHome,
         ),
-      signIn: (accountId) => signIns.signInAccount(deviceId, accountId),
+      signIn: (accountId, signInOptions) =>
+        signIns.signInAccount(deviceId, accountId, signInOptions.another),
       answer: (promptId, value, _bridge, signInId) => {
         if (!signInId) throw new Error("That sign-in is no longer running.");
         return signIns.answer(signInId, promptId, value);
@@ -118,6 +126,7 @@ export function deviceComputer(options: DeviceComputerOptions, deviceId: string)
         },
       },
     },
+    policy: () => options.policies.of(deviceId),
     copies: options.copies.copiesOn(deviceId),
   };
 }
@@ -134,6 +143,8 @@ function setThere(signIns: DeviceSignIns, deviceId: string, change: AccountChang
       return signIns.setUseOn(deviceId, change.accountId, change.projects);
     case "allow-new-project":
       return signIns.allowNewProject(deviceId, change.accountId, change.projectId);
+    case "refusal":
+      return signIns.setRefusal(deviceId, change.accountId, change.refused);
     default:
       return signIns.setAccount(deviceId, change);
   }

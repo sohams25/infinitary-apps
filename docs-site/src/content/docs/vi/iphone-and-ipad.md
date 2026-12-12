@@ -1,7 +1,7 @@
 ---
 source:
   start:
-    "af6a28a5aeffad70"
+    "335b5731a5818aed"
   "#getting-it":
     "bdcf9aaa5370aeb3"
   "#join-your-computer":
@@ -11,9 +11,15 @@ source:
   "#more-than-one-computer":
     "9d8c6a349f2d62d9"
   "#what-it-shows":
-    "d188846b2dd4392d"
+    "985a108f43d03e48"
+  "#swipe-to-decide":
+    "e09f1059c2e57852"
   "#open-a-cards-files":
-    "4587eb2ada3869a4"
+    "97fd70c6ffe7b5f2"
+  "#a-tasks-files-in-one-place":
+    "d9a763349f0e0c7a"
+  "#where-a-tasks-time-went":
+    "f7785ecd38503d70"
   "#your-phones-own-theme":
     "30937530742d2a87"
   "#read-a-card-on-an-open-foldable-iphone":
@@ -27,7 +33,7 @@ source:
   "#settings-on-the-phone":
     "7ff5290fa5aced0a"
   "#when-your-computer-is-out-of-reach":
-    "a7f9c33d0dd52724"
+    "0e0f4206a38beb13"
   "#tailscale-in-this-app":
     "92123e0341046ac6"
   "#leave-or-remove":
@@ -35,6 +41,8 @@ source:
 title: iPhone và iPad
 description: Tải Infinitary cho iPhone và iPad trên App Store, rồi tham gia máy tính của bạn để đọc thẻ và gửi tin nhắn.
 ---
+
+Nếu tổ chức tắt quyền truy cập từ xa trên máy tính của thuyền phó, iPhone hoặc iPad sẽ báo không thể kết nối với máy đó. Khi hạn chế được gỡ bỏ, bạn có thể kết nối lại mà không cần ghép đôi lại.
 
 Infinitary trên iPhone và iPad hiển thị thuyền phó trên máy tính của bạn.
 Thuyền phó của bạn, các tác vụ của nó và công việc của chúng vẫn ở trên máy tính của bạn.
@@ -98,6 +106,22 @@ Khi có từ hai dự án trở lên, **Lọc** ở bên phải thanh trên cùn
 - **Hoạt động** hiển thị những gì đã xảy ra, mới nhất ở dưới cùng.
 
 Khi các bảng của bạn đang bật, thẻ mục thứ tư, **Bảng**, hiển thị chúng lần lượt từ trên xuống.
+Các nút của bảng cũng hoạt động ở đó, chẳng hạn **Bắt đầu ngay** và **Tạm dừng** trong bảng **Lô**, hoặc nút của bảng để bắt đầu hay xếp hàng một tác vụ: chạm vào và việc đó diễn ra trên máy tính của bạn.
+Từ điện thoại, bảng không thể thay đổi giao diện riêng của máy tính, chẳng hạn chủ đề của nó.
+
+## Vuốt để quyết định {#swipe-to-decide}
+
+Bật **Vuốt để quyết định** trong Cài đặt → **Giao diện** để biến **Trang chủ** thành bộ thẻ bạn trả lời bằng cách vuốt.
+Tùy chọn này mặc định tắt và chỉ được lưu trên iPhone hoặc iPad đó.
+
+- Vuốt thẻ về phía nút chính để chọn hành động mặc định, hoặc **Đã hiểu** / **Xong** trên một ghi chú.
+- Vuốt hoạt động giống hệt khi thẻ đang hiện chuỗi trò chuyện của nó.
+- Vuốt ngược lại để đặt ghi chú sang một bên, nhấn nút còn lại duy nhất của thẻ, hoặc mở trình đơn phía trên các mũi tên khi thẻ có nhiều hơn một nút khác hoặc có lựa chọn màu đỏ.
+- Chỉ riêng thao tác vuốt không bao giờ nhấn một lựa chọn màu đỏ, một lựa chọn cần trả lời trên máy tính của bạn, một hành động Bí mật, hay lựa chọn mặc định khi còn câu hỏi bắt buộc chưa trả lời.
+- Một dải đánh dấu trượt ra từ phía sau thẻ và nêu tên lựa chọn trước khi bạn thả tay; khi một lần vuốt không thể quyết định, lý do hiện ở đầu màn hình thay cho các thẻ chuyển trang.
+- **Hoàn tác** giữ câu trả lời vừa vuốt trên điện thoại của bạn trong 4 giây trước khi gửi.
+
+Khi **Vuốt để quyết định** đang bật, hãy dùng các mũi tên bên dưới thẻ hoặc trình đơn số đếm để chuyển giữa các thẻ mà không trả lời chúng.
 
 ## Mở tệp của thẻ {#open-a-cards-files}
 
@@ -107,6 +131,18 @@ Khi có từ năm tệp trở lên, thẻ hiển thị ba tệp đầu; **Hiện
 Sau đó tệp mở trong trình xem của điện thoại, nơi **Chia sẻ** gửi tệp sang ứng dụng khác, sang Tệp hoặc, với ảnh hay video, sang Ảnh.
 Điện thoại chỉ giữ tệp trong khi trình xem đang hiển thị nó.
 Một thẻ cũ bạn đã trả lời vẫn giữ các hàng tệp như phiên bản mới nhất của nó, để bạn có thể mở lại tệp sau này.
+Bảng hiển thị cho bạn một tệp, chẳng hạn một báo cáo nó đã lấy về, cũng làm như vậy: nhấn nút của nó, chẳng hạn **Show**, tệp sẽ được lấy từ máy tính với **Hủy** bên dưới bảng, rồi mở trong trình xem của điện thoại với **Chia sẻ**.
+
+## Tệp của một tác vụ ở một nơi {#a-tasks-files-in-one-place}
+
+Trong thẻ của một tác vụ, **Tệp** đứng sau **Thẻ** và gom mọi tệp, ảnh, bản ghi và đoạn âm thanh trên các thẻ của tác vụ, mỗi thứ một lần, kèm số lượng bên cạnh.
+Chúng nằm dưới thẻ mà chúng đến từ đó, thẻ mới nhất trước; chạm vào tiêu đề của một thẻ để hiện thẻ đó.
+**Mở** một tệp như trên thẻ của nó, chạm vào một ảnh để lướt qua mọi ảnh của tác vụ, chạm vào một bản ghi để phát, và nhấn **Nghe** để nghe một đoạn âm thanh.
+
+## Thời gian của một tác vụ đã đi đâu {#where-a-tasks-time-went}
+
+Trong thẻ của một tác vụ, **Dòng thời gian** đứng sau **Thông tin** và cho thấy thời gian của tác vụ đã đi đâu, từ lúc được tạo đến lúc đóng, hoặc đến bây giờ.
+Mỗi làn (Đang làm, Các kiểm tra, Rà soát, Đang chờ bạn, Đang xếp hàng, Gộp và Không có ghi nhận) hiện các khoảng của nó trên cùng một đồng hồ kèm tổng; chạm vào một làn để liệt kê các khoảng của nó.
 
 ## Chủ đề riêng của điện thoại {#your-phones-own-theme}
 
@@ -179,6 +215,10 @@ Xem [Cập nhật và gỡ bỏ Infinitary](/vi/update-and-remove/#your-other-co
 
 Điện thoại cần máy tính của bạn đang thức, với Infinitary đang mở.
 Nếu không liên lạc được với máy tính, điện thoại báo “Máy tính của bạn đang ngoài tầm với. Hãy kiểm tra xem Infinitary có đang mở và cả hai thiết bị có dùng chung mạng không.”
+
+Nếu máy tính của bạn giờ trả lời ở một địa chỉ khác, chẳng hạn sau khi thuyền phó của bạn chuyển đi, hãy mở Cài đặt của điện thoại, chạm **Máy tính của bạn** và dùng **Kết nối ở địa chỉ khác**: nhập địa chỉ rồi chạm **Thử**.
+Điện thoại chỉ giữ địa chỉ nếu máy tính của bạn trả lời ở đó bằng chính khóa của nó, rồi kết nối ở đó.
+Trước khi thuyền phó của bạn chuyển sang máy tính khác, điện thoại cũng kiểm tra xem nó có liên lạc được với máy tính đó không, như các thiết bị khác của bạn.
 
 Khi bật thông báo, điện thoại hiển thị một thông báo cho mỗi thẻ mới, ngay cả khi Infinitary đang đóng trên điện thoại.
 Khi bạn đang ở một máy tính hiển thị thuyền phó, điện thoại giữ im lặng; các thẻ đến trong lúc đó sẽ tới điện thoại khi bạn rời đi, sau năm phút không dùng bàn phím hay chuột hoặc ngay khi màn hình khóa, còn thẻ bạn đã xem ở đó sẽ không bao giờ tới.

@@ -1,5 +1,6 @@
 import { englishOf, said } from "@shared/i18n/said";
 import type { Batches } from "../batches/batches";
+import { loopNotePlain } from "../batches/line";
 import { BATCH_WAITING_WORDS, type Forge } from "../forge";
 import { numberLabel } from "./changeContext";
 import type { MergeAttempt, MergeGuard } from "./changeMerge";
@@ -33,6 +34,16 @@ export function batchPlaceAttempt(
       },
     };
   }
+  if (place?.state === "waiting" && place.loop) {
+    const note = loopNotePlain(place.loop);
+    return {
+      ok: false,
+      // i18n-exempt: served to the crewmate in the merge answer, stays English
+      text: `Cannot merge yet: ${note}. The change stays in line until that loop breaks, then goes in this project's next batch.`,
+      plain: note,
+      stop: "queue",
+    };
+  }
   if (place?.state === "waiting")
     return {
       ok: false,
@@ -59,7 +70,7 @@ export function batchPlaceAttempt(
   if (place?.state === "left-out" && place.ahead)
     return {
       ok: false,
-      text: `Cannot merge yet: the change was left out of its batch because ${place.reason}. Nothing can be done yet, since the default branch does not hold that change; the merge goes on once that batch merges or that change leaves it.`,
+      text: `Cannot merge yet: the change was left out of its batch because ${place.reason}. Nothing can be done yet, since the branch work goes into does not hold that change; the merge goes on once that batch merges or that change leaves it.`,
       plain: place.reason,
       stop: "queue",
     };
