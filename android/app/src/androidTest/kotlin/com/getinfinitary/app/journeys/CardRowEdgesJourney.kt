@@ -25,40 +25,40 @@ class CardRowEdgesJourney : SampleHomeJourney() {
     @Test
     fun testCardRowEdges() {
         openSample()
-        verifyEdges(photo, "the sample opened")
+        verifyEdges(photoCard, "the sample opened")
 
         compose.onNodeWithTag("next-card").performClick()
-        verifyEdges(friday, "the next chevron")
+        verifyEdges(fridayCard, "the next chevron")
         compose.onNodeWithTag("next-card").performClick()
-        verifyEdges(swap, "the next chevron")
+        verifyEdges(swapCard, "the next chevron")
         // A chevron goes round past the last card, as the Mac's arrows do.
         compose.onNodeWithTag("next-card").performClick()
-        verifyEdges(photo, "the next chevron past the last card")
+        verifyEdges(photoCard, "the next chevron past the last card")
         compose.onNodeWithTag("previous-card").performClick()
-        verifyEdges(swap, "the previous chevron before the first card")
+        verifyEdges(swapCard, "the previous chevron before the first card")
 
         // A swipe left brings the next card, which goes round to the first.
         compose.onNodeWithTag("card-row").performTouchInput {
             swipe(Offset(width * 0.8f, height * 0.5f), Offset(width * 0.1f, height * 0.5f), durationMillis = 300)
         }
-        verifyEdges(photo, "a swipe left")
+        verifyEdges(photoCard, "a swipe left")
 
         // Ctrl+Shift+] and Meta+Shift+[ turn one page each.
         key(KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
-        verifyEdges(friday, "Ctrl+Shift+]")
+        verifyEdges(fridayCard, "Ctrl+Shift+]")
         key(KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.META_META_ON or KeyEvent.META_SHIFT_ON)
-        verifyEdges(photo, "Meta+Shift+[")
+        verifyEdges(photoCard, "Meta+Shift+[")
 
         // A pick from the count's menu shows the card with no slide.
         compose.onNodeWithTag("card-count").performClick()
         compose.onNodeWithTag("card-menu-sample-swap").performClick()
-        verifyEdges(swap, "a pick from the menu")
+        verifyEdges(swapCard, "a pick from the menu")
     }
 
     /** The row has come to rest on `shown`, which is the only card drawn, and the edges beside it stand as tall as it does, within a pixel. */
     private fun verifyEdges(shown: String, after: String) {
         waitFor("the row to rest on $shown after $after") {
-            exists(hasTestTag(shown)) && listOf(photo, friday, swap).filter { it != shown }.none { exists(hasTestTag(it)) }
+            exists(hasTestTag(shown)) && listOf(photoCard, fridayCard, swapCard).filter { it != shown }.none { exists(hasTestTag(it)) }
         }
         compose.waitForIdle()
         val frame = compose.onNodeWithTag("card-shown-frame").fetchSemanticsNode().size.height

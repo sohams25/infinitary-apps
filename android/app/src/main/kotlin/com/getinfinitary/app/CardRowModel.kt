@@ -2,11 +2,9 @@ package com.getinfinitary.app
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneCardRing
@@ -16,6 +14,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.min
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+
+/** The gap between two cards in the row, in dp, which leaves a neighbour's edge showing in the stage's side margin. */
+internal val CARD_GAP = PhoneTheme.space2.value.toDouble()
 
 /**
  * Where the row of cards stands while a finger or a page turn moves it (the iPhone's `PhoneCardRow`). The cards read it
@@ -74,7 +77,7 @@ internal class CardRowModel(
     val shown: PhoneCard? get() = cards.getOrNull(index)
     private val rowIndex: Int get() = base?.let { id -> cards.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: index
     val slots: List<PhoneCardRing.Slot> get() = PhoneCardRing.slots(rowIndex, cards.size, ringSide)
-    private val step get() = row.width + GAP
+    private val step get() = row.width + CARD_GAP
     private val room get() = cards.size > 1
 
     /** Shows a card with the row still, as a pick from the count's menu or the stack's own rule does. */
@@ -211,8 +214,6 @@ internal class CardRowModel(
     }
 
     private companion object {
-        /** The row's gap between two cards, which is how much of a neighbour's edge shows in the stage's side margin. */
-        val GAP = PhoneTheme.space2.value.toDouble()
         const val FIRST_FRAME = 1.0 / 60
         const val LONGEST_FRAME = 1.0 / 30
     }

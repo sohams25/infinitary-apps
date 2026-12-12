@@ -36,16 +36,13 @@ class PhoneTouchTrail(val landing: Sample, private val decide: Double) {
     val travelY: Double get() = latest.y - landing.y
 
     /**
-     * How far the finger has gone past its first `decide` dp, which decide the gesture and move nothing: the travel less
-     * `decide` toward the sample that first passed them, and nothing until one has.
+     * How far the finger has gone sideways past its first `decide` dp, which decide the gesture and move nothing: the
+     * travel less `decide` toward the sample that first passed them, and nothing until one has.
      */
-    val dragX: Double get() = drag { it.x - landing.x }
-    val dragY: Double get() = drag { it.y - landing.y }
-
-    private fun drag(axis: (Sample) -> Double): Double {
-        val first = passed ?: return 0.0
-        val reach = hypot(first.x - landing.x, first.y - landing.y)
-        val travel = axis(latest)
-        return if (reach > 0) travel - decide * axis(first) / reach else travel
-    }
+    val dragX: Double
+        get() {
+            val first = passed ?: return 0.0
+            val reach = hypot(first.x - landing.x, first.y - landing.y)
+            return if (reach > 0) travelX - decide * (first.x - landing.x) / reach else travelX
+        }
 }

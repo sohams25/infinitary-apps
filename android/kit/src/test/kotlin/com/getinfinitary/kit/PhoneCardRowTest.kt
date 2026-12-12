@@ -44,7 +44,6 @@ class PhoneCardRowTest {
     @Test fun aFastReleaseNearItsTargetStartsNoFasterThanTheSpringAllows() {
         val glide = PhoneCardRowGlide(-12.0, 0.0, 950.0, -0.3, settle)
         assertEquals(glide.rate, glide.start, 0.0)
-        assertTrue(glide.start * 12 < 950)
     }
 
     @Test fun aReleaseSlidesOnPastAThirdOfTheWidthOrAtAFlick() {

@@ -34,7 +34,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,12 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -65,9 +65,10 @@ import com.getinfinitary.kit.PhoneCardRowMotion
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneNewCards
 import com.getinfinitary.kit.PhoneSession
-import com.getinfinitary.kit.PhoneSwipeRule
 import com.getinfinitary.kit.flag
 import com.getinfinitary.kit.get
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 /**
  * What Home's row offers the workspace's keys while it is on screen: Ctrl or Meta with Shift and [ or ] turn one page,
@@ -80,6 +81,8 @@ internal class CardPaging {
 
     fun clear() { previous = null; next = null; fresh = null }
 }
+
+private class Placed { var coordinates: LayoutCoordinates? = null }
 
 /** The stage as it stood when the row last drew, which the stack's departure and arrival rules read the change against. */
 private class PreviousStage(var ids: List<String>, var held: Set<String>)
@@ -152,14 +155,16 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
     DisposableEffect(paging) { onDispose { paging.clear() } }
 
     val density = LocalDensity.current.density
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    // Where the row sits in the window, which a body's claimed controls are measured in.
+    val placed = remember { Placed() }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(
             Modifier.weight(1f).widthIn(max = 576.dp).fillMaxWidth().clipToBounds().testTag("card-row")
+                .onGloballyPositioned { placed.coordinates = it }
                 .phoneSwipe(
-                    PhoneSwipeRule.row,
                     // Typing a reply keeps the card where it is until the keyboard closes.
                     allowed = { !typing },
-                    claimed = { at -> CardBody.claimedAt(at.x, at.y) },
+                    claimed = { at -> placed.coordinates?.localToWindow(at)?.let { CardBody.claimedAt(it.x, it.y) } == true },
                     began = model::began, moved = model::swiped, ended = model::released,
                 ),
         ) {
@@ -178,7 +183,7 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                             // A side card is no card to a screen reader or a search: only its edge is.
                             .then(if (beside) Modifier.clearAndSetSemantics { testTag = "card-edge" } else Modifier)
                             .graphicsLayer {
-                                translationX = ((slot.slot * (row.width + GAP) + row.offset) * density).toFloat()
+                                translationX = ((slot.slot * (row.width + CARD_GAP) + row.offset) * density).toFloat()
                                 rotationZ = PhoneCardRowMotion.leaning(row.lean, card.id, row.grabbed).toFloat()
                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                 alpha = ((if (isShown) 1 - row.dim else 1.0) * row.fade).toFloat()
@@ -199,15 +204,14 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                 )
             }
         }
-        if (stage.size > 1) CardPager(model, stage, unshown.size, ::showNew)
+        if (stage.size > 1) CardPager(model, stage, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew)
     }
 }
 
 /** The gutter on each side of the row: a neighbour's edge shows in what the gap leaves of it. */
 private val EDGE = PhoneTheme.space4
-private val GAP = PhoneTheme.space2.value.toDouble()
 
-/** The pager under the row: the chevrons, which go round and carry a dot toward unread cards, the count and its menu of titles, and "N new". */
+/** The pager under the row: the chevrons, which go round and carry a dot toward unread cards, the count and its menu of titles, and "N new", whose `fresh` count is 0 while it has nothing left to show. */
 @Composable
 private fun CardPager(model: CardRowModel, stack: List<PhoneCard>, fresh: Int, onNew: () -> Unit) {
     val palette = LocalPalette.current

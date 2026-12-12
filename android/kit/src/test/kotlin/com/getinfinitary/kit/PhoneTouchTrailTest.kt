@@ -67,7 +67,7 @@ class PhoneTouchTrailTest {
                     assertTrue(
                         "${swipe.name}, events ending $ends, after the one ending $end: travel ${trail.travelX}, rest ${trail.rested}, drag ${trail.dragX}",
                         abs(trail.travelX - (newest.x - swipe.landing.x)) < 1e-9 && trail.travelY == 0.0 &&
-                            abs(trail.rested - rest) < 1e-9 && abs(trail.dragX - drag) < 1e-9 && trail.dragY == 0.0,
+                            abs(trail.rested - rest) < 1e-9 && abs(trail.dragX - drag) < 1e-9,
                     )
                     from = end
                 }

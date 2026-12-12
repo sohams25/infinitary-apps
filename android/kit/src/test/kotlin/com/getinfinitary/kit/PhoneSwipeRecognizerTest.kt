@@ -11,7 +11,7 @@ import org.junit.Test
  */
 class PhoneSwipeRecognizerTest {
     private fun sample(x: Double, y: Double, time: Double) = PhoneTouchTrail.Sample(x, y, time)
-    private fun recognizer(claimed: Boolean = false) = PhoneSwipeRecognizer(PhoneSwipeRule.row, sample(200.0, 300.0, 10.0), claimed)
+    private fun recognizer(claimed: Boolean = false) = PhoneSwipeRecognizer(sample(200.0, 300.0, 10.0), claimed)
 
     @Test fun aSidewaysDragBeginsOnceItPassesTenDpAndMovesNothingBefore() {
         val swipe = recognizer()
@@ -41,7 +41,7 @@ class PhoneSwipeRecognizerTest {
         val heard = iosFixture("PhoneCardRowSwipes.json")["swipes"].list.first { it["name"].text == "slow drag, main thread held" }
         val landing = heard["landing"].list.map { it.numeric!! }
         val all = heard["events"].list.flatMap { it.list }.map { sample(it.list[0].numeric!!, 0.0, it.list[1].numeric!!) }
-        val swipe = PhoneSwipeRecognizer(PhoneSwipeRule.row, sample(landing[0], 0.0, landing[1]), false)
+        val swipe = PhoneSwipeRecognizer(sample(landing[0], 0.0, landing[1]), false)
         assertEquals(PhoneSwipeRecognizer.State.Swiping, swipe.follow(all, 1))
         assertEquals(-153.6, swipe.drag, 1e-9)
     }

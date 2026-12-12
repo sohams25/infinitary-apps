@@ -31,13 +31,13 @@ class CardsNewJourney : SampleHomeJourney() {
 
         // A press shows the first new card in the stack's order, once the shown card's body has drawn.
         compose.onNodeWithTag("card-new").performClick()
-        waitFor("the friday card shown by N new") { exists(hasTestTag(friday)) && !exists(hasTestTag(photo)) }
+        waitFor("the friday card shown by N new") { exists(hasTestTag(fridayCard)) && !exists(hasTestTag(photoCard)) }
         // The Mac's chord for the next new card does what a press does.
         waitFor("N new still offering the third card") { exists(hasTestTag("card-new")) }
         key(KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON or KeyEvent.META_ALT_ON)
-        waitFor("the swap card shown by the chord") { exists(hasTestTag(swap)) && !exists(hasTestTag(friday)) }
+        waitFor("the swap card shown by the chord") { exists(hasTestTag(swapCard)) && !exists(hasTestTag(fridayCard)) }
         // Every new card has been shown once: N new goes away rather than going round again.
         waitFor("N new to go away") { !exists(hasTestTag("card-new")) }
-        assertFalse("The row did not go round again", exists(hasTestTag(photo)))
+        assertFalse("The row did not go round again", exists(hasTestTag(photoCard)))
     }
 }

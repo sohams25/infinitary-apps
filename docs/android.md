@@ -121,6 +121,22 @@ The `sample` part (`SampleJourney`) drives it from the first screen, by keys, th
 
 Home is the row of cards: one card shown with its neighbours' edges beside it and a pager under it.
 Each card's body runs the generated card runtime in its own Android System WebView page, served from the app's assets with no network; the card shown keeps its page, and its neighbours keep theirs only on a phone whose memory class is 192 MB or more.
+The row is a ring (`CardRow`, `CardRowModel`; the iPhone's `PhoneCards`): past the last card comes the first and before the first the last, and with two cards the other sits on the side the last move came from.
+While the row is still, a card beside the shown one is its plain edge, as tall as the shown card, so a screen reader or a search finds one card; a swipe's start builds the cards beside it as real panes, and once the row rests they are plain edges again.
+A sideways swipe anywhere on the shown card, outside its body's own controls, moves the row with the finger.
+The first 10 dp decide: travel at least 1.5 times as far sideways as up or down swipes, and anything else is the card's scroller's; a finger that rests half a second before it moves selects text, and two fingers never swipe.
+`PhoneSwipeRecognizer` decides it from the touch's own samples (`PhoneTouchTrail`), so a swipe the app hears late, all at once after a busy moment, still moves the row as far as the finger went, and `Modifier.phoneSwipe` is the recognizer as a modifier, which Swipe to decide builds its throw on.
+Every card leans about its own foot: the one the finger took up to 3 degrees at the slide-on point and every other card two thirds as far.
+Letting go past 35 percent of the card's width, or faster than 500 dp a second, slides to the next card, and anything less glides back.
+The count changes the moment the finger lifts and the row glides the rest of the way on a spring with no bounce that starts at the finger's speed and settles over the page time (`PhoneCardRowGlide`); a late frame slows the glide for that frame and never makes it jump.
+A swipe past the first or last card goes round, and with one card the row moves 30 percent as far as the finger and glides back.
+The swipe waits while the keyboard is up, and the chevrons still change cards.
+A body tells the app where its own sideways controls sit, so a swipe starting on one stays the body's: a script injected into every frame of the card's page reports the rectangles of sliders, canvases, draggable elements, elements whose `touch-action` keeps sideways panning or whose cursor grabs, and sideways scrollers (`CardBody.claimedAt`).
+A System WebView that cannot inject the script reports none.
+The pager's chevrons go round past either end and are never greyed out while two or more cards are on Home; a dot on a chevron says a new card lies that way, and the count's menu lists the cards' titles and shows the one picked with no slide.
+"N new" shows each new card besides the shown one once, in the stack's order, and goes away once it has shown them all rather than going round again; before it goes it comes back once to each card it passed before that card's body drew (`PhoneNewCards`).
+Under Remove animations (an animator duration scale of 0) the row stays still: the shown card dims and the chevron on the side the finger heads to brightens as the finger moves, and a page turn shows the new row without sliding.
+When the shown card leaves the stack the card that comes up is the Mac's choice, the first unread card, else the one after it, else the one before (`PhoneCardDeparture`); a card marked `holdsPlace` comes forward unless a text box holds the keyboard.
 A card's choices sit at its foot, the default last at the trailing edge, wrapping onto another line when they do not fit, and a label wider than the row wraps inside its button; a live note has only its one button, Done or Got it.
 While a required question in the body has no answer, the default is drawn muted, a faint hairline with muted words, and a press on it says to answer each required question first.
 A choice, a note's button, a reply and Put aside are shown at the tap, as on the iPhone: the card leaves the row before the computer answers, and a refusal brings it back with the computer's words in the change notice.
@@ -281,6 +297,8 @@ A connection that ends while the update is saving or restarting is the restart: 
 | Ctrl+1, Ctrl+2, Ctrl+3 | Home, Tasks, Activity |
 | Ctrl+Shift+F | Search Tasks |
 | Ctrl+Shift+P | The project filter |
+| Ctrl+Shift+[ and Ctrl+Shift+] | The previous and next card, going round past either end |
+| Ctrl+Alt+Shift+] | The next new card |
 | Ctrl+, | Settings |
 | Ctrl+I | Your computer |
 | Ctrl+Enter | Send the message box or the Steer box |
@@ -442,9 +460,9 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `project-filter-cards` | `testProjectFilterCards` | Phase 1 |
 | `tasks-rest` | `testTasksRestAtWorkingsEnd` | Phase 1 |
 | `scene-drift` | `testFirstMateStaysWhereDraggedAfterCards` | Phase 1 |
-| `cards-new` | `testNewCardsWalk` | Phase 1 |
+| `cards-new` | `testNewCardsWalk` | `CardsNewJourney` |
 | `cards-reader` | `testReaderCardUnsafeLine` | Phase 1 |
-| `cards-edges` | `testCardRowEdges` | Phase 1 |
+| `cards-edges` | `testCardRowEdges` | `CardRowEdgesJourney` |
 | `cards-swipe` | `testCardsSwipeToDecide` | Phase 3 |
 | `cards-place` | `testThreadKeepsItsPlace` | Phase 1 |
 | `cards-notes` | `testCardNotes` | Phase 1 |

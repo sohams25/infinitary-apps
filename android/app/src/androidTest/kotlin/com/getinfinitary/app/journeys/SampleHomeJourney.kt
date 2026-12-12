@@ -14,8 +14,9 @@ import com.getinfinitary.app.MainActivity
 import org.junit.Rule
 
 /**
- * What the journeys that run in the sample share: a launched app with no computer joined, opened onto the sample's three
- * cards (docs/android.md, "The sample"), and the waits and hardware keys a journey reads the screen with.
+ * What the journeys that run in the sample share: a launched app with no computer joined, which the emulator starts with
+ * the app's data cleared, the sample's three cards (docs/android.md, "The sample"), and the waits and hardware keys a
+ * journey reads the screen with.
  */
 abstract class SampleHomeJourney {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -23,14 +24,16 @@ abstract class SampleHomeJourney {
     protected val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
 
     /** The sample's cards in the stack's order, by the test tag of the card each one draws. */
-    protected val photo = "card-sample-photo"
-    protected val friday = "card-sample-friday"
-    protected val swap = "card-sample-swap"
+    protected val photoCard = "card-sample-photo"
+    protected val fridayCard = "card-sample-friday"
+    protected val swapCard = "card-sample-swap"
 
     protected fun openSample() {
         compose.onNodeWithTag("open-sample").performClick()
-        waitFor("the sample's photo card") { exists(hasTestTag(photo)) }
+        waitFor("the sample's photo card") { exists(hasTestTag(photoCard)) }
     }
+
+    protected fun isFocused() = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Focused, true)
 
     protected fun exists(matcher: SemanticsMatcher): Boolean =
         compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
