@@ -29,7 +29,9 @@ class PhoneApp : Application() {
         PhoneFormats.skeletons = { skeleton, locale -> android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton) }
         saved = PreferencesSaved(this)
         appearance = PhoneAppearance(saved)
-        home = PhoneHome(this, MainScope(), packageManager.getPackageInfo(packageName, 0).versionName) {
+        val scope = MainScope()
+        CardFileStore.clearLeftovers(this, scope)
+        home = PhoneHome(this, scope, packageManager.getPackageInfo(packageName, 0).versionName) {
             saved.read(PhoneHome.ASKED_NOTIFICATIONS) != null
         }
         val store = GlanceStore(this)

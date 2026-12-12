@@ -27,12 +27,14 @@ import com.getinfinitary.kit.get
 import com.getinfinitary.kit.list
 import com.getinfinitary.kit.numeric
 import com.getinfinitary.kit.text
+import com.getinfinitary.kit.whole
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +42,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.util.Base64
@@ -88,6 +91,9 @@ class CardBody(
     }
 
     private val main = Handler(Looper.getMainLooper())
+    /** The asks that wait on the page's own answer, by the token the page sends back. */
+    private val waiting = mutableMapOf<Int, CompletableDeferred<JsonElement>>()
+    private var nextToken = 0
     private val pages = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
     private var closed = false
     /** The asset and data reads in flight, which closing the body stops. */
@@ -134,12 +140,30 @@ class CardBody(
     }
 
     fun close() {
+        if (closed) return
         closed = true
         seen -= this
         loading.cancel()
+        // An ask still waiting hears no answer, as its doc says, rather than its caller being cancelled.
+        waiting.values.forEach { it.complete(JsonNull) }
         main.removeCallbacksAndMessages(null)
         stopLoading()
         destroy()
+    }
+
+    /**
+     * Runs a call the page answers with a promise, such as `window.phoneCard.collect()`, and waits up to `wait` for what it
+     * resolved; null when it rejects or never answers. The wait is native, since the page's own timer stops with its process.
+     */
+    internal suspend fun asked(call: String, wait: Long = ASK_MS): JsonElement? {
+        val token = ++nextToken
+        val answer = CompletableDeferred<JsonElement>()
+        waiting[token] = answer
+        evaluateJavascript(
+            "$call.then(function(v){return window.webkit.messageHandlers.cardHost.postMessage({type:'answered',token:$token,value:v})}," +
+                "function(){return window.webkit.messageHandlers.cardHost.postMessage({type:'answered',token:$token})})", null,
+        )
+        return try { withTimeoutOrNull(wait) { answer.await() }?.takeUnless { it is JsonNull } } finally { waiting.remove(token) }
     }
 
     /** Lets the card's draft go of this body; set by whoever attached it. */
@@ -260,6 +284,7 @@ class CardBody(
                     }
                 }
             }
+            "answered" -> { payload["token"].whole?.let { waiting[it]?.complete(payload["value"] ?: JsonNull) }; answer(null) }
             "pong", "mounted", "questioned", "annotation-idle", "point-exit" -> answer(null)
             // Live reads and notes on a card arrive with the screens that show them.
             else -> answer(null, PhoneMessages.`phoneCardWebCannotDo`())
@@ -287,6 +312,8 @@ class CardBody(
 
     companion object {
         const val ORIGIN = "https://appassets.androidplatform.net"
+        /** How long an ask waits on the page by default. */
+        const val ASK_MS = 4_000L
         private val SOUND = Regex("^app-frame://media/[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.(m4a|mp3|wav)$")
 
         /**
