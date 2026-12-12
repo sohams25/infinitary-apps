@@ -98,7 +98,8 @@ The cover is a second host of the same body, with no choices, draft or sound, op
 A recording plays in its sheet with Android's media player from memory, writing nothing to disk.
 A sound clip plays in the strip under the body (Play, Pause or Replay, a seek slider and the time), pauses when the app leaves the screen, and stops when its card leaves the front or can no longer be answered.
 A proof log opens in a sheet of its own, in the mono face and selectable, drawn in blocks of whole lines so a half-megabyte log scrolls.
-Home says Out of reach and Catching up as the iPhone does, and gives one soft haptic when the computer accepts a footer choice, a note's button or a reply, or comes back after Out of reach; a choice made inside a card's body plays none.
+Home says Out of reach and Catching up as the iPhone does.
+The app gives one soft haptic when the computer accepts a footer choice, a note's button, a reply, a message from the message box or a change from a task's record, or comes back after Out of reach, on whichever tab is shown; a choice made inside a card's body plays none, and neither does a refusal.
 A trip away keeps the connection for 30 seconds after the app's last window stops (`PhoneSession.AWAY_KEEP_MS`), about the background time iOS gives the iPhone app (`docs/ios.md`, INF-1528), so a short trip comes back in reach on the same connection with what changed meanwhile already read, and a longer one closes it and catches up on the return.
 The app counts its windows' starts and stops (`PhoneOnScreen`), since Android can start a window made again, such as a relaunch over the shown one, before the old one stops; only the last stop sends the connection away.
 
@@ -106,6 +107,8 @@ The app counts its windows' starts and stops (`PhoneOnScreen`), since Android ca
 
 The bar's strip is Material 3's connected button group: Home, Tasks and Activity, each an icon with its name read aloud.
 On a compact window the strip switches the screen; on a wide one (`PhoneLayout.wide`) Home stays on the right and a sidebar on the left holds Tasks or Activity.
+A tab, once opened, stays as it was left while another shows (`KeptTabs`): Tasks keeps its scroll, search and folds, Activity its place, and Home its card pages, which are never built again for a switch; the tab coming in fades in over `--dur-fade`.
+A card on a hidden Home is not the front card: it is not marked seen and plays no sound.
 Tasks draws the kit's `PhoneTaskList` sections with their marks, words and wait lines, a search that also reads older closed work from the computer, and the tag row; Backlog and Done fold.
 An urgent, high or low open or active task adds the Mac's priority mark between the status mark and the key (`TaskPriorityMark`, read by `PhoneTaskList.priority` as the Mac's `taskPriorityMarkOf` reads it), and its word ends the row's spoken label.
 The board follows the computer's deltas (`PhoneBoard.applying`) and reads it whole again past a gap; closed rows are read only when Done is opened, a search runs or a closed task's key is pressed.
@@ -117,7 +120,8 @@ Its top row is the Mac's status pill, then the pill's reason, the priority mark 
 Timeline draws the detail read's `time` (`PhoneTaskTime`) as the iPhone's does: one row per lane on one shared track with its total, and a press on a lane lists its stretches; a home that sends no `time` shows no Timeline tab.
 Info folds the captain's words, why the task was filed and why it has no plan under the goal, shows its tags, and closes the crewmate, branch and policies in a More row.
 Its bar offers Drop, Dismiss and the next step (Start, Try again, Continue, Start again, Show the card or Done), and the Crewmate tab shows the transcript, Stop and the Steer box with photos.
-Predictive back draws the record following the gesture and closes it when the gesture commits.
+The record slides in over the list from the trailing edge over `--dur-med` on `--ease-out`, and out the same way, leaving the list where it was.
+Predictive back draws the record following the gesture and closes it when the gesture commits; a Settings page and the camera screen follow the gesture the same way, and sheets follow it as Material 3 draws them.
 The Files tab waits for files on cards in Phase 2.
 Activity lists the computer's lines, newest at the bottom, follows new lines while the reader is at the bottom, and opens a line's summary or its task's record.
 The project filter (`PhoneProjectFocus`) narrows Tasks, Activity and Home's cards to one project, lights that project's crew in the scene and dims the rest, is saved on the phone per computer, and says how many tasks wait elsewhere.
@@ -138,6 +142,7 @@ A computer from before the Conversation answers no read, so the last turn stands
 ### Settings
 
 Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, and the app's version.
+A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
 Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
 
@@ -194,6 +199,7 @@ A view cannot blur a `SurfaceView`'s pixels, so over the crew scene the scene's 
 Home also draws the solid panel while it keeps a card body taller than the GPU's largest texture (`PhoneGpu`): the frost draws the screen under it in an offscreen layer, where Android cannot fit such a WebView and ends the app.
 Both looks are pictured in the checks.
 The app keeps Infinitary's own tokens, fonts and color themes and does not use Dynamic Color; the design skill's `components/devices/PhoneView.prompt.md` gains an Android section before the first screen is built.
+Every control shows its press as a ripple in the theme's text color, inside the control's own shape, so a press reads on the dark themes as well as the light.
 
 ## Quality without a phone of our own
 

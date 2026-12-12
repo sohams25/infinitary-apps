@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-feel",
+      "reason": "Makes the Android app's tabs, task record, Settings pages, presses, back gesture and haptics feel smoother and adds frame-timing journeys with budgets; no Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}
