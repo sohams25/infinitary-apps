@@ -159,6 +159,14 @@ class PinnedTransport(private val pin: String, private val phone: PhoneIdentity,
         return JoinedMac(addresses = link.routes, pin = link.pin, deviceId = id, name = link.computer)
     }
 
+    /** Whether the computer answers at `address`: the pinned, non-mutating `GET /connection` a join sends first, which opens no session. */
+    suspend fun answers(address: String): Boolean = try {
+        execute(Request.Builder().url(JoinLink.url(address, PhoneContract.connectionPath)).build()).use { it.code == 426 }
+    } catch (error: Exception) {
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        false
+    }
+
     /** Opens the computer's WebSocket at `address`; returns once the pinned TLS, the phone's key and the upgrade passed. */
     suspend fun socket(address: String): PhoneSocket {
         val socket = OkHttpPhoneSocket(PhoneContract.maxFrameBytes)

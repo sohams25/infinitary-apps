@@ -418,6 +418,49 @@ class PhoneSessionTest {
     }
 
     /**
+     * Card notifications (`docs/android.md`, "Card notifications"): the phone in the background raises what the computer's
+     * own notification would show. A card that arrives is news once the Notifications switch reads on, and the card's
+     * leaving the stage says its notification has nothing left to say.
+     */
+    @Test fun aCardThatArrivesIsNewsForANotificationAndItsLeavingWithdrawsIt() = runTest {
+        val h = harness()
+        val computer = h.switched(on = true)
+        val heard = mutableListOf<PhoneCardNews>()
+        backgroundScope.launch { h.session.news.collect { heard += it } }
+        h.session.start()
+        runCurrent()
+        h.welcome(computer, 0, "reload")
+        h.answer(computer)
+        assertTrue("The first read's cards are learned, not announced", heard.isEmpty())
+
+        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(home.list + lights))
+        runCurrent()
+        h.answer(computer)
+        assertEquals(listOf("c-lights"), heard.flatMap { it.notices }.map { it.cardId })
+        assertEquals("Note", heard.flatMap { it.notices }.single().title)
+
+        computer.frame("t" to "push", "seq" to 2, "channel" to "inf:cards", "payload" to home.list.let(::JsonArray))
+        runCurrent()
+        assertEquals(listOf("c-lights"), heard.last().gone)
+    }
+
+    /** With the computer's Notifications switch off, a card that arrives is no news, as no push would be sent. */
+    @Test fun aCardThatArrivesWhileNotificationsAreOffIsNoNews() = runTest {
+        val h = harness()
+        val computer = h.switched(on = false)
+        val heard = mutableListOf<PhoneCardNews>()
+        backgroundScope.launch { h.session.news.collect { heard += it } }
+        h.session.start()
+        runCurrent()
+        h.welcome(computer, 0, "reload")
+        h.answer(computer)
+        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(home.list + lights))
+        runCurrent()
+        h.answer(computer)
+        assertTrue(heard.flatMap { it.notices }.isEmpty())
+    }
+
+    /**
      * A card's picture asked while the first reads are still out waits for In reach instead of failing for good, and
      * one a reconnect fails is asked again on the next reach, as the iPhone's card files are (`docs/ios.md`, "Cards").
      */
