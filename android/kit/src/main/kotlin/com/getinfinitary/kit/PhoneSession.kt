@@ -196,6 +196,14 @@ class PhoneSession(
     /** The computer works out the person's own themes for the phone (`own-themes-worked`). */
     val homeWorksOwnThemes: StateFlow<Boolean> = _homeWorksOwnThemes.asStateFlow()
 
+    private var homeGroupsCrew = false
+    private val _crewGrouping = MutableStateFlow("computer")
+    /** How the computer's crew animation groups the crew (`crew-grouping`), as the iPhone's scene reads it. */
+    val crewGrouping: StateFlow<String> = _crewGrouping.asStateFlow()
+    private val _sceneGeneration = MutableStateFlow(0)
+    /** Counts welcomes: each new connection seats the crew scene afresh, as the iPhone's `sceneGeneration` does. */
+    val sceneGeneration: StateFlow<Int> = _sceneGeneration.asStateFlow()
+
     private fun refreshChangesOff() { _changesOff.value = changeRefusal; _canMessage.value = canChange || messagesWhileReading }
 
     /** The words a refused change says: changes are off while the computer is out of reach or lets this phone only read. */
@@ -599,6 +607,9 @@ class PhoneSession(
         homeTakesSceneLevel = PhoneContract.androidSystem in changes && PhoneContract.phoneSceneLevel in changes
         _homeTakesPictureSets.value = PhoneContract.pictureSets in changes
         _homeWorksOwnThemes.value = PhoneContract.ownThemesWorked in changes
+        homeGroupsCrew = PhoneContract.crewGrouping in changes
+        if (!homeGroupsCrew) _crewGrouping.value = "computer"
+        _sceneGeneration.value += 1
         setContact(PhoneReach.Reaching)
         // A replay brings every push the phone missed, so what it holds is current once the replay is read; only reads a
         // cut left unanswered go again, unawaited. A change whose result was lost still waits on the full reads.
@@ -684,6 +695,10 @@ class PhoneSession(
                     saw(PhoneSnapshot.Thread(id, payload), show = !holding)
                 }
                 channel == "inf:event" && payload != null -> event(payload, replayed, holding, socket)
+                // The look, pushed whole whenever a screen changes it; a computer that lists the change always names
+                // its grouping's absence.
+                channel == "inf:shell:preferences" && homeGroupsCrew && payload != null ->
+                    _crewGrouping.value = payload["appearance"]["crewGrouping"].text ?: "computer"
                 channel == "inf:computers:presence" && sceneObservations -> PhoneComputerPresence.list(payload)?.let { list ->
                     if (holding) held?.computers = list else _computers.value = list
                     if (!replayed && !holding) supersede(PhoneRequest.`computers`.raw)
@@ -761,6 +776,7 @@ class PhoneSession(
             reaches += 1
             wakeReachWaiters()
             readDrafts()
+            readCrewGrouping()
             handUsage()
             serving?.let { address ->
                 val preferred = PhoneAddresses.preferred(_mac.value.addresses + address).take(25)
@@ -1108,6 +1124,15 @@ class PhoneSession(
         _cards.value = emptyList(); _threads.value = emptyMap(); _taskBoard.value = null; _computers.value = emptyList(); _intents.value = emptyList(); _feed.value = null; _lastTurn.value = null
     }
 
+    /** Reads the computer's crew grouping at each return to reach; a look push carries each later change. */
+    private fun readCrewGrouping() {
+        if (!homeGroupsCrew || contact != PhoneReach.InReach) return
+        scope.launch {
+            val grouping = runCatching { read(PhoneRequest.`crewGrouping`.raw) }.getOrNull()?.get("grouping").text ?: return@launch
+            if (homeGroupsCrew) _crewGrouping.value = grouping
+        }
+    }
+
     private fun readDrafts() {
         if (!homeKeepsDrafts || contact != PhoneReach.InReach) return
         scope.launch {
@@ -1181,7 +1206,7 @@ class PhoneSession(
         val HELLO_CHANGES = listOf(
             PhoneContract.frameParts, PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts,
             PhoneContract.cardAnsweredByCrewmate, PhoneContract.catchUpShown, PhoneContract.removalNotice,
-            PhoneContract.planStepsInBody,
+            PhoneContract.planStepsInBody, PhoneContract.crewGrouping,
         )
 
         /** Plain words to the first mate, the one change a computer that hears them takes from a phone reading only. */

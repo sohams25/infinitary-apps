@@ -325,6 +325,32 @@ class PhoneSessionTest {
     }
 
     /**
+     * The crew scene groups the crew as the computer's Appearance says, as the iPhone's does (`PhoneCrewScene`): the
+     * grouping is read once the phone is in reach and follows each look push; a computer without `crew-grouping`
+     * groups by computer.
+     */
+    @Test fun theCrewGroupingFollowsTheComputersLook() = runTest {
+        val h = harness()
+        val computer = Computer(mapOf(PhoneRequest.`crewGrouping`.raw to PhoneJson.obj("grouping" to JsonPrimitive("project"))))
+        h.computers += computer; h.dials += { computer }
+        h.session.start()
+        runCurrent()
+        assertTrue("The hello lists crew-grouping, so the computer's look carries it",
+            computer.sent.first()["changes"].list.any { it.text == PhoneContract.crewGrouping })
+        computer.welcome(0, "reload", changes = listOf(PhoneContract.crewGrouping)); runCurrent()
+        h.answer(computer)
+        h.answer(computer)
+        assertEquals("project", h.session.crewGrouping.value)
+
+        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:shell:preferences", "payload" to mapOf("appearance" to mapOf("theme" to "dark")))
+        runCurrent()
+        assertEquals("A look without a grouping groups by computer", "computer", h.session.crewGrouping.value)
+        computer.frame("t" to "push", "seq" to 2, "channel" to "inf:shell:preferences", "payload" to mapOf("appearance" to mapOf("crewGrouping" to "project")))
+        runCurrent()
+        assertEquals("project", h.session.crewGrouping.value)
+    }
+
+    /**
      * The desktop takes `inf:cards:seen-update` as card, lifecycle and update (src/shared/channels/cards.ts); the live
      * proof showed it refusing any other shape. A sighting it refuses leaves the card new and says nothing, as on the
      * iPhone.
