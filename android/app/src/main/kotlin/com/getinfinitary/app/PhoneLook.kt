@@ -1,6 +1,7 @@
 package com.getinfinitary.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -80,7 +81,11 @@ fun PhoneScheme(palette: PhonePalette, dark: Boolean, colorTheme: JsonElement = 
             surfaceContainerLow = palette.panel, surfaceContainerHighest = palette.raised,
         )
     }
-    CompositionLocalProvider(LocalPalette provides palette, LocalDark provides dark, LocalColorTheme provides colorTheme) {
+    // Every press ripple is drawn in the content color, which is black unless a Surface says otherwise: on a dark panel
+    // that is no press at all.
+    CompositionLocalProvider(
+        LocalPalette provides palette, LocalDark provides dark, LocalColorTheme provides colorTheme, LocalContentColor provides palette.text,
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

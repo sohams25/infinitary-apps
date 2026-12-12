@@ -127,7 +127,7 @@ fun JoinScreen(home: PhoneHome) {
             )
             Spacer(Modifier.size(PhoneTheme.space3))
             Column(
-                Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(PhoneTheme.cardRadius))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.panel)
                     .border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius)),
             ) {
                 WayIn(PhoneIcons.scan, PhoneMessages.`phoneJoinScanTitle`(), PhoneMessages.`phoneJoinScanLine`(), "join-scan") { scanning = true }
@@ -137,7 +137,7 @@ fun JoinScreen(home: PhoneHome) {
             Spacer(Modifier.size(PhoneTheme.space3))
             // The sample: made-up work the app's own views draw, to look around before any computer is joined.
             Column(
-                Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(PhoneTheme.cardRadius))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.panel)
                     .border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius)),
             ) {
                 WayIn(PhoneIcons.card, PhoneMessages.`phoneSampleOpenTitle`(), PhoneMessages.`phoneSampleOpenLine`(), "open-sample", enabled = !joining, onPress = home::openSample)
