@@ -252,8 +252,7 @@ private fun ScanScreen(onCode: (String) -> Unit, onPaste: () -> Unit, onClose: (
         if (!allowed && !asked) ask.launch(Manifest.permission.CAMERA)
         onDispose {}
     }
-    androidx.activity.compose.BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize().background(palette.background)) {
+    Box(Modifier.fillMaxSize().followingBack(onBack = onClose).background(palette.background)) {
         if (allowed) CameraPreview(onCode)
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(PhoneTheme.space4), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(PhoneMessages.`phoneJoinScanTitle`(), style = PhoneFonts.headline, color = palette.text)
