@@ -5,8 +5,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
-import com.getinfinitary.benchmark.TestHome.clearStage
-import com.getinfinitary.benchmark.TestHome.join
+import com.getinfinitary.benchmark.TestHomeSteps.clearStage
+import com.getinfinitary.benchmark.TestHomeSteps.join
+import com.getinfinitary.testhome.TestHome
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,7 +22,7 @@ class BaselineProfileGenerator {
 
     @Test fun generate() {
         TestHome.require()
-        rule.collect(packageName = TestHome.PACKAGE, includeInStartupProfile = true) {
+        rule.collect(packageName = TestHomeSteps.PACKAGE, includeInStartupProfile = true) {
             pressHome()
             startActivityAndWait()
             join()

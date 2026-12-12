@@ -33,6 +33,9 @@ android {
 
     buildFeatures { compose = true }
 
+    // The test home's controls, shared with the Macrobenchmark journeys.
+    sourceSets.getByName("androidTest").kotlin.srcDir("../test-home")
+
     signingConfigs {
         if (uploadKeystore.isPresent) {
             create("upload") {
@@ -133,6 +136,7 @@ dependencies {
     // The journeys that drive the app's screens, such as the sample's.
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
-    // The journeys that read the notification shade and press Home, outside the app's own window.
+    // The journeys that read the notification shade and press Home, and a card's body, a web page whose words only
+    // the accessibility tree reads, all outside the app's own Compose tree.
     androidTestImplementation(libs.uiautomator)
 }
