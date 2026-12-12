@@ -24,7 +24,7 @@ A phone that still has the earlier app installed keeps it beside upstream's app,
 - A new upstream release comes in by merging its tag into `main` (`git fetch upstream --tags`, then merge `vX.Y.Z` on a branch and open a pull request on the fork). Never rebase `main`.
 - The fork merges pull requests with merge commits only: a squash would drop upstream's history from `main`.
 - Before folding a fix in, check that upstream's `main` has not fixed the same thing already.
-- Fix branches still open upstream: `inf/fix-linux-relaunch-pkexec` (upstream pull request #824) and `inf/upstream-got-it-after-typed-line` (upstream pull request #827).
+- Fix branches still open upstream: `inf/open-upstream-pr-linux-update-password-prompt-4a49` (upstream pull request #824) and `inf/upstream-got-it-after-typed-line` (upstream pull request #827).
 - The contribution rules cap open pull requests per account and ask for an issue discussion before a large change (`CONTRIBUTING.md`), so Android work goes upstream as one combined pull request when it is ready, in the maintainer's shape: rebased on upstream's `main`, raised at Careful rigor with its review record, the contributor agreement sentence and release notes under `release-notes/changes/`.
 - That pull request leaves out this page, its pointer line in `AGENTS.md` and `release-notes/changes/fork-crew-guide.json`, which exist only for the fork.
 
