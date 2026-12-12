@@ -31,7 +31,7 @@ A phone that still has the earlier app installed keeps it beside upstream's app,
 ## Building and testing the Android app
 
 Install the toolchain inside your task's temporary folder, never the home folder: point `ANDROID_HOME`, `ANDROID_USER_HOME`, `ANDROID_AVD_HOME` and `GRADLE_USER_HOME` there, and name the SDK in `android/local.properties` as `sdk.dir`.
-It needs JDK 17 or later (CI uses 21) and, through `sdkmanager`, `platform-tools`, `emulator`, `platforms;android-37.2` and `build-tools;36.0.0`; `docs/android-build.md`, "Versions", says why the compile level is 37.2.
+It needs JDK 17 or later (CI uses 21) and, through `sdkmanager`, `cmdline-tools;latest` (an older `avdmanager` has no `pixel_10_pro` profile), `platform-tools`, `emulator`, `platforms;android-37.2` and `build-tools;36.0.0`; `docs/android-build.md`, "Versions", says why the compile level is 37.2.
 
 From `android/`, `./gradlew :kit:build :app:testDebugUnitTest :app:assembleDebug` builds both modules, runs the JVM tests on Robolectric with no emulator, and builds the debug APK at `app/build/outputs/apk/debug/app-debug.apk`.
 
