@@ -153,8 +153,6 @@ class PhoneCard private constructor(val value: JsonObject) {
 
         fun list(value: JsonElement): List<PhoneCard> = (value as? JsonArray ?: throw PhoneError.InvalidReply).map(::read)
 
-        fun canSendReply(text: String): Boolean = text.isNotBlank() && text.length <= PhoneLimits.reply
-
         /**
          * A plan card's Critique (#426): its press starts a critique and leaves the card up for its choice, so it is
          * never the card's answer and the card stays on the stage (`PhoneSession.pressInPlace`), as the Mac keeps it.

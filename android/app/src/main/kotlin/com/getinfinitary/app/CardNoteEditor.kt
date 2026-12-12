@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -54,7 +53,6 @@ import com.getinfinitary.kit.text
 fun CardNoteEditor(
     pick: CardNotePick,
     onComment: (String) -> Unit,
-    onFocus: (Boolean) -> Unit,
     onQueue: (send: Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,7 +81,7 @@ fun CardNoteEditor(
                 textStyle = PhoneFonts.callout.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), maxLines = 4,
                 // Return queues, as the Mac's Enter does; the keyboard's own action is the same.
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onQueue(false) }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { onFocus(it.isFocused) }.testTag("note-comment")
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("note-comment")
                     .semantics { contentDescription = PhoneCardWords.noteCommentLabel }
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

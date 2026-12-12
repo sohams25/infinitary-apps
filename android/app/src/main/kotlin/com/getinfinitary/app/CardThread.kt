@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -243,21 +244,18 @@ private fun Settings(rows: List<Pair<String, String>>) {
 private fun SentNotes(notes: List<JsonElement>, onReveal: (suspend (JsonElement) -> CardBody.NoteReveal)?) {
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
-    val results = remember { mutableMapOf<Int, CardBody.NoteReveal>() }
-    var shown by remember { mutableStateOf(0) }
+    val results = remember { mutableStateMapOf<Int, CardBody.NoteReveal>() }
     Column(verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
         notes.forEachIndexed { index, note ->
             NoteRow(note, queued = false, commentLines = null, label = { text ->
                 Text(text, style = PhoneFonts.caption, color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 32.dp).then(if (onReveal != null) Modifier.clickable { scope.launch { results[index] = onReveal(note); shown++ } } else Modifier).padding(vertical = 6.dp)
+                    .heightIn(min = 32.dp).then(if (onReveal != null) Modifier.clickable { scope.launch { results[index] = onReveal(note) } } else Modifier).padding(vertical = 6.dp)
                     .testTag("thread-note"))
             }) {
-                shown.let {
-                    when (results[index]) {
-                        CardBody.NoteReveal.Missing -> Text(PhoneCardWords.staleNote, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.testTag("thread-note-status"))
-                        CardBody.NoteReveal.Unavailable -> Text(PhoneCardWords.unavailableNote, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.testTag("thread-note-status"))
-                        else -> {}
-                    }
+                when (results[index]) {
+                    CardBody.NoteReveal.Missing -> Text(PhoneCardWords.staleNote, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.testTag("thread-note-status"))
+                    CardBody.NoteReveal.Unavailable -> Text(PhoneCardWords.unavailableNote, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.testTag("thread-note-status"))
+                    else -> {}
                 }
             }
         }

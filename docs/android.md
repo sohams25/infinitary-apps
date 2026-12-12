@@ -498,7 +498,7 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-reader` | `testReaderCardUnsafeLine` | Phase 1 |
 | `cards-edges` | `testCardRowEdges` | `CardRowEdgesJourney` |
 | `cards-swipe` | `testCardsSwipeToDecide` | Phase 3 |
-| `cards-place` | `testThreadKeepsItsPlace` | Phase 1 |
+| `cards-place` | `testThreadKeepsItsPlace` | `CardsPlaceJourney` |
 | `cards-notes` | `testCardNotes` | Phase 1 |
 | `cards-diagram` | `testCardDiagramCover` | `CardsDiagramJourney` |
 | `cards-secret` | `testSecretAskKeptFromPhone` | Phase 2 |

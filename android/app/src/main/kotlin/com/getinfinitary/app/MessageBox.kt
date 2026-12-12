@@ -1,8 +1,5 @@
 package com.getinfinitary.app
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -47,7 +44,6 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,7 +78,6 @@ private const val READING_MS = 15_000L
 @Composable
 fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, frosted: Boolean, over: OverScene?, openConversation: () -> Unit) {
     val palette = LocalPalette.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lastTurn by session.lastTurn.collectAsState()
     val busy by session.firstmateBusy.collectAsState()
@@ -93,7 +88,6 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
     var text by draft.text
     val photos = draft.photos
     var problem by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf<String?>(null) }
 
     val turn = remember(lastTurn) { lastTurn?.let { runCatching { PhoneLastTurn.read(it) }.getOrNull() } }
@@ -101,18 +95,8 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
     var sentFrom by remember { mutableStateOf<TurnMark?>(null) }
     LaunchedEffect(lastTurn) { if (sending != null && TurnMark.of(lastTurn) != sentFrom) sending = null }
 
-    val picker = rememberLauncherForActivityResult(
-        // The picker takes no fewer than two; one more than the room left is weighed and refused like any other.
-        PhonePictureBudget.selectionLimit(photos.map { it.data.size }, sets)
-            ?.let { ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, it)) } ?: ActivityResultContracts.PickMultipleVisualMedia(),
-    ) { picked ->
-        if (picked.isEmpty()) return@rememberLauncherForActivityResult
-        scope.launch {
-            loading = true
-            problem = addPickedPhotos(context.contentResolver, picked, { photos }, { photos.add(it) }, sets, PhoneMessages.`phoneComposerPhotoFailed`())
-            loading = false
-        }
-    }
+    val picker = rememberPhotoPicker(photos, sets, PhoneMessages.`phoneComposerPhotoFailed`()) { problem = it }
+    val loading = picker.loading
 
     val field = remember { FocusRequester() }
     var typing by draft.typing
@@ -169,7 +153,7 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
                 // Always drawn, as the iPhone's is, and only turned off while changes are: the box keeps one height
                 // and its words one place whether or not the computer is in reach.
                 IconButton(
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onClick = picker::open,
                     enabled = canChange && !loading && PhonePictureBudget.hasRoom(photos.map { it.data.size }, sets),
                     modifier = Modifier.size(44.dp).alpha(if (canChange) 1f else 0.35f).testTag("photos-button")
                         .semantics { contentDescription = PhoneMessages.`phoneComposerPhotos`() },

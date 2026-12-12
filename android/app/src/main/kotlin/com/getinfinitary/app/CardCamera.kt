@@ -7,7 +7,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -24,19 +27,20 @@ import kotlinx.coroutines.launch
 @Composable
 fun rememberReplyCamera(onPhoto: suspend (Uri) -> Unit, onDenied: () -> Unit, scope: kotlinx.coroutines.CoroutineScope): () -> Unit {
     val context = LocalContext.current
-    val pending = remember { arrayOfNulls<File>(1) }
+    // The photo's file outlives the window, which Android may make again while the camera app is in front.
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val taken = rememberUpdatedState(onPhoto)
     val denied = rememberUpdatedState(onDenied)
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { done ->
-        val file = pending[0] ?: return@rememberLauncherForActivityResult
-        pending[0] = null
+        val file = pending?.let(::File) ?: return@rememberLauncherForActivityResult
+        pending = null
         if (!done) { file.delete(); return@rememberLauncherForActivityResult }
         scope.launch { try { taken.value(photoUri(context, file)) } finally { file.delete() } }
     }
     fun start() {
         // The card files' folder, which the one provider shares and the app empties at each start.
         val file = File(File(context.cacheDir, "card-files/reply-photos").apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
-        pending[0] = file
+        pending = file.path
         take.launch(photoUri(context, file))
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) start() else denied.value() }

@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -73,7 +72,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
@@ -344,7 +342,6 @@ internal fun CardPage(
     val replyTyping = replyFocused && keyboardUp && (reply.isNotBlank() || photos.isNotEmpty())
     var pointAt by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<CardNotePick?>(null) }
-    var noteFocused by remember { mutableStateOf(false) }
     val failures = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(replyFocused && shown) { if (!card.isPast) drafts.typing(card.id, replyFocused && shown) }
@@ -448,13 +445,18 @@ internal fun CardPage(
         }
     }
 
-    val canSendReply = refusal == null && !busy && reply.length <= PhoneLimits.reply && (reply.isNotBlank() || photos.isNotEmpty() || notes.isNotEmpty())
+    // Photos from the library or the camera join the field, each weighed against the budget as the message box weighs them.
+    val sets by session.homeTakesPictureSets.collectAsState()
+    val picker = rememberPhotoPicker(photos, sets, PhoneMessages.`phoneCardsPhotoNotAdded`()) { problem = it }
+    /** Whether the field's words, photos and notes can go as a reply; `queue` is read at the press, which a note just queued has changed. */
+    fun replyFits(queue: List<JsonElement>) = refusal == null && !busy && reply.length <= PhoneLimits.reply && (reply.isNotBlank() || photos.isNotEmpty() || queue.isNotEmpty())
 
     fun send() {
-        if (!canSendReply) return
-        val text = reply.trim()
         // Every queued note goes with the words and photos as one reply.
-        val held = CardHeld(photos.toList(), drafts.notes.value[card.id].orEmpty())
+        val queue = drafts.notes.value[card.id].orEmpty()
+        if (!replyFits(queue) || picker.loading) return
+        val text = reply.trim()
+        val held = CardHeld(photos.toList(), queue)
         val payload = mutableMapOf("text" to JsonPrimitive(text) as JsonElement, "answers" to JsonArray(answersOf(reading, text)))
         held.addTo(payload)
         val before = PhoneIntentLedger.captainMessages(threads[card.id])
@@ -528,20 +530,7 @@ internal fun CardPage(
         pane.turned = back
     }
 
-    // Photos from the library or the camera join the field, each weighed against the budget as the message box weighs them.
-    val sets by session.homeTakesPictureSets.collectAsState()
-    var loading by remember { mutableStateOf(false) }
-    suspend fun addPhotos(uris: List<android.net.Uri>) {
-        loading = true
-        problem = addPickedPhotos(context.contentResolver, uris, { photos }, { photos.add(it) }, sets, PhoneMessages.`phoneCardsPhotoNotAdded`())
-        loading = false
-    }
-    val library = rememberLauncherForActivityResult(
-        PhonePictureBudget.selectionLimit(photos.map { it.data.size }, sets)
-            ?.let { ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, it)) } ?: ActivityResultContracts.PickMultipleVisualMedia(),
-    ) { picked -> if (picked.isNotEmpty()) scope.launch { addPhotos(picked) } }
-    val openLibrary = { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-    val camera = rememberReplyCamera({ addPhotos(listOf(it)) }, { problem = PhoneMessages.`phoneJoinCameraNotAllowed`() }, scope)
+    val camera = rememberReplyCamera({ picker.add(listOf(it)) }, { problem = PhoneMessages.`phoneJoinCameraNotAllowed`() }, scope)
 
     // A note's part in the body: lit there, and the card's scroller brings it into view.
     suspend fun showPart(top: Float, height: Float) = bodySpot.showBodyPart(top.toDouble(), height.toDouble(), density)
@@ -576,11 +565,11 @@ internal fun CardPage(
                 drafts.note(card.id, notes.filterNot { PhoneCardNotes.same(it, gone) }); failures.remove(PhoneCardNotes.id(gone))
             })
             CardReplyField(
-                words = reply, photos = photos, refusal = refusal, canSend = canSendReply, takesNotes = takesNotes, pointAt = pointAt,
+                words = reply, photos = photos, refusal = refusal, canSend = replyFits(notes) && !picker.loading, takesNotes = takesNotes, pointAt = pointAt,
                 typing = replyTyping, focusing = pendingFocus == (side == "back"),
                 onWords = { drafts.type(card.id, it); problem = null },
                 onFocus = { replyFocused = it }, onFocused = { pendingFocus = null },
-                onRemovePhoto = { photos.remove(it) }, onLibrary = openLibrary, onCamera = camera,
+                onRemovePhoto = { photos.remove(it) }, onLibrary = picker::open, onCamera = camera,
                 onPointAt = { pointAt = !pointAt }, onSend = ::send,
             )
         }
@@ -690,7 +679,7 @@ internal fun CardPage(
                 ) }
                 pick?.let { open ->
                     CardNoteEditor(
-                        open, onComment = { pick = open.copy(comment = it) }, onFocus = { noteFocused = it }, onQueue = ::queueNote, onCancel = { pick = null },
+                        open, onComment = { pick = open.copy(comment = it) }, onQueue = ::queueNote, onCancel = { pick = null },
                         modifier = Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(0, (open.bottom * density).toInt() + (8 * density).toInt()) }
                             .onSizeChanged { editorHeight = it.height },
                     )
