@@ -9,13 +9,13 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.layout.onSizeChanged
@@ -96,7 +96,6 @@ import com.getinfinitary.kit.PhoneDraftSync
 import com.getinfinitary.kit.PhoneError
 import com.getinfinitary.kit.PhoneIntent
 import com.getinfinitary.kit.PhoneIntentLedger
-import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneReach
 import com.getinfinitary.kit.PhoneSession
@@ -532,12 +531,10 @@ internal fun CardPage(
 
     val camera = rememberReplyCamera({ picker.add(listOf(it)) }, { problem = PhoneMessages.`phoneJoinCameraNotAllowed`() }, scope)
 
-    // A note's part in the body: lit there, and the card's scroller brings it into view.
-    suspend fun showPart(top: Float, height: Float) = bodySpot.showBodyPart(top.toDouble(), height.toDouble(), density)
     suspend fun revealNote(note: JsonElement): CardBody.NoteReveal {
         pane.turned = false
         val body = drawnBody.get() ?: return CardBody.NoteReveal.Unavailable
-        return body.reveal(note).also { if (it is CardBody.NoteReveal.Revealed) showPart(it.top, it.height) }
+        return body.reveal(note).also { if (it is CardBody.NoteReveal.Revealed) bodySpot.showBodyPart(it.top.toDouble(), it.height.toDouble(), density) }
     }
     fun queueNote(sendToo: Boolean) {
         val picked = pick ?: return
@@ -683,7 +680,7 @@ internal fun CardPage(
                         modifier = Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(0, (open.bottom * density).toInt() + (8 * density).toInt()) }
                             .onSizeChanged { editorHeight = it.height },
                     )
-                    LaunchedEffect(open.note) { showPart(open.top, open.bottom - open.top) }
+                    LaunchedEffect(open.note) { bodySpot.showBodyPart(open.top.toDouble(), (open.bottom - open.top).toDouble(), density) }
                 }
             }
             if (merges) AfterMerge(card.captainSteps(), card.afterMerge, merges = true)
