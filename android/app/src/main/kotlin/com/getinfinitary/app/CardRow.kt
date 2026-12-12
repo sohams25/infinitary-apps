@@ -132,6 +132,9 @@ internal fun CardRow(
     }
     val row = model.row
     LaunchedEffect(ids) { model.restacked(ids) }
+    // Each card's side, read count and field photos outlive its pane, which a revision or a swipe builds again.
+    val panes = remember { mutableMapOf<String, CardPaneState>() }
+    LaunchedEffect(ids) { panes.keys.retainAll(ids.toSet()) }
     // A card another screen showed, such as a Tasks row's, turns Home to it; one brought back at the tap joins the stage a moment later.
     val command by session.shownCard.collectAsState()
     val commanded = command?.let { it.card in ids } == true
@@ -195,7 +198,7 @@ internal fun CardRow(
                             },
                     ) {
                         CardPage(
-                            session, card, shown = isShown && atRest,
+                            session, card, panes.getOrPut(card.id) { CardPaneState() }, shown = isShown && atRest,
                             keepsBody = isShown || neighbours || card.id in model.built, bodies, paging, openTask,
                         )
                     }
@@ -263,7 +266,7 @@ private fun Chevron(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 
 /** Under Reduce Motion the row stays still: the shown card dims and a chevron brightens as the finger moves, and a page turn fades in. */
 @Composable
-private fun rememberReduceMotion(): Boolean {
+internal fun rememberReduceMotion(): Boolean {
     val context = LocalContext.current
     fun off() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     var reduce by remember { mutableStateOf(off()) }

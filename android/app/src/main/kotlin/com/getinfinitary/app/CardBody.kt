@@ -5,6 +5,9 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -104,6 +107,12 @@ class CardBody(
         fun facts(markup: String?) {}
         /** The body's own Enter on a question moved to another one. */
         fun questioned(step: Step) {}
+        /** The captain picked a part of the body, or selected words, to note; `box` is where it sits in the body's own units. */
+        fun annotate(note: JsonElement, box: NoteBox) {}
+        /** A pick the body made while it was not asked to, so the card tells it how the notes stand again. */
+        fun annotationIdle() {}
+        /** The body left Point at on its own, as the Mac's does. */
+        fun pointExit() {}
     }
 
     /** The reads a crewmate card's body may subscribe to (`docs/ui-plugins.md`, "A card's reads"), and what it hears of the computer. */
@@ -118,6 +127,16 @@ class CardBody(
         data class Moved(val top: Double, val height: Double) : Step
         data object End : Step
         data object None : Step
+    }
+
+    /** Where a picked part or the selected words sit in the body, in CSS pixels, which are dp in the body's view. */
+    data class NoteBox(val top: Float, val bottom: Float, val left: Float, val right: Float)
+
+    /** Where a note's part sits in the body, or why it cannot show. */
+    sealed interface NoteReveal {
+        data class Revealed(val top: Float, val height: Float) : NoteReveal
+        data object Missing : NoteReveal
+        data object Unavailable : NoteReveal
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -143,6 +162,9 @@ class CardBody(
             main.postDelayed(this, PhoneCardWatchdog.LOOK_MS)
         }
     }
+
+    /** The card takes notes, so the selection's menu offers Annotate beside Copy. */
+    var annotates = false
 
     /** Where the body's own sideways controls sit, which a swipe starting there leaves to the body (`claimedAt`). */
     @Volatile private var claims = PhoneCardClaims.none
@@ -235,6 +257,54 @@ class CardBody(
         // Before it is ready the page takes the whole fill, the mount's answers with every one that arrived since.
         evaluateJavascript("window.phoneCard?.fill(${PhoneJson.write(if (ready) answers else fill)})", null)
         return ready
+    }
+
+    /** Tells the body how the notes stand, which it lights: Point at, every queued note and the one being written. It never hears a comment. */
+    fun annotate(mode: Boolean, queued: List<JsonElement>, current: JsonElement?, clearsSelection: Boolean = false) {
+        if (closed || !ready) return
+        val state = mutableMapOf<String, JsonElement>("mode" to JsonPrimitive(mode), "queued" to JsonArray(queued))
+        if (clearsSelection) state["clear"] = JsonPrimitive(true)
+        current?.let { state["current"] = it }
+        evaluateJavascript("window.phoneCard.annotate(${PhoneJson.write(JsonObject(state))})", null)
+    }
+
+    /** The selection menu's Annotate: the frame reads the words selected now. */
+    private fun annotateSelection() {
+        if (closed || !ready || !annotates) return
+        evaluateJavascript("window.phoneCard?.annotateSelection()", null)
+    }
+
+    /** Lights a note's part or words in the body and says where they sit, in the body's own units. */
+    suspend fun reveal(note: JsonElement): NoteReveal {
+        if (closed || !ready) return NoteReveal.Unavailable
+        val result = asked("window.phoneCard.reveal(${PhoneJson.write(note)})")
+        val top = result["top"].numeric
+        val height = result["height"].numeric
+        return when {
+            result.text == "missing" -> NoteReveal.Missing
+            top != null && height != null -> NoteReveal.Revealed(top.toFloat(), height.toFloat())
+            else -> NoteReveal.Unavailable
+        }
+    }
+
+    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? {
+        if (!annotates || callback == null) return super.startActionMode(callback, type)
+        return super.startActionMode(object : ActionMode.Callback2() {
+            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                val made = callback.onCreateActionMode(mode, menu)
+                menu.add(Menu.NONE, ANNOTATE_ID, Menu.CATEGORY_SECONDARY, PhoneCardWords.annotate)
+                return made
+            }
+            override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = callback.onPrepareActionMode(mode, menu)
+            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                if (item.itemId != ANNOTATE_ID) return callback.onActionItemClicked(mode, item)
+                annotateSelection(); mode.finish(); return true
+            }
+            override fun onDestroyActionMode(mode: ActionMode) = callback.onDestroyActionMode(mode)
+            override fun onGetContentRect(mode: ActionMode, view: android.view.View, outRect: android.graphics.Rect) {
+                (callback as? ActionMode.Callback2)?.onGetContentRect(mode, view, outRect) ?: super.onGetContentRect(mode, view, outRect)
+            }
+        }, type)
     }
 
     private fun mount() {
@@ -428,8 +498,17 @@ class CardBody(
                 }
             }
             "questioned" -> { events.questioned(stepOf(payload["where"])); answer(null) }
-            "annotation-idle", "point-exit" -> answer(null)
-            // Notes on a card arrive with the screens that show them.
+            "annotate" -> {
+                val box = payload["box"]
+                val note = payload["note"]
+                val top = box["top"].numeric; val bottom = box["bottom"].numeric; val left = box["left"].numeric; val right = box["right"].numeric
+                if (!annotates || covering != null || note["key"].text == null || top == null || bottom == null || left == null || right == null) {
+                    return answer(null, PhoneMessages.`phoneCardWebCannotDo`())
+                }
+                events.annotate(note!!, NoteBox(top.toFloat(), bottom.toFloat(), left.toFloat(), right.toFloat())); answer(null)
+            }
+            "annotation-idle" -> { events.annotationIdle(); answer(null) }
+            "point-exit" -> { events.pointExit(); answer(null) }
             else -> answer(null, PhoneMessages.`phoneCardWebCannotDo`())
         }
     }
@@ -457,6 +536,7 @@ class CardBody(
         const val ORIGIN = "https://appassets.androidplatform.net"
         /** How long an ask waits on the page by default. */
         const val ASK_MS = 4_000L
+        private const val ANNOTATE_ID = 0x1ADD
         private val SOUND = Regex("^app-frame://media/[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.(m4a|mp3|wav)$")
 
         /**

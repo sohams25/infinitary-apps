@@ -213,6 +213,9 @@ class PhoneSession(
     private val _homeTakesPictureSets = MutableStateFlow(false)
     /** The computer takes a message's pictures up to a whole set's size (`message-picture-sets`), not one each. */
     val homeTakesPictureSets: StateFlow<Boolean> = _homeTakesPictureSets.asStateFlow()
+    private val _homeTakesChoiceAttachments = MutableStateFlow(false)
+    /** The computer takes a card's photos and queued notes with a choice (`choice-attachments`, `PhoneChoiceCarry`). */
+    val homeTakesChoiceAttachments: StateFlow<Boolean> = _homeTakesChoiceAttachments.asStateFlow()
     private val _homeWorksOwnThemes = MutableStateFlow(false)
     /** The computer works out the person's own themes for the phone (`own-themes-worked`). */
     val homeWorksOwnThemes: StateFlow<Boolean> = _homeWorksOwnThemes.asStateFlow()
@@ -688,6 +691,7 @@ class PhoneSession(
         servesPanels = folded || PhonePanelRequest.change in changes
         if (catchUp == "reload") resyncOnReach = true
         _homeTakesPictureSets.value = PhoneContract.pictureSets in changes
+        _homeTakesChoiceAttachments.value = PhoneContract.choiceAttachments in changes
         _homeWorksOwnThemes.value = PhoneContract.ownThemesWorked in changes
         homeGroupsCrew = PhoneContract.crewGrouping in changes
         if (!homeGroupsCrew) _crewGrouping.value = "computer"
@@ -1421,7 +1425,8 @@ class PhoneSession(
 
         /** The contract changes this phone understands, which the computer reads in its hello. */
         val HELLO_CHANGES = listOf(
-            PhoneContract.frameParts, PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts,
+            PhoneContract.frameParts, PhoneContract.cardAnnotations, PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts,
+            PhoneContract.choiceAttachments,
             PhoneContract.cardAnsweredByCrewmate, PhoneContract.catchUpShown, PhoneContract.removalNotice,
             PhoneContract.planStepsInBody, PhoneContract.crewGrouping, PhoneContract.pastCardFiles, PhoneGoogleWords.signInReturn, PhoneSecrets.CHANGE,
             PhoneContract.automationSeveralTimes, PhoneContract.projectFileRules,
