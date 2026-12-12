@@ -1,0 +1,57 @@
+package com.getinfinitary.app.journeys
+
+import android.app.Instrumentation
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
+import com.getinfinitary.app.MainActivity
+import org.junit.Rule
+
+/**
+ * What the journeys that run in the sample share: a launched app with no computer joined, opened onto the sample's three
+ * cards (docs/android.md, "The sample"), and the waits and hardware keys a journey reads the screen with.
+ */
+abstract class SampleHomeJourney {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    protected val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    /** The sample's cards in the stack's order, by the test tag of the card each one draws. */
+    protected val photo = "card-sample-photo"
+    protected val friday = "card-sample-friday"
+    protected val swap = "card-sample-swap"
+
+    protected fun openSample() {
+        compose.onNodeWithTag("open-sample").performClick()
+        waitFor("the sample's photo card") { exists(hasTestTag(photo)) }
+    }
+
+    protected fun exists(matcher: SemanticsMatcher): Boolean =
+        compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun waitFor(what: String, condition: () -> Boolean) {
+        try {
+            compose.waitUntil(WAIT_MS, condition)
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError("Waited for $what", error)
+        }
+    }
+
+    /** One key pressed on a hardware keyboard, through the system's input path to the focused window. */
+    protected fun key(code: Int, meta: Int = 0) {
+        val now = SystemClock.uptimeMillis()
+        instrumentation.sendKeySync(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+        instrumentation.sendKeySync(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, meta))
+        compose.waitForIdle()
+    }
+
+    private companion object {
+        const val WAIT_MS = 15_000L
+    }
+}
