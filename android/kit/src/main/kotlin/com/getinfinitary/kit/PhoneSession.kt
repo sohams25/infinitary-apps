@@ -895,9 +895,12 @@ class PhoneSession(
     suspend fun change(kind: PhoneIntent.Kind, channel: PhoneCardRequest, args: List<JsonElement>, restore: (() -> Unit)? = null, taps: Boolean = false): JsonElement =
         shown(kind, channel.raw, args, restore, taps)
 
-    /** A message, a start, a stop or a steer shown at the tap, as a card's change is. */
-    suspend fun change(kind: PhoneIntent.Kind, channel: PhoneRequest, args: List<JsonElement>, restore: (() -> Unit)? = null): JsonElement =
-        shown(kind, channel.raw, args, restore, taps = false)
+    /** A message, a start, a stop or a steer shown at the tap, as a card's change is; `taps` is as above. */
+    suspend fun change(kind: PhoneIntent.Kind, channel: PhoneRequest, args: List<JsonElement>, restore: (() -> Unit)? = null, taps: Boolean = false): JsonElement =
+        shown(kind, channel.raw, args, restore, taps)
+
+    /** The soft tap for a change the phone read the computer's answer to itself, as the record's moves do. */
+    fun tap() { _taps.tryEmit(Unit) }
 
     private suspend fun shown(kind: PhoneIntent.Kind, channel: String, args: List<JsonElement>, restore: (() -> Unit)?, taps: Boolean): JsonElement {
         val id = ledger.add(kind, wall())

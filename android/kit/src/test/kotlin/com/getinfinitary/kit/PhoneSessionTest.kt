@@ -291,6 +291,40 @@ class PhoneSessionTest {
     }
 
     /**
+     * The iPhone ticks for a sent message and a steer from the record as it does for a card's choice (INF-589 item 12):
+     * once the computer accepted it, never at the tap and never for a refusal.
+     */
+    @Test fun anAcceptedMessageTapsOnceAndARefusedOneTapsNone() = runTest {
+        val h = harness()
+        val computer = h.computer()
+        h.session.start()
+        runCurrent()
+        h.welcome(computer, 0, "reload")
+        h.answer(computer)
+        var taps = 0
+        backgroundScope.launch { h.session.taps.collect { taps += 1 } }
+        runCurrent()
+
+        fun send(words: String, ok: Boolean) {
+            backgroundScope.launch {
+                runCatching {
+                    h.session.change(PhoneIntent.Kind.Send(words, null), PhoneRequest.`converse`, listOf(JsonPrimitive(words)), taps = true)
+                }
+            }
+            runCurrent()
+            assertEquals("No tap before the computer answers", 0, taps)
+            val id = computer.invokes.last()["id"].whole
+            if (ok) computer.frame("t" to "result", "id" to id, "ok" to true, "value" to null)
+            else computer.frame("t" to "result", "id" to id, "ok" to false, "error" to mapOf("message" to "Not now."))
+            runCurrent()
+        }
+        send("Count the buoys.", ok = false)
+        assertEquals("A refused message plays no tap", 0, taps)
+        send("Count the buoys.", ok = true)
+        assertEquals("An accepted message plays one tap", 1, taps)
+    }
+
+    /**
      * The desktop takes `inf:cards:seen-update` as card, lifecycle and update (src/shared/channels/cards.ts); the live
      * proof showed it refusing any other shape. A sighting it refuses leaves the card new and says nothing, as on the
      * iPhone.

@@ -167,7 +167,7 @@ fun TaskRecord(session: PhoneSession, id: String, focus: ProjectFocus, onClose: 
         busy = control; problem = null
         scope.launch {
             try {
-                session.change(kind, channel, args, restore)
+                session.change(kind, channel, args, restore, taps = true)
                 refresh(kind is PhoneIntent.Kind.Steer)
             } catch (error: CancellationException) { throw error } catch (_: Exception) {
                 // The session says why in the change notice and takes the change back.
@@ -182,7 +182,7 @@ fun TaskRecord(session: PhoneSession, id: String, focus: ProjectFocus, onClose: 
         scope.launch {
             try {
                 val answer = PhoneAnswer.read(session.change(PhoneRequest.`run`, args))
-                if (answer.ok) { dropping = false; then() } else problem = answer.text ?: PhoneMessages.`phoneTaskChangeRefused`()
+                if (answer.ok) { session.tap(); dropping = false; then() } else problem = answer.text ?: PhoneMessages.`phoneTaskChangeRefused`()
             } catch (error: CancellationException) { throw error } catch (error: Exception) { problem = error.message }
             finally { busy = null }
             refresh(false)
