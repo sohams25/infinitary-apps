@@ -154,6 +154,13 @@ The cover is a second host of the same body, with no choices, draft or sound, op
 A recording plays in its sheet with Android's media player from memory, writing nothing to disk.
 A sound clip plays in the strip under the body (Play, Pause or Replay, a seek slider and the time), pauses when the app leaves the screen, and stops when its card leaves the front or can no longer be answered.
 A proof log opens in a sheet of its own, in the mono face and selectable, drawn in blocks of whole lines so a half-megabyte log scrolls.
+A card's head is the Mac's: its kind (Decision, Note, Attention, Ended or Past), its task key, which opens the task, where it runs, its model, a revised line, and for a crewmate's card seven risk dots whose press opens a sheet naming each dimension, its level and the crewmate's why; the minus puts a live card aside, closes an ended card with the words in its field, and hides a past one.
+A merge card's facts, split off its body by the page, stand over the choices in a second read-only body (`CardBody`'s strip), and what happens after the merge, the captain's own steps first, follows its body; a card that merges nothing leads with the steps only the captain can do.
+The footer's count reads the body's picks (`1 to answer · 1 default`) between a previous and a next arrow once the body has questions (`PhoneCardWords.answersLine`): a press on the count goes to the next question with no answer and an arrow goes to the previous or next, round past either end, each bringing the question into the card's view; Ctrl+J and Ctrl+Shift+J step the same way from a hardware keyboard, and Ctrl+Shift+M puts the card in front aside.
+A card ended after the captain had seen it stays as a note with one Close button; a past card (`inf:cards:past`, read for a card that departed and on `past_card_shown`) shows its last-seen body with inert choices, the chosen one at full contrast, and the words sent with it.
+A body's `inf.subscribe` reads reach the computer only when it serves panels, only on the card read channels (`PhonePanelRequest.cardReads`), and a body hears a push on its channel while it shows and asks again when the computer comes back in reach (`PhoneSession.hearReads`).
+The host looks at a shown, loaded card's body every two seconds and pings it; three silent looks in a row stall it (`PhoneCardWatchdog`), and the card drops the body for Retry while its native choices stay.
+A card's files, open or past, show as rows with Open, folding at five into three rows and a counting row with Show all and Show fewer, and no Save all: Open reads the file from the computer a piece of 1 MB at a time (`inf:cards:file`), checks each piece and the whole against the card's sha256 (`PhoneCardFileFetch`), shows a progress bar and Cancel, then hands the copy to the system's viewer through a content provider limited to the app's cache folder; a mismatch, a refusal or Cancel removes what was written, a file over 1 GB is refused before any read, the copy goes when its rows go, and each start of the app removes the folder.
 Home says Out of reach and Catching up as the iPhone does.
 The app gives one soft haptic when the computer accepts a footer choice, a note's button, a reply, a message from the message box or a change from a task's record, or comes back after Out of reach, on whichever tab is shown; a choice made inside a card's body plays none, and neither does a refusal.
 A trip away keeps the connection for 30 seconds after the app's last window stops (`PhoneSession.AWAY_KEEP_MS`), about the background time iOS gives the iPhone app (`docs/ios.md`, INF-1528), so a short trip comes back in reach on the same connection with what changed meanwhile already read, and a longer one closes it and catches up on the return.
@@ -324,6 +331,8 @@ The Keystore and the prompt are tried on the emulators, where `adb shell lockset
 | Ctrl+Shift+P | The project filter |
 | Ctrl+Shift+[ and Ctrl+Shift+] | The previous and next card, going round past either end |
 | Ctrl+Alt+Shift+] | The next new card |
+| Ctrl+J, Ctrl+Shift+J | The next, the previous question of the card in front |
+| Ctrl+Shift+M | Put the card in front aside |
 | Ctrl+, | Settings |
 | Ctrl+I | Your computer |
 | Ctrl+Enter | Send the message box or the Steer box |
@@ -471,7 +480,7 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `task-updates-short` | `testTaskListShortListKeepsPosition` | Phase 1 |
 | `task-updates-finish-short` | `testTaskListFamilyFinishesToFit` | Phase 1 |
 | `talk-drafts` | `testDraftsAcrossHomes` | Phase 1 |
-| `cards-merge` | `testMergeCard` | Phase 1 |
+| `cards-merge` | `testMergeCard` | `CardsMergeJourney` |
 | `cards-files` | `testCardFiles` | Phase 2 |
 | `task-files` | `testTaskFiles` | Phase 2 |
 | `cards-form` | `testCardForm` | Phase 1 |
@@ -501,7 +510,7 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `keyboard-scrolling` | `testKeyboardOverScrollingCard` | Phase 1 |
 | `keyboard-ways-out` | `testKeyboardWaysOut` | Phase 1 |
 | `body-field` | `testCardBodyFieldKeyboard` | Phase 1 |
-| `card-questions` | `testCardQuestionSteps` | Phase 1 |
+| `card-questions` | `testCardQuestionSteps` | `CardQuestionsJourney` |
 | `google` | `testGoogleSignInAndOut` | `GoogleJourney` |
 | `settings-pages` | `testSettingsPages` | `SettingsPagesJourney` |
 | `languages` | `testLanguages` | Phase 1 |

@@ -245,6 +245,10 @@ fun PhoneWorkspace(
                 command && event.isShiftPressed && event.key == Key.LeftBracket && paging.previous != null -> { paging.previous?.invoke(); true }
                 command && event.isShiftPressed && event.isAltPressed && event.key == Key.RightBracket && paging.fresh != null -> { paging.fresh?.invoke(); true }
                 command && event.isShiftPressed && !event.isAltPressed && event.key == Key.RightBracket && paging.next != null -> { paging.next?.invoke(); true }
+                // The card in front steps through its questions and puts itself aside (docs/keyboard.md); a card with no
+                // question to step to leaves the key alone.
+                command && event.key == Key.J -> CardKeys.front?.step?.invoke(if (event.isShiftPressed) -1 else 1) == true
+                command && event.isShiftPressed && event.key == Key.M -> CardKeys.front?.putAside?.invoke() == true
                 command && event.key == Key.Comma -> { sheet = PhoneSheet.Settings; true }
                 command && event.key == Key.I -> { sheet = PhoneSheet.Computer; true }
                 // Escape closes what is on top: a record; a sheet closes itself. With nothing open it does nothing,
@@ -314,12 +318,12 @@ fun PhoneWorkspace(
                             RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
                         }
                     }
-                    HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
+                    HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, ::openTask, Modifier.weight(1f))
                 }
             } else Box(Modifier.weight(1f).fillMaxWidth()) {
                 KeptTabs(shown, PhoneTab.entries) { tab ->
                     if (tab == PhoneTab.Home) CompositionLocalProvider(LocalHomeShown provides (shown == PhoneTab.Home)) {
-                        HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.fillMaxSize())
+                        HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, ::openTask, Modifier.fillMaxSize())
                     } else list(tab)
                 }
                 RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
@@ -443,10 +447,11 @@ private fun HomeColumn(
     frosted: Boolean,
     over: OverScene?,
     openConversation: () -> Unit,
+    openTask: (String) -> Unit,
     modifier: Modifier,
 ) {
     Column(modifier.fillMaxHeight().imePadding()) {
-        HomeStage(session, stage, bodies, paging, scene, focus, Modifier.weight(1f))
+        HomeStage(session, stage, bodies, paging, scene, focus, Modifier.weight(1f), openTask)
         MessageBox(session, draft, haze, frosted, over, openConversation)
     }
 }

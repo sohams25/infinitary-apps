@@ -39,6 +39,10 @@ export const ANDROID_PARTS = [
   // row moves, and "N new" shows each new card once. Both run in the sample, as the check has no computer to join.
   { name: "cards-edges", test: "com.getinfinitary.app.journeys.CardRowEdgesJourney", iphone: "cards-edges" },
   { name: "cards-new", test: "com.getinfinitary.app.journeys.CardsNewJourney", iphone: "cards-new" },
+  // A card's answers stepper and default count, and a merge card's head and foot, on cards a test home raised
+  // (docs/android-build.md, "Test homes").
+  { name: "card-questions", test: "com.getinfinitary.app.journeys.CardQuestionsJourney", iphone: "card-questions" },
+  { name: "cards-merge", test: "com.getinfinitary.app.journeys.CardsMergeJourney", iphone: "cards-merge" },
 ] as const satisfies readonly AndroidPartRow[];
 
 export type AndroidPart = (typeof ANDROID_PARTS)[number]["name"];

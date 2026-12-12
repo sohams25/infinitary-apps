@@ -35,6 +35,66 @@ class PhoneCard private constructor(val value: JsonObject) {
     /** Its author closed it while the captain had seen it (`ended`, `src/shared/cards.ts`). */
     val ended: Boolean get() = !value["ended"].isNull
     val minimized: Boolean get() = value["minimized"].flag
+    /** Its author ended it after the captain had seen it: it stays on Home as a note whose one button reads Close. */
+    val isEnded: Boolean get() = !isPast && !value["ended"].isNull
+    /** Where the card's task runs, as the Mac's head names it. */
+    val place: String? get() = value["place"].text
+    val model: String? get() = value["model"].text
+    /** The crewmate's risk, seven dimensions each with a level and a why; null on a card that declares none. */
+    val riskDeclared: JsonElement? get() = value["risk"]["declared"]?.takeUnless { it is JsonNull }
+    val isQuick: Boolean get() = value["quick"].flag
+    /** The files its latest version offers the captain. */
+    val files: List<PhoneCardFile> get() = PhoneCardFile.list(value["files"])
+    /** The minus's label from the core's optional `corner`, which an older core lacks. */
+    val cornerLabel: String? get() = value["corner"]["label"].text
+    val cornerRest: String? get() = value["corner"]["restWords"].text
+
+    enum class Kind { Past, Ended, Attention, Note, Decision }
+
+    val kind: Kind
+        get() = when {
+            isPast -> Kind.Past
+            isEnded -> Kind.Ended
+            author == "host" -> Kind.Attention
+            actions.isEmpty() -> Kind.Note
+            else -> Kind.Decision
+        }
+
+    /**
+     * Whether the card's merge is what its steps wait for, as the Mac's `stepsWaitForMerge`: a merge button, or the risk
+     * only a merge card carries, which it keeps once its buttons go (the app merging on its own, a past card).
+     */
+    val merges: Boolean
+        get() = !value["risk"].isNull || actions.any { action ->
+            val effect = action["effect"]
+            when (effect["kind"].text) {
+                "merge", "request_merge" -> true
+                "settle" -> effect["mode"].text == "merge"
+                else -> false
+            }
+        }
+
+    /**
+     * The captain's own steps the lead above the body draws, as the Mac's after-merge strip: none on a card that merges
+     * nothing whose body the host drew them in (`planStepsInBody`); a card shown before the host drew them there keeps them.
+     */
+    fun captainSteps(): List<JsonElement> =
+        if (!merges && PLAN_STEPS_IN_BODY.containsMatchIn(body)) emptyList() else value["requiredActions"].list
+
+    /** The crew's steps after a merge. */
+    val afterMerge: List<JsonElement> get() = value["afterMerge"].list
+
+    /**
+     * A past card's ending in words, with when it ended. An evidence actor of `frame` is the card's typed author, and the
+     * chosen button reads as the card's buttons do; the stored ending stays as it was.
+     */
+    val endingWords: String
+        get() {
+            val ending = value["ending"]
+            val by = ending["by"].text?.let { if (it == "frame") (if (author == "crewmate") "crewmate" else "firstmate") else it }
+            val words = PhonePastEnding.words(ending["how"].text, by, ending["label"].text)
+            return ending["at"].numeric?.let { "$words · ${PhoneFormats.dateTime(it)}" } ?: words
+        }
 
     /** A copy with one field the intent layer folded in, never one the computer sent. */
     fun with(key: String, field: JsonElement): PhoneCard = PhoneCard(JsonObject(value + (key to field)))
@@ -68,6 +128,8 @@ class PhoneCard private constructor(val value: JsonObject) {
     override fun hashCode(): Int = value.hashCode()
 
     companion object {
+        private val PLAN_STEPS_IN_BODY = Regex("""<section\b[^>]*\sdata-inf-plan-steps[\s=>]""")
+
         /** A card as the computer sent it; refuses one missing the fields every card has. */
         fun read(value: JsonElement): PhoneCard {
             val card = value as? JsonObject ?: throw PhoneError.InvalidReply
