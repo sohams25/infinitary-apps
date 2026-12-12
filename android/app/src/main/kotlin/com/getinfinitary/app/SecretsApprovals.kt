@@ -179,7 +179,8 @@ internal fun ApprovalFoot(session: PhoneSession, card: PhoneCard) {
     val palette = LocalPalette.current
     for (secret in use.namesBeyond(card.title)) {
         Text("${secret.label}  ${use.detail(secret).joinToString(" · ")}".trim(), style = PhoneFonts.callout, color = palette.text,
-            modifier = Modifier.padding(horizontal = PhoneTheme.space4).testTag("approval-secret-${secret.ref}"))
+            modifier = Modifier.padding(horizontal = PhoneTheme.space4).testTag("approval-secret-${secret.ref}")
+                .semantics { contentDescription = use.named(secret) })
     }
     val note = when {
         secrets.shares(use) -> null

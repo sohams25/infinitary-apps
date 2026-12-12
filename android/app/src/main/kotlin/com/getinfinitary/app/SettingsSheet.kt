@@ -81,8 +81,8 @@ private enum class SettingsPage(val section: PhoneSettings.Section? = null) {
 
 /**
  * Settings, the iPhone's `PhoneSettingsSheet` with what this phone does: Your computer (Leave and Forget), Appearance
- * (theme, text size, language), the computer's own pages and the version. A page opens over the list and back, Escape or
- * its Back returns to it, one page at a time.
+ * (theme, text size, language), Devices (notifications and this phone's Secrets approvals), the computer's own pages and the
+ * version. A page opens over the list and back, Escape or its Back returns to it, one page at a time.
  */
 @Composable
 fun SettingsSheet(

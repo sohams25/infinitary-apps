@@ -22,6 +22,7 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
+import java.security.cert.Certificate
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import java.util.UUID
@@ -39,25 +40,32 @@ class KeystoreVault(private val context: Context) : ApprovalVault {
 
     override fun load(): ApprovalKey? {
         val device = prefs.getString(DEVICE, null) ?: return null
-        val kept = try { store } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalNotKept`()) }
-        val alias = prefs.getString(ALIAS, null) ?: throw DamagedApproval(Damage(device))
-        // The record names a key the Keystore dropped, as when the screen lock was removed: only a new key replaces it.
-        if (!kept.containsAlias(alias)) throw DamagedApproval(Damage(device))
-        val certificate = kept.getCertificate(alias) ?: throw DamagedApproval(Damage(device))
-        val private = kept.getKey(alias, null) as? PrivateKey ?: throw DamagedApproval(Damage(device))
-        // A key the Keystore invalidated is never signed with.
-        try { Signature.getInstance(SIGNATURE).initSign(private) } catch (_: KeyPermanentlyInvalidatedException) { throw DamagedApproval(Damage(device)) }
+        val (certificate, private) = held(device)
         if (!inHardware(private) && !softwareAllowed) throw UnusableApproval()
         return ApprovalKey(device, Base64.getEncoder().encodeToString(certificate.publicKey.encoded))
     }
 
-    override fun create(): ApprovalKey = make(prefs.getString(DEVICE, null) ?: newDevice())
+    /** A new key under the kept device name; a damaged record is never written over here, only by [replace]. */
+    override fun create(): ApprovalKey {
+        val device = prefs.getString(DEVICE, null)
+        if (device != null) held(device)
+        return make(device ?: newDevice())
+    }
 
     override fun replace(damage: Damage): ApprovalKey {
         // The record is read again and must still be the damaged one the person was told about.
         val now = prefs.getString(DEVICE, null)
         if (now != damage.device) throw PhoneError.Refused(PhoneMessages.`phoneApprovalChanged`())
         return make(newDevice())
+    }
+
+    /** The kept record's certificate and key, or [DamagedApproval] when it names a key the Keystore dropped, as when the screen lock was removed. */
+    private fun held(device: String): Pair<Certificate, PrivateKey> {
+        val kept = try { store } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalNotKept`()) }
+        val alias = prefs.getString(ALIAS, null)?.takeIf(kept::containsAlias) ?: throw DamagedApproval(Damage(device))
+        val certificate = kept.getCertificate(alias) ?: throw DamagedApproval(Damage(device))
+        val private = kept.getKey(alias, null) as? PrivateKey ?: throw DamagedApproval(Damage(device))
+        return certificate to private
     }
 
     override fun signer(key: ApprovalKey): Signature {
@@ -90,8 +98,9 @@ class KeystoreVault(private val context: Context) : ApprovalVault {
 
     private fun generate(alias: String): KeyPair {
         val strongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
-        if (strongBox) try { return generator(alias, strongBox = true).generateKeyPair() } catch (_: StrongBoxUnavailableException) { }
-        // A phone with no screen lock cannot keep a key that asks the person each time.
+        // A phone with no screen lock cannot keep a key that asks the person each time; only a busy StrongBox falls back.
+        if (strongBox) try { return generator(alias, strongBox = true).generateKeyPair() } catch (_: StrongBoxUnavailableException) {
+        } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalUnsupportedAndroid`()) }
         return try { generator(alias, strongBox = false).generateKeyPair() } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalUnsupportedAndroid`()) }
     }
 

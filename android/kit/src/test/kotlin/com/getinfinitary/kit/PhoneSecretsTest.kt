@@ -68,10 +68,13 @@ class PhoneSecretsTest {
             if (unusable && pair != null) throw UnusableApproval()
             return pair?.let(::key)
         }
-        override fun create(): ApprovalKey = fresh().also { pair = it }.let(::key)
+        override fun create(): ApprovalKey {
+            if (damaged) throw DamagedApproval(Damage(device))
+            return fresh().also { pair = it }.let(::key)
+        }
         override fun replace(damage: Damage): ApprovalKey {
             if (!damaged || damage.device != device) throw PhoneError.Refused(PhoneMessages.`phoneApprovalChanged`())
-            damaged = false; device = "NEW-DEVICE"; return create()
+            damaged = false; device = "NEW-DEVICE"; return fresh().also { pair = it }.let(::key)
         }
         override fun signer(key: ApprovalKey): Signature = Signature.getInstance(SIGNATURE).apply { initSign(pair!!.private) }
     }
