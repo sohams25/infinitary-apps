@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.UiDevice
 import com.getinfinitary.app.MainActivity
 import com.getinfinitary.testhome.TestHome
@@ -57,10 +58,8 @@ abstract class CardJourney {
     }
 
     protected fun waitInView(words: String, what: String) {
-        val end = SystemClock.uptimeMillis() + WAIT_MS
-        while (!inView(words)) {
-            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited for \"$words\" to come into view after $what")
-            Thread.sleep(100)
+        if (device.wait(Condition<UiDevice, Boolean> { inView(words) }, WAIT_MS) != true) {
+            throw AssertionError("Waited for \"$words\" to come into view after $what")
         }
     }
 
