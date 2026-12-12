@@ -140,6 +140,9 @@ fun SettingsSheet(
                             Spacer(Modifier.width(PhoneTheme.space2))
                             Text(PhoneMessages.`phoneSettingsBack`(), style = PhoneFonts.callout, color = palette.accent)
                         }
+                        SettingsRow(
+                            PhoneMessages.`phoneSettingsDevices`(), deviceName(LocalContext.current), PhoneIcons.phone, "settings-devices",
+                        ) { page = SettingsPage.Devices }
                     }
                     when (shown) {
                         SettingsPage.List -> {
@@ -196,6 +199,8 @@ fun SettingsSheet(
                         SettingsPage.Devices -> {
                             Heading(PhoneMessages.`phoneSettingsDevices`())
                             NotificationsRow(mac.name, home.notificationsAsked)
+                            Text(deviceName(LocalContext.current), style = PhoneFonts.headline, color = palette.text)
+                            SecretsApprovalsSection(session)
                         }
                         SettingsPage.Appearance -> if (appearance != null) {
                             Heading(PhoneMessages.`phoneSettingsAppearance`())

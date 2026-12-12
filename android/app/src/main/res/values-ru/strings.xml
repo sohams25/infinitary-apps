@@ -3608,6 +3608,8 @@
     <string name="phoneAppHideKeyboard">Скрыть клавиатуру</string>
     <string name="phoneAppYourComputer">Ваш компьютер</string>
     <string name="phoneApprovalChanged">Сохранённое на этом телефоне одобрение секретов изменилось, поэтому ничего не заменено.</string>
+    <string name="phoneApprovalConfirmAndroid">отпечаток пальца, распознавание лица или блокировку экрана</string>
+    <string name="phoneApprovalConfirmAndroidBiometric">отпечаток пальца или распознавание лица</string>
     <string name="phoneApprovalConfirmFaceId">Face ID или код-пароль</string>
     <string name="phoneApprovalConfirmOpticId">Optic ID или код-пароль</string>
     <string name="phoneApprovalConfirmPasscode">код-пароль</string>
@@ -3615,7 +3617,9 @@
     <string name="phoneApprovalDamaged">Сохранённое на этом телефоне одобрение секретов повреждено. Настройте одобрения заново в Настройках.</string>
     <string name="phoneApprovalNotConfirmed">Не подтверждено. Ничего не разрешено.</string>
     <string name="phoneApprovalNotKept">Не удалось сохранить одобрение секретов на этом телефоне. Разблокируйте телефон и повторите попытку.</string>
+    <string name="phoneApprovalPromptTitle">Разрешить это использование ваших секретов</string>
     <string name="phoneApprovalUnsupported">Это устройство не может хранить одобрение секретов. Задайте код-пароль и повторите попытку.</string>
+    <string name="phoneApprovalUnsupportedAndroid">Этот телефон не может хранить одобрение секретов в защищённом оборудовании. Задайте блокировку экрана и повторите попытку.</string>
     <string name="phoneApprovalUnusable">Сохранённое на этом телефоне одобрение секретов нельзя использовать. Снова включите «Одобряет использование секретов» в Настройках.</string>
     <string name="phoneAskedAsked">Вы спросили</string>
     <string name="phoneAskedAutomation">Запущено автоматизацией</string>

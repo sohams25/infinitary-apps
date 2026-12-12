@@ -248,7 +248,8 @@ With no computer joined, or only the sample, each action says to open Infinitary
 
 ### Settings
 
-Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, and the app's version.
+Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, Devices, and the app's version.
+Devices names this phone and shows its Secrets approvals ("Secrets approvals").
 A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
 Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
@@ -289,6 +290,30 @@ The computer answers Update and Update later, with no arguments, even to a phone
 Under the message box a line shows while the versions differ, the update moves on by itself or it failed, and the phone reads the update every three seconds only then.
 A connection that ends while the update is saving or restarting is the restart: the line says Restarting, never Out of reach, and says the computer has not come back once `PhoneHomeUpdate.RESTART_PATIENCE_MS` has passed; coming back ends it and the update is read again.
 `PhoneHomeUpdateTest` and the session's update tests in `PhoneSessionTest` hold the steps, the confirmation, the read-only gate and the restart.
+
+### Secrets approvals
+
+The phone approves a secret's use the way the iPhone does (`docs/secrets.md`, "Remote decisions"; `PhoneSecrets.swift` and `ApprovalKey.swift`), with Android's own pieces.
+The kit's `PhoneSecrets` reads `inf:secrets:approvals` on each reach and each `inf:secrets:changed` push, offers the phone's key through `inf:secrets:enroll` when the person turns on Approves secret uses in Settings, Devices or the computer asks (`asked`), and decides through `inf:secrets:decide`.
+It keeps the iPhone's standings (unavailable, none, damaged, offered, enrolled, replaced) and its refusal words.
+The hello lists `phone-secret-approvals`, the name of the computer-side change that shows the switch beside an Android phone; it says `android` to every computer already.
+
+- **The key** is an EC P-256 key in Android Keystore, in StrongBox where the phone has one and otherwise its trusted environment (`KeystoreVault`).
+  It is usable only after the person confirms each signature: a strong biometric or the screen lock on Android 11 and later, a strong biometric on Android 10.
+  A key in software is refused on a phone, and a phone with no screen lock keeps none; only a debuggable build on an emulator, which has no secure hardware, may keep one, as the iPhone simulator does.
+  A record that names a key the Keystore dropped, as when the screen lock was removed, is damaged: Settings offers Set up approvals again, which replaces only that record, under a new device name the computer confirms like a first key.
+- **The signature** is ECDSA P-256 over SHA-256, DER, base64, over the bytes of the generated `PhoneDecision.message`.
+  `BiometricPrompt` signs through a `CryptoObject` for each decision, with a fresh prompt that names what the Allow gives; a prompt that is cancelled or fails sends nothing.
+- **Approval cards.**
+  A card the computer holds a waiting use for answers by its choices' passes: `allow-once:` confirms and signs, `deny:` refuses with no key, and any other choice says to do it on the computer.
+  On a phone that is not enrolled, Only this time says to turn on Approves secret uses.
+  A card that lists several uses is one decision the phone's signature cannot cover, so Not now is the card's own choice, which refuses every row, and Only this time is made on the computer.
+  Typing a secret's value on the phone, Bring into Secrets and Allow for this task stay on the computer.
+- **Settings, Devices** shows Secrets approvals while the computer offers Secrets: the Approves secret uses switch, the eight-digit code to compare with the computer's card, that this phone can allow uses, and Set up approvals again for a damaged record.
+  Turning it off is the computer's, which confirms that too.
+
+`PhoneSecretsTest` holds the rules: the bytes of the iPhone kit's `secrets.json` challenge, the standings, which choice signs, refuses or says where to go, and the replacement of a damaged or refused key.
+The Keystore and the prompt are tried on the emulators, where `adb shell locksettings set-pin` gives the screen lock that confirms each Allow.
 
 ### Keyboard
 

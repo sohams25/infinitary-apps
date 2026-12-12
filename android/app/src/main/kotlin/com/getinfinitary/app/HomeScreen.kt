@@ -208,6 +208,7 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
     val dark = LocalDark.current
     val colorTheme = LocalColorTheme.current
     val context = LocalContext.current
+    val activity = remember(context) { context.fragmentActivity() }
     val scope = rememberCoroutineScope()
     val drafts: PhoneCardDrafts = session.drafts
     val words by drafts.words.collectAsState()
@@ -263,6 +264,7 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
 
     fun choose(action: JsonElement) {
         val id = action["id"].text ?: return
+        if (answerApproval(session, card, action, activity) { busy = it }) return
         if (action["default"].flag && card.waitsOnAnswers(reading)) {
             session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); return
         }
@@ -394,6 +396,7 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
             onRelease = { drawnBody.compareAndSet(it, null); it.detach?.invoke(); it.close() },
         ) }
         if (!card.isPast && CardSound.clip?.cardId == card.id) CardSoundStrip()
+        if (!card.isPast) ApprovalFoot(session, card)
         CardChoices(card, reading, enabled = !busy && refusal == null, onChoose = ::choose, onNoteDone = ::noteDone)
         ReplyRow(reply, refusal, onType = { drafts.type(card.id, it) }, onSend = ::send)
         threads[card.id]?.let { Thread(it) }
