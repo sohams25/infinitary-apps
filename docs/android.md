@@ -312,7 +312,7 @@ The hello lists `phone-secret-approvals`, the name of the computer-side change t
 - **Settings, Devices** shows Secrets approvals while the computer offers Secrets: the Approves secret uses switch, the eight-digit code to compare with the computer's card, that this phone can allow uses, and Set up approvals again for a damaged record.
   Turning it off is the computer's, which confirms that too.
 
-`PhoneSecretsTest` holds the rules: the bytes of the iPhone kit's `secrets.json` challenge, the standings, which choice signs, refuses or says where to go, and the replacement of a damaged or refused key.
+`PhoneSecretsTest` holds the rules: the bytes of the iPhone kit's `secrets.json` challenge, the standings, which choice signs, refuses or says where to go, and the replacement of a damaged or refused key; `KeystoreVaultTest` holds that a key the Keystore invalidated reads as damaged.
 The Keystore and the prompt are tried on the emulators, where `adb shell locksettings set-pin` gives the screen lock that confirms each Allow.
 
 ### Keyboard
