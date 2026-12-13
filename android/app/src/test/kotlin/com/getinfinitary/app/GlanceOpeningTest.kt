@@ -30,7 +30,8 @@ class GlanceOpeningTest {
     // Unconfined, so the home's work runs in the test's own thread wherever it does not wait on the kept list's file.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val context: Application = ApplicationProvider.getApplicationContext()
-    private val home = PhoneHome(context, scope, "1.0.0") { true }
+    // Made at the first use, after `words`: the home words its notification channel as it is made.
+    private val home by lazy { PhoneHome(context, scope, "1.0.0") { true } }
     private val studio = JoinedMac(listOf("192.168.1.20:47623"), "a".repeat(43), "phone-1", "Studio")
     private val office = JoinedMac(listOf("192.168.1.21:47623"), "b".repeat(43), "phone-2", "Office")
 
