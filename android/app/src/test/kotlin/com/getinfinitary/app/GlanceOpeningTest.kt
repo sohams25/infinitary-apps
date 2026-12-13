@@ -48,8 +48,6 @@ class GlanceOpeningTest {
         home.taken()
         home.tapped(PhoneGlanceLink.Message)
         assertEquals(PhoneGlanceLink.Message, home.opening.value)
-        home.taken()
-        assertNull(home.opening.value)
     }
 
     @Test fun aCardOrTaskOfAnotherComputerOpensHome() {

@@ -59,7 +59,7 @@ class GlanceWidgetTest {
         onAllNodes(hasClickAction()).assertCountEquals(1)
         onNode(hasClickAction()).assert(opens(PhoneGlanceLink.Card("c-1", "pin-1")))
         onNode(hasText("INF-1 Card 1")).assertExists()
-        onNode(hasText("Card 2")).assertDoesNotExist()
+        onNode(hasText("INF-2 Card 2")).assertDoesNotExist()
     }
 
     @Test fun theSmallWidgetWithNoCardOpensHome() = draw(busy.copy(waiting = 0, open = 0, cards = emptyList()), small) {
@@ -69,7 +69,7 @@ class GlanceWidgetTest {
     @Test fun theMediumWidgetLinksTwoCardsAndNamesTheRest() = draw(busy, medium) {
         onNode(hasAnyDescendant(hasText("INF-1 Card 1")).and(opens(PhoneGlanceLink.Card("c-1", "pin-1")))).assertExists()
         onNode(hasAnyDescendant(hasText("INF-2 Card 2")).and(opens(PhoneGlanceLink.Card("c-2", "pin-1")))).assertExists()
-        onNode(hasText("Card 3")).assertDoesNotExist()
+        onNode(hasText("INF-3 Card 3")).assertDoesNotExist()
         onNode(hasText(PhoneMessages.phoneWidgetMore(4))).assertExists()
     }
 
@@ -77,12 +77,12 @@ class GlanceWidgetTest {
         onNode(hasText(PhoneMessages.cardOverlayNothing())).assertExists()
         onNode(hasAnyDescendant(hasText("WEB-1 Task 1")).and(opens(PhoneGlanceLink.Task("w-1", "pin-1")))).assertExists()
         onNode(hasAnyDescendant(hasText("WEB-2 Task 2")).and(opens(PhoneGlanceLink.Task("w-2", "pin-1")))).assertExists()
-        onNode(hasText("Task 3")).assertDoesNotExist()
+        onNode(hasText("WEB-3 Task 3")).assertDoesNotExist()
     }
 
     @Test fun theLargeWidgetLinksThreeCardsEveryTaskAndTheMessageBox() = draw(busy, large) {
         for (n in 1..3) onNode(hasAnyDescendant(hasText("INF-$n Card $n")).and(opens(PhoneGlanceLink.Card("c-$n", "pin-1")))).assertExists()
-        onNode(hasText("Card 4")).assertDoesNotExist()
+        onNode(hasText("INF-4 Card 4")).assertDoesNotExist()
         onNode(hasText(PhoneMessages.phoneWidgetMore(3))).assertExists()
         for (n in 1..3) onNode(hasAnyDescendant(hasText("WEB-$n Task $n")).and(opens(PhoneGlanceLink.Task("w-$n", "pin-1")))).assertExists()
         onNode(hasAnyDescendant(hasText(PhoneMessages.phoneComposerPlaceholder())).and(opens(PhoneGlanceLink.Message))).assertExists()

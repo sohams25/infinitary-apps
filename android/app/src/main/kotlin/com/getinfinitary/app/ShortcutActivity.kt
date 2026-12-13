@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -28,7 +29,9 @@ import com.getinfinitary.kit.PhoneGlanceLink
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSession
 import com.getinfinitary.kit.PhoneShortcut
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The app's three launcher shortcuts (docs/android.md, "Shortcuts"), the iPhone's three Shortcuts actions: Message your
@@ -124,21 +127,22 @@ private fun MessageDialog(session: PhoneSession, onDone: () -> Unit) {
  */
 @Composable
 private fun CheckDialog(session: PhoneSession, onDone: () -> Unit) {
-    val store = GlanceStore(LocalContext.current)
+    val context = LocalContext.current
+    val store = remember { GlanceStore(context) }
     var said by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(session) {
         val current = PhoneShortcut.until(PhoneShortcut.CHECK_LIMIT_MS) { session.readsCurrent }
-        val board = session.taskBoard.value
         val heard = session.heardAt.value
-        val fresh = if (current && board != null && heard != null) {
-            PhoneGlance.of(
-                PhoneGlance.Computer(session.mac.value.pin, session.mac.value.name), board, onStage(session.cards.value),
-                minOf(heard, System.currentTimeMillis()), null,
-            )
-        } else null
-        said = PhoneShortcut.said(fresh ?: store.read(), live = fresh != null)
+        val fresh = if (current && heard != null) glanceOf(session, minOf(heard, System.currentTimeMillis()), null) else null
+        said = PhoneShortcut.said(fresh ?: withContext(Dispatchers.IO) { store.read() }, live = fresh != null)
     }
     Said(said ?: PhoneMessages.phoneReachReaching(), onDone)
+}
+
+/** The widget's record while the dialog reads it off the main thread: `Done(null)` is a phone that kept none. */
+private sealed interface Read {
+    data object Pending : Read
+    data class Done(val glance: PhoneGlance?) : Read
 }
 
 /** Opens the only waiting card in the record, or the one picked from them; with none waiting it opens Home and says so. */
@@ -146,9 +150,12 @@ private fun CheckDialog(session: PhoneSession, onDone: () -> Unit) {
 private fun OpenDialog(open: (PhoneGlanceLink) -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val palette = LocalPalette.current
-    val glance = remember { GlanceStore(context).read() }
+    val store = remember { GlanceStore(context) }
+    val read by produceState<Read>(Read.Pending) { value = Read.Done(withContext(Dispatchers.IO) { store.read() }) }
+    val glance = (read as? Read.Done)?.glance
     val computer = glance?.computer
     when {
+        read is Read.Pending -> Unit
         glance == null || computer == null -> Said(PhoneMessages.phoneWidgetJoin(), onDone)
         glance.cards.isEmpty() -> LaunchedEffect(Unit) {
             Toast.makeText(context, PhoneMessages.cardOverlayNothing(), Toast.LENGTH_LONG).show()

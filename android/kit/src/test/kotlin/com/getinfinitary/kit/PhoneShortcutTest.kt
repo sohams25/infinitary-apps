@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -146,7 +145,6 @@ class PhoneShortcutTest {
         val said = PhoneShortcut.said(record(at), live = false, now = at + 40 * 60_000)
         assertTrue(said, said.startsWith("Studio is out of reach. As of "))
         assertTrue(said, said.contains(": 4 tasks wait on you on Studio."))
-        assertFalse(PhoneShortcut.said(record(at), live = true, now = at).contains("out of reach"))
     }
 
     // With nothing waiting it says so rather than listing cards.

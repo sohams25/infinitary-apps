@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -65,8 +67,13 @@ class GlanceWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val glance = withContext(Dispatchers.IO) { GlanceStore(context).read() }
-        provideContent { GlanceView(glance, System.currentTimeMillis()) }
+        val store = GlanceStore(context)
+        val kept = withContext(Dispatchers.IO) { store.read() }
+        // Collected inside the composition, so each write redraws a widget whose session is already running.
+        provideContent {
+            val glance by store.records().collectAsState(kept)
+            GlanceView(glance, System.currentTimeMillis())
+        }
     }
 }
 
@@ -125,7 +132,7 @@ internal fun GlanceView(glance: PhoneGlance?, now: Long) {
 private fun Small(glance: PhoneGlance, colors: GlanceColors, now: Long) {
     Column(GlanceModifier.fillMaxSize()) {
         if (glance.listsCards) {
-            Count(glance.waiting, colors, GlanceModifier)
+            Count(glance.waiting, colors)
             glance.cards.firstOrNull()?.let { Text(titled(it.key, it.title), GlanceModifier.padding(top = 8.dp), style = look(colors.text, 14), maxLines = 3) }
         } else {
             Calm(glance, colors, 72)
@@ -144,7 +151,7 @@ private fun Small(glance: PhoneGlance, colors: GlanceColors, now: Long) {
 private fun Medium(glance: PhoneGlance, computer: PhoneGlance.Computer, colors: GlanceColors, now: Long) {
     Row(GlanceModifier.fillMaxSize()) {
         Column(GlanceModifier.width(104.dp).fillMaxHeight()) {
-            if (glance.listsCards) Count(glance.waiting, colors, GlanceModifier) else FirstMate(glance.working, colors, 64)
+            if (glance.listsCards) Count(glance.waiting, colors) else FirstMate(glance.working, colors, 64)
             Spacer(GlanceModifier.defaultWeight())
             if (glance.listsCards) Working(glance.working, colors, GlanceModifier.padding(bottom = 4.dp))
             Text(since(glance, now), style = look(colors.muted, 10, mono = true), maxLines = 1)
@@ -224,8 +231,8 @@ private fun TaskRow(task: PhoneGlance.Task, computer: PhoneGlance.Computer, colo
 }
 
 @Composable
-private fun Count(count: Int, colors: GlanceColors, modifier: GlanceModifier) {
-    Column(modifier) {
+private fun Count(count: Int, colors: GlanceColors) {
+    Column {
         Text(number(count), style = look(colors.text, 34), maxLines = 1)
         Text(PhoneMessages.phoneWorkStateWaitingOnYou(), style = look(colors.secondary, 13), maxLines = 2)
     }

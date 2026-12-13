@@ -52,8 +52,8 @@ class GlanceWriter(
         val session = (shown as? PhoneHome.Screen.Joined)?.session
         when {
             session?.isSample == true -> emptyFlow()
-            session != null -> combine(session.mac, session.cards, session.taskBoard, colors) { mac, cards, board, look ->
-                board?.let { Facts(session, PhoneGlance.of(PhoneGlance.Computer(mac.pin, mac.name), it, onStage(cards), 0, look)) }
+            session != null -> combine(session.mac, session.cards, session.taskBoard, colors) { _, _, _, look ->
+                glanceOf(session, 0, look)?.let { Facts(session, it) }
             }.filterNotNull()
             else -> colors.map { Facts(null, PhoneGlance.none(0, it)) }
         }
@@ -87,3 +87,9 @@ class GlanceWriter(
     /** `#rrggbbaa`, as the widget reads it. */
     private fun hex(color: Color): String = color.toArgb().let { "#%02x%02x%02x%02x".format(it shr 16 and 0xff, it shr 8 and 0xff, it and 0xff, it ushr 24) }
 }
+
+/** What the computer shown holds now, or null while its board is unread; `colors` is null where only the words are used. */
+internal fun glanceOf(session: PhoneSession, at: Long, colors: PhoneGlance.Colors?): PhoneGlance? =
+    session.taskBoard.value?.let {
+        PhoneGlance.of(PhoneGlance.Computer(session.mac.value.pin, session.mac.value.name), it, onStage(session.cards.value), at, colors)
+    }

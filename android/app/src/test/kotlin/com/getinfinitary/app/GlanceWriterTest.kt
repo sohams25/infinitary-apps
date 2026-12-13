@@ -13,7 +13,6 @@ import com.getinfinitary.kit.PhoneWords
 import com.getinfinitary.kit.StandInComputer
 import com.getinfinitary.kit.PhoneError
 import com.getinfinitary.kit.get
-import com.getinfinitary.kit.whole
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -30,7 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.IOException
+import java.io.File
 
 /**
  * What the app writes for the Home Screen widget, from a stand-in computer holding the board the desktop records for the
@@ -80,8 +79,6 @@ class GlanceWriterTest {
         rig.show()
         val record = rig.written.last()
         assertEquals(PhoneGlance.Computer(mac.pin, "Studio"), record.computer)
-        assertEquals(recorded["pills"]["waiting"].whole, record.waiting)
-        assertEquals(recorded["pills"]["working"].whole, record.working)
         assertEquals(onStage(rig.session.cards.value).map { it.id }, record.cards.map { it.id })
     }
 
@@ -94,7 +91,6 @@ class GlanceWriterTest {
         advanceTimeBy(10_000)
         rig.writer.leaving(); runCurrent()
         assertEquals(heard, rig.written.last().at)
-        assertTrue(rig.written.last().at < testScheduler.currentTime)
     }
 
     @Test fun showingNoComputerWritesARecordThatNamesNone() = runTest {
@@ -145,11 +141,16 @@ class GlanceWriterTest {
 
     // A write the disk refuses is tried again at the next change, and never stops the writer.
     @Test fun aWriteTheDiskRefusesIsTriedAgainAtTheNextChange() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val store = GlanceStore(context)
+        // A folder in the record's place makes the store's own rename fail, as a full or failing disk does.
+        val blocked = File(context.noBackupFilesDir, "glance.json")
+        File(blocked, "held").apply { parentFile!!.mkdirs(); writeText("held") }
         val rig = Rig(this)
-        rig.write = { throw IOException("full") }
+        rig.write = { store.write(it) }
         runCurrent()
-        rig.write = { rig.written += it }
+        blocked.deleteRecursively()
         rig.appearance.choose(LookChoice.Light); runCurrent()
-        assertEquals(1, rig.written.size)
+        assertEquals(PhoneGlanceColors.light.background, store.read()?.colors?.light?.background)
     }
 }

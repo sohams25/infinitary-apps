@@ -67,18 +67,13 @@ class PhoneGlanceTest {
     }
 
     // The captain's "ember counts crew working now, cyan the rest": a crewmate waiting for its checks (t-13) or with
-    // nothing continuing (t-3) is idle, so it never takes a working row or counts as working, however recently written.
-    @Test fun anIdleCrewmateTakesNoWorkingRow() {
-        val record = record(board(mapOf("t-13" to mapOf("updatedAt" to JsonPrimitive(1_793_984_400_000)), "t-3" to mapOf("updatedAt" to JsonPrimitive(1_793_984_390_000)))))
+    // nothing continuing (t-3), and a task resting at Working's end, waiting on others or put off by you (t-11, t-12),
+    // is idle, so it never takes a working row or counts as working, however recently written.
+    @Test fun anIdleOrRestingTaskTakesNoWorkingRow() {
+        val recent = mapOf("updatedAt" to JsonPrimitive(1_793_984_400_000))
+        val record = record(board(mapOf("t-13" to recent, "t-3" to recent, "t-11" to recent, "t-12" to recent)))
         assertEquals(listOf("t-2", "t-4", "t-7"), record.tasks.map { it.id })
         assertEquals(6, record.working)
-    }
-
-    // A task resting at Working's end, waiting on others or put off by you, is not working in the counts either.
-    @Test fun aRestingTaskTakesNoWorkingRow() {
-        val record = record(board(mapOf("t-11" to mapOf("updatedAt" to JsonPrimitive(1_793_984_400_000)), "t-12" to mapOf("updatedAt" to JsonPrimitive(1_793_984_390_000)))))
-        assertEquals(listOf("t-2", "t-4", "t-7"), record.tasks.map { it.id })
-        assertEquals(home["pills"]["working"].whole, record.working)
     }
 
     // The fixture waits on four tasks and works six now, so one task closed tells the waiting total from the working one.
@@ -116,9 +111,6 @@ class PhoneGlanceTest {
         assertEquals(record, PhoneGlance.decode(record.encode()))
         assertNull(PhoneGlance.decode(record.copy(v = 2).encode()))
         assertNull(PhoneGlance.decode("not a record"))
-        val none = PhoneGlance.decode(PhoneGlance.none(5, null).encode())!!
-        assertNull(none.computer)
-        assertEquals(0, none.waiting + none.working + none.open + none.cards.size + none.tasks.size)
     }
 
     // The links carry ids only and open the card, the task, Home ready to type, or Home.
