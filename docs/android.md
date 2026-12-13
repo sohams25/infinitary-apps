@@ -101,8 +101,9 @@ The in-app notice (`PhoneSession.notice`) still names the newest card for as lon
 The plan above sent card alerts through Firebase Cloud Messaging, sealed end to end through the relay (`docs/phone-push.md`).
 The app keeps a connection instead: `NoticeService`, a foreground service of type special use, holds each kept computer's session while the app is in the background, and `RestartReceiver` starts it again after the phone restarts or the app updates.
 This departs from the plan on purpose: no service of ours and no Google service sees a card, the app needs no Google account or Play services to be told, and it works the same on a phone without them.
-It costs a standing notification, kept at the lowest importance as Android requires of a foreground service, and a connection Android's battery saving can delay or end, so an alert on a phone that restricts the app in the background may come late, and a maker that blocks starting at boot leaves the service stopped until the app is opened.
-The first join asks once for the permission to show notifications on Android 13 and later; a no leaves the in-app notice.
+It costs a standing notification, which Android requires of a foreground service and the app keeps at the lowest importance, and a connection Android's battery saving can delay or end, so an alert on a phone that restricts the app in the background may come late, and a maker that blocks starting at boot leaves the service stopped until the app is opened.
+On Android 13 and later the app asks once for the permission to show notifications, the first time it keeps a computer; with a no, or with the app's cards channel turned off, the service does not run, only the computer shown stays connected while the app is on screen, and the in-app notice still names a new card.
+The service stops itself once no computer is kept.
 Settings' Devices page says whether notifications are on for this phone, as the iPhone's does, and a button opens Android's own notification settings for the app once they are off.
 
 ### The sample
@@ -322,6 +323,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
+`HomesJourney`, `AddressJourney` and `PushJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |

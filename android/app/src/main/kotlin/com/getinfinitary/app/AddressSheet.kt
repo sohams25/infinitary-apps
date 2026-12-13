@@ -203,7 +203,7 @@ private fun Step(host: String, step: PhoneAddressStep, problem: Exception?, join
             }
             said?.let { Text(it, style = PhoneFonts.callout, color = palette.warning, modifier = Modifier.testTag("ssh-problem")) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2, Alignment.End)) {
-                PhoneButton(PhoneMessages.`phoneCommonTryAgain`(), primary = !step.takesPassword, tag = "ssh-try-again") { joiner.tryAgain() }
+                PhoneButton(PhoneMessages.`phoneCommonTryAgain`(), primary = !step.takesPassword, tag = "ssh-try-again") { password = ""; joiner.tryAgain() }
                 if (step.takesPassword) {
                     PhoneButton(PhoneMessages.`phoneAddressSignInOnce`(), primary = true, enabled = password.isNotEmpty(), tag = "ssh-send-password") {
                         val typed = password; password = ""; joiner.sendPassword(typed)
@@ -215,7 +215,7 @@ private fun Step(host: String, step: PhoneAddressStep, problem: Exception?, join
             said?.let { Text(it, style = PhoneFonts.callout, color = palette.warning, modifier = Modifier.testTag("ssh-problem")) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2, Alignment.End)) {
                 PhoneButton(PhoneMessages.`phoneCommonCancel`(), onClick = onCancel)
-                PhoneButton(PhoneMessages.`phoneCommonTryAgain`(), primary = true, tag = "ssh-try-again") { joiner.tryAgain() }
+                PhoneButton(PhoneMessages.`phoneCommonTryAgain`(), primary = true, tag = "ssh-try-again") { password = ""; joiner.tryAgain() }
             }
         }
     }

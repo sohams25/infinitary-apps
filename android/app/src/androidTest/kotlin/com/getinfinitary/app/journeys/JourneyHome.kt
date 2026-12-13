@@ -21,6 +21,9 @@ import com.getinfinitary.app.NoticeService
 import com.getinfinitary.app.PhoneApp
 import com.getinfinitary.app.PhoneKeys
 import com.getinfinitary.app.PhoneSshKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -89,14 +92,14 @@ object JourneyHome {
     fun forgetEverything() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        instrumentation.runOnMainSync {
-            val home = (context.applicationContext as PhoneApp).home
-            while (home.kept.value.shown != null) {
-                var refused = false
-                home.forget { refused = true }
-                if (refused) break
+        val home = (context.applicationContext as PhoneApp).home
+        runBlocking {
+            var refused = false
+            while (!refused) {
+                val forgetting = withContext(Dispatchers.Main) { home.forget { refused = true } } ?: break
+                forgetting.join()
             }
-            NoticeService.keep(context, false)
+            withContext(Dispatchers.Main) { NoticeService.keep(context, false) }
         }
         File(context.noBackupFilesDir, "kept.json").delete()
         File(context.noBackupFilesDir, "trusted-homes.json").delete()
@@ -136,6 +139,13 @@ abstract class JoinedJourney {
         tap("settings-button")
         tap("settings-computer")
         waitFor("the Your computer page to show $computer") { exists(hasTestTag("computer-row") and hasAnyDescendant(hasText(computer))) }
+    }
+
+    /** A picture of the whole screen for the change's record, kept in the app's files under `pictures/` for the run to pull. */
+    protected fun picture(name: String) {
+        compose.waitForIdle()
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "pictures").apply { mkdirs() }
+        device.takeScreenshot(File(folder, "$name.png"))
     }
 
     /** Back, as the phone's own Back closes the sheet on top. */

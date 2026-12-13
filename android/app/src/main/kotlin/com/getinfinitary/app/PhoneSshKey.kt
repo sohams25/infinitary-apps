@@ -40,7 +40,7 @@ class PhoneSshKey private constructor(private val privateKey: PrivateKey, privat
     }
 
     companion object {
-        const val ALIAS = "infinitary-phone-ssh"
+        internal const val ALIAS = "infinitary-phone-ssh"
 
         fun loadOrCreate(): PhoneSshKey = try {
             val store = KeyStore.getInstance(PhoneKeys.STORE).apply { load(null) }

@@ -26,8 +26,9 @@ export const ANDROID_PARTS = [
   { name: "scene-thread", test: "com.getinfinitary.app.scene.SceneRendererThreadTest", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/scene/"] },
   // The first screen's sample (docs/android.md, "The sample"): its made-up cards, tasks and Activity, and both ways out.
   { name: "sample", test: "com.getinfinitary.app.journeys.SampleJourney", iphone: "sample" },
-  // The parts that join a test home skip themselves without its control address (docs/android-build.md, "Journeys
-  // that join a test home"): several computers, join by its address and card notifications (docs/android.md).
+  // Several computers, join by its address and card notifications (docs/android.md): each joins a test home and skips
+  // itself without one, so until the emulator jobs start one they run locally (docs/android-build.md, "Journeys that join
+  // a test home").
   { name: "homes", test: "com.getinfinitary.app.journeys.HomesJourney", iphone: "homes" },
   { name: "address", test: "com.getinfinitary.app.journeys.AddressJourney", iphone: "address" },
   { name: "push", test: "com.getinfinitary.app.journeys.PushJourney", iphone: "push" },

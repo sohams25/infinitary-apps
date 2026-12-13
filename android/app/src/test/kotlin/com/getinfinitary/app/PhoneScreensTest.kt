@@ -130,7 +130,7 @@ class PhoneScreensTest {
         // Home is on screen first: the test's main looper runs the session only while Compose has content to idle.
         compose.setContent {
             PhoneLook(dark = dark, appearance = appearance) {
-                val home = PhoneHome(context, scope, "1.0.0")
+                val home = PhoneHome(context, scope, "1.0.0") { false }
                 if (host == null) PhoneWorkspace(home, session, appearance) else PhoneWorkspace(home, session, appearance, host)
             }
         }
@@ -143,26 +143,26 @@ class PhoneScreensTest {
     }
 
     @Test fun joiningOffersTheCameraCodeAndAPastedLink() {
-        compose.setContent { PhoneLook(dark = false) { JoinScreen(PhoneHome(context, scope, "1.0.0")) } }
+        compose.setContent { PhoneLook(dark = false) { JoinScreen(PhoneHome(context, scope, "1.0.0") { false }) } }
         compose.onNodeWithText(PhoneMessages.`phoneJoinScanTitle`()).assertIsDisplayed()
         compose.onNodeWithText(PhoneMessages.`phoneJoinPasteTitle`()).assertIsDisplayed()
         picture("join-light")
     }
 
     @Test @Config(qualifiers = "+night") fun joiningInDark() {
-        compose.setContent { PhoneLook(dark = true) { JoinScreen(PhoneHome(context, scope, "1.0.0")) } }
+        compose.setContent { PhoneLook(dark = true) { JoinScreen(PhoneHome(context, scope, "1.0.0") { false }) } }
         compose.onNodeWithText(PhoneMessages.`phoneJoinScanTitle`()).assertIsDisplayed()
         picture("join-dark")
     }
 
     @Test @Config(qualifiers = "ar") fun joiningInArabicReadsRightToLeft() {
-        compose.setContent { PhoneLook(dark = false) { JoinScreen(PhoneHome(context, scope, "1.0.0")) } }
+        compose.setContent { PhoneLook(dark = false) { JoinScreen(PhoneHome(context, scope, "1.0.0") { false }) } }
         compose.onNodeWithText(PhoneMessages.`phoneJoinScanTitle`()).assertIsDisplayed()
         picture("join-arabic")
     }
 
     @Test @Config(fontScale = 2.0f) fun joiningAtTwiceTheTextSize() {
-        compose.setContent { PhoneLook(dark = false) { JoinScreen(PhoneHome(context, scope, "1.0.0")) } }
+        compose.setContent { PhoneLook(dark = false) { JoinScreen(PhoneHome(context, scope, "1.0.0") { false }) } }
         compose.onNodeWithText(PhoneMessages.`phoneJoinScanTitle`()).assertIsDisplayed()
         picture("join-text-200")
     }
@@ -170,7 +170,7 @@ class PhoneScreensTest {
     @Test fun reachingSaysSoUnderTheBar() {
         val session = PhoneSession(mac, { StandInComputer() }, scope, "1.0.0")
         session.start()
-        compose.setContent { PhoneLook(dark = false) { HomeScreen(PhoneHome(context, scope, "1.0.0"), session) } }
+        compose.setContent { PhoneLook(dark = false) { HomeScreen(PhoneHome(context, scope, "1.0.0") { false }, session) } }
         compose.onNodeWithTag("reach-line").assertIsDisplayed()
         compose.onNodeWithText(PhoneMessages.`phoneReachReaching`()).assertIsDisplayed()
         picture("home-reaching")

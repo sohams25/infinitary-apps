@@ -32,6 +32,7 @@ class AddressJourney : JoinedJourney() {
 
         typeAddress(account, port)
         assertTrue(text("ssh-fingerprint").startsWith("SHA256:"))
+        picture("address-fingerprint")
         tap("ssh-not-this-one")
         waitFor("the sheet to close") { !exists(hasTestTag("ssh-fingerprint")) && exists(hasTestTag("join-address")) }
         assertEquals("Not this one sends nothing", 0, devices())
@@ -45,6 +46,7 @@ class AddressJourney : JoinedJourney() {
         waitFor("the wrong password said") {
             exists(hasTestTag("ssh-problem") and hasText("${JourneyHome.HOST} did not take that password. Nothing was kept."))
         }
+        picture("address-wrong-password")
 
         // The person adds the key the phone shows to their account there, then tries again.
         JourneyHome.call("ssh-authorize", body = text("ssh-public-key"))
@@ -60,6 +62,7 @@ class AddressJourney : JoinedJourney() {
         tap("join-address")
         compose.onNodeWithTag("ssh-port").performTextInput(port)
         compose.onNodeWithTag("ssh-address").performTextInput("$account@${JourneyHome.HOST}")
+        picture("address-typed")
         tap("ssh-continue")
         waitFor("the computer's fingerprint") { exists(hasTestTag("ssh-fingerprint")) }
     }

@@ -34,7 +34,7 @@ class PhoneAddressJoiner(
     private val askLink: suspend (PhoneSshAddress, PhoneHostKey?, PhoneSshSigner) -> JoinLink,
     private val placeKey: suspend (PhoneSshAddress, PhoneHostKey?, PhoneSshSigner, String) -> Unit,
     private val joinWith: suspend (JoinLink) -> JoinedMac,
-    private val onJoined: (JoinedMac) -> Unit,
+    private val onJoined: suspend (JoinedMac) -> Unit,
     /** Where the trusted-homes file is read and written, off the main thread. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {

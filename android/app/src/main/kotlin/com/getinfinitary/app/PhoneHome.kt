@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -34,7 +36,12 @@ import java.io.IOException
  * service runs, each kept computer has a session of its own, so its cards reach the phone with the app in the background;
  * otherwise only the computer shown does. Used on the main thread.
  */
-class PhoneHome(private val context: Context, private val scope: CoroutineScope, private val appVersion: String?) {
+class PhoneHome(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val appVersion: String?,
+    private val askedNotifications: () -> Boolean,
+) {
     sealed interface Screen {
         data object Join : Screen
         class Joined(val session: PhoneSession) : Screen
@@ -69,7 +76,7 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     val problem: StateFlow<String?> = _problem.asStateFlow()
 
     /** Whether the person was asked about notifications: Settings then says Off, not Turn on, once they said no. */
-    val notificationsAsked: Boolean get() = (context.applicationContext as PhoneApp).saved.read(ASKED_NOTIFICATIONS) != null
+    val notificationsAsked: Boolean get() = askedNotifications()
 
     private val sessions = mutableMapOf<String, PhoneSession>()
     private val hearing = mutableMapOf<String, Job>()
@@ -79,6 +86,8 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     /** The pin of the computer a Leave is asking to forget this phone, until the Leave ends. */
     private var leaving: String? = null
     private val onScreen = PhoneOnScreen { shownSession()?.takeUnless { listening } }
+    /** One change of the kept list at a time, each saved before the next reads the list. */
+    private val changing = Mutex()
 
     init {
         // A record that cannot be read is no computer: the joining screen says so, and a join saved over it replaces it.
@@ -93,8 +102,13 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
         val shown = _kept.value.shown
         val wanted = (if (listening) _kept.value.all else listOfNotNull(shown)).map { it.pin }.toSet()
         for (pin in sessions.keys - wanted) { sessions.remove(pin)?.stop(); hearing.remove(pin)?.cancel() }
-        for (mac in _kept.value.all) if (mac.pin in wanted && mac.pin !in sessions) sessions[mac.pin] = open(mac)
-        for ((pin, session) in sessions) if (listening || (onScreen.shown && pin == shown?.pin)) session.start()
+        val opened = _kept.value.all.filter { it.pin in wanted && it.pin !in sessions }.map { mac -> mac.pin.also { sessions[it] = open(mac) } }
+        // A session already connected keeps its connection: only a new one, and the one shown, start.
+        for ((pin, session) in sessions) {
+            val isShown = pin == shown?.pin
+            if ((listening && pin in opened) || (isShown && (listening || onScreen.shown))) session.start()
+        }
+        if (shown == null) _adding.value = false
         if (sample != null) return
         _screen.value = when {
             shown != null -> Screen.Joined(sessions.getValue(shown.pin))
@@ -106,7 +120,7 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     private fun open(mac: JoinedMac): PhoneSession {
         val session = PhoneSession(mac, PinnedDialer({ mac.pin }, keys), scope, appVersion)
         session.onMacChanged = { changed ->
-            if (!change { it.updated(changed) }) session.say(PhoneMessages.`phoneModelKeepAddressFailed`())
+            scope.launch { if (!change { it.updated(changed) }) session.say(PhoneMessages.`phoneModelKeepAddressFailed`()) }
         }
         session.onRemoved = { removed(mac) }
         hearing[mac.pin] = scope.launch {
@@ -121,14 +135,14 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
 
     /**
      * Applies [step] to the list as kept now and saves the result whole; a screen never writes back a list it read earlier.
-     * A list that cannot be saved is not changed, as on the iPhone, and this says so.
+     * A list that cannot be saved is not changed, as on the iPhone, and this says so. The file is written off the main thread.
      */
-    private fun change(step: (PhoneKeptMacs) -> PhoneKeptMacs): Boolean {
+    private suspend fun change(step: (PhoneKeptMacs) -> PhoneKeptMacs): Boolean = changing.withLock {
         val next = step(_kept.value)
-        if (next == _kept.value) return true
-        try { files.save(next) } catch (_: IOException) { return false }
+        if (next == _kept.value) return@withLock true
+        try { withContext(Dispatchers.IO) { files.save(next) } } catch (_: IOException) { return@withLock false }
         _kept.value = next
-        return true
+        true
     }
 
     /** A window of the app started: the session reaches its computer, or checks the connection it kept; the shade is read. */
@@ -227,7 +241,7 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
         withContext(Dispatchers.IO) { PinnedTransport(link.pin, keys, PinnedTransport.Purpose.Pairing).pair(link, deviceName()) }
 
     /** A computer joined: it shows, the one shown before stays kept, and a computer joined again takes the place of its old record. */
-    fun joined(mac: JoinedMac) {
+    suspend fun joined(mac: JoinedMac) {
         if (!change { it.joined(mac) }) { _problem.value = PhoneMessages.`phoneModelShowFailed`(); return }
         sessions.remove(mac.pin)?.stop()
         hearing.remove(mac.pin)?.cancel()
@@ -240,11 +254,16 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     }
 
     /** Shows the kept computer with this pin; the phone never switches by itself, whatever a computer's reach. */
-    fun show(pin: String) {
-        if (_kept.value.shown?.pin == pin || _kept.value.others.none { it.pin == pin }) return
-        if (!change { it.show(pin) }) { shownSession()?.say(PhoneMessages.`phoneModelShowFailed`()); return }
+    fun show(pin: String) { scope.launch { showing(pin) } }
+
+    /** Whether the computer with this pin shows once this returns. */
+    private suspend fun showing(pin: String): Boolean {
+        if (_kept.value.shown?.pin == pin) return true
+        if (_kept.value.others.none { it.pin == pin }) return false
+        if (!change { it.show(pin) }) { shownSession()?.say(PhoneMessages.`phoneModelShowFailed`()); return false }
         _adding.value = false
         reconcile()
+        return true
     }
 
     /** Add another computer: the first screen's ways in show over the computer shown, which stays connected. */
@@ -286,16 +305,16 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     }
 
     /** Forgets the computer shown; the one shown most recently shows next, or the first screen when none is left. */
-    fun forget(onRefused: (String) -> Unit) {
-        val shown = _kept.value.shown ?: return
-        if (!drop(shown)) onRefused(PhoneMessages.`phoneModelForgetRetry`())
+    fun forget(onRefused: (String) -> Unit): Job? {
+        val shown = _kept.value.shown ?: return null
+        return scope.launch { if (!drop(shown)) onRefused(PhoneMessages.`phoneModelForgetRetry`()) }
     }
 
-    private fun drop(mac: JoinedMac): Boolean {
+    private suspend fun drop(mac: JoinedMac): Boolean {
         if (!change { it.forget(mac.pin) }) return false
         sessions.remove(mac.pin)?.stop()
         hearing.remove(mac.pin)?.cancel()
-        notices.forget(mac.pin)
+        notices.clear(mac.pin)
         reconcile()
         return true
     }
@@ -303,11 +322,15 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     /** A computer took this phone off its list: that computer alone is forgotten, and the one shown next says so. */
     private fun removed(mac: JoinedMac) {
         // The removal a Leave asked for is that Leave: no removed screen, and nothing for the next computer to say.
-        if (leaving == mac.pin) { drop(mac); return }
-        val wasShown = _kept.value.shown?.pin == mac.pin
-        removedLast = _kept.value.all.size == 1
-        if (!drop(mac)) { removedLast = false; shownSession()?.say(PhoneMessages.`phoneModelForgetRetry`()); return }
-        if (wasShown) _kept.value.shown?.let { sessions[it.pin]?.say(PhoneMessages.`phoneModelRemovedShowingNext`(`computer` = mac.name)) }
+        val asked = leaving == mac.pin
+        scope.launch {
+            if (_kept.value.all.none { it.pin == mac.pin }) return@launch
+            if (asked) { drop(mac); return@launch }
+            val wasShown = _kept.value.shown?.pin == mac.pin
+            removedLast = _kept.value.all.size == 1
+            if (!drop(mac)) { removedLast = false; shownSession()?.say(PhoneMessages.`phoneModelForgetRetry`()); return@launch }
+            if (wasShown) _kept.value.shown?.let { sessions[it.pin]?.say(PhoneMessages.`phoneModelRemovedShowingNext`(`computer` = mac.name)) }
+        }
     }
 
     /** The removed screen's Join again. */
@@ -315,9 +338,7 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
 
     /** A tap on a notification: that card on its computer, showing the computer first when another is shown; a computer no longer kept shows Home alone. */
     fun openCard(pin: String, cardId: String) {
-        if (_kept.value.all.none { it.pin == pin }) return
-        show(pin)
-        sessions[pin]?.show(cardId)
+        scope.launch { if (showing(pin)) sessions[pin]?.show(cardId) }
     }
 
     /** The name the computer lists this phone by: the phone's own name, or its model. */

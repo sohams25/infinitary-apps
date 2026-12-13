@@ -20,7 +20,7 @@ object PhoneSshNearby {
     fun sweepTargets(own: Int, prefix: Int): List<String> {
         val private = own ushr 24 == 10 || own ushr 20 == 0xAC1 || own ushr 16 == 0xC0A8
         if (!private) return emptyList()
-        val mask = -1 shl (32 - prefix.coerceIn(24, 30))
+        val mask = -1 shl (32 - prefix.coerceAtLeast(24))
         val network = own and mask
         val broadcast = network or mask.inv()
         return (network + 1 until broadcast).filter { it != own }.map(::text)

@@ -33,6 +33,13 @@ class PhoneSshNearbyTest {
     }
 
     @Test
+    fun aNetworkWithNoRoomForAnotherComputerIsNeverSwept_norTheAddressesBesideIt() {
+        assertTrue(PhoneSshNearby.sweepTargets(address(192, 168, 1, 20), 32).isEmpty())
+        assertTrue(PhoneSshNearby.sweepTargets(address(192, 168, 1, 20), 31).isEmpty())
+        assertEquals(listOf("192.168.1.17", "192.168.1.18", "192.168.1.19", "192.168.1.21", "192.168.1.22"), PhoneSshNearby.sweepTargets(address(192, 168, 1, 20), 29))
+    }
+
+    @Test
     fun aSweptAddressTheAnnouncementAlreadyNamedIsListedOnce() {
         val announced = listOf(PhoneSshComputer("Studio", "192.168.1.9", 22))
         val answered = listOf(PhoneSshComputer("192.168.1.9", "192.168.1.9", 22, swept = true), PhoneSshComputer("192.168.1.30", "192.168.1.30", 22, swept = true))

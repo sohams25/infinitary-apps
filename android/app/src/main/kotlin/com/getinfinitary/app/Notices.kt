@@ -1,7 +1,6 @@
 // Ported from the community Android app by Leonardo Diego (upstream pull request #421, MIT License).
 package com.getinfinitary.app
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,10 +9,11 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.net.Uri
 import android.os.IBinder
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.getinfinitary.kit.PhoneCardNews
 import com.getinfinitary.kit.PhoneCardNotice
@@ -57,11 +57,11 @@ class CardNotices(private val context: Context) {
         manager.activeNotifications.filter { it.id == NOTICE_ID && it.tag?.startsWith("$pin/") == true }.forEach { manager.cancel(it.tag, NOTICE_ID) }
     }
 
-    fun forget(pin: String) = clear(pin)
-
     private fun post(pin: String, computer: String?, notice: PhoneCardNotice) {
         val tag = tag(pin, notice.cardId)
-        val tap = PendingIntent.getActivity(context, tag.hashCode(), open(context, pin, notice.cardId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // Each card's tap carries its own address, so Android never folds two cards' taps into one PendingIntent.
+        val tap = PendingIntent.getActivity(context, 0, open(context, pin, notice.cardId).setData(Uri.fromParts("infinitary-card", tag, null)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(tag, NOTICE_ID, Notification.Builder(context, CARDS)
             .setSmallIcon(R.drawable.ic_stat_infinitary)
             .setContentTitle(notice.title)
@@ -90,9 +90,11 @@ class CardNotices(private val context: Context) {
             Intent(OPEN_CARD, null, context, MainActivity::class.java).putExtra(EXTRA_PIN, pin).putExtra(EXTRA_CARD, cardId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
-        /** Whether the person lets Infinitary show notifications: Android 13 asks, older Android allows them. */
-        fun allowed(context: Context): Boolean =
-            Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        /** Whether the person lets Infinitary show card notifications: the app's notifications, and its cards channel, on. */
+        fun allowed(context: Context): Boolean {
+            val compat = NotificationManagerCompat.from(context)
+            return compat.areNotificationsEnabled() && compat.getNotificationChannel(CARDS)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
     }
 }
 
@@ -119,6 +121,8 @@ class NoticeService : Service() {
         home.listen(true)
         watching?.cancel()
         watching = scope.launch {
+            // The service never outlives the last computer kept, however it was forgotten.
+            launch { home.kept.collect { if (it.shown == null) stopSelf() } }
             home.screen.flatMapLatest { screen ->
                 val session = (screen as? PhoneHome.Screen.Joined)?.session
                 if (session == null) flowOf(null) else combine(session.mac, session.reach) { mac, reach -> mac.name to reach }

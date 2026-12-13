@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 class HomesJourney : JoinedJourney() {
     @Test
     fun testSeveralComputers() {
+        picture("join-screen")
         joinByLink(JourneyHome.link())
         openComputer(FIRST_HOME)
         val second = JourneyHome.call("second-home")
@@ -39,10 +40,12 @@ class HomesJourney : JoinedJourney() {
         openComputer(SECOND_HOME)
         val first = hasTestTag("kept-computer") and hasAnyDescendant(hasText(FIRST_HOME))
         waitFor("the first computer marked Answers now") { exists(first and hasAnyDescendant(hasText("Answers now"))) }
+        picture("computer-page-two-kept")
         back()
         JourneyHome.call("offline")
         openComputer(SECOND_HOME)
         waitFor("the first computer marked Not answering from here") { exists(first and hasAnyDescendant(hasText("Not answering from here"))) }
+        picture("computer-page-not-answering")
         back()
         JourneyHome.call("online")
         openComputer(SECOND_HOME)

@@ -1,6 +1,8 @@
 package com.getinfinitary.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.getinfinitary.kit.JoinLink
 import com.getinfinitary.kit.PhoneSshComputer
 import com.getinfinitary.kit.PhoneSshNearby
@@ -22,7 +24,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.net.Inet4Address
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.Socket
 
 /** What the sweep of this network is doing. */
@@ -39,6 +40,7 @@ sealed interface Sweep {
  * banner. It says where to try, never who to trust: the sign-in still asks for the fingerprint.
  */
 class NearbySshComputers(context: Context, private val scope: CoroutineScope) {
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val announced = NearbyComputers(context, "_ssh._tcp.")
     private val answered = MutableStateFlow<List<PhoneSshComputer>>(emptyList())
     private val _sweep = MutableStateFlow<Sweep>(Sweep.Idle)
@@ -88,11 +90,18 @@ class NearbySshComputers(context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * The other addresses of the phone's own local network: Wi-Fi or Ethernet, never mobile data or a VPN, whose
+     * neighbours are a carrier's or a far network's machines, not the person's computers.
+     */
     private fun localTargets(): List<String> = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-            .flatMap { it.interfaceAddresses }
+        val network = connectivity.activeNetwork ?: return@runCatching emptyList()
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return@runCatching emptyList()
+        val local = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        if (!local || capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@runCatching emptyList()
+        connectivity.getLinkProperties(network)?.linkAddresses.orEmpty()
             .filter { it.address is Inet4Address }
-            .flatMap { PhoneSshNearby.sweepTargets(it.address.address.fold(0) { value, byte -> value shl 8 or (byte.toInt() and 0xFF) }, it.networkPrefixLength.toInt()) }
+            .flatMap { PhoneSshNearby.sweepTargets(it.address.address.fold(0) { value, byte -> value shl 8 or (byte.toInt() and 0xFF) }, it.prefixLength) }
             .distinct()
     }.getOrDefault(emptyList())
 

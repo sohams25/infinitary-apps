@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -178,9 +177,8 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
 private fun NotificationsRow(computer: String, asked: Boolean) {
     val palette = LocalPalette.current
     val context = LocalContext.current
-    var resumes by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { resumes++; onPauseOrDispose { } }
-    val on = remember(resumes) { CardNotices.allowed(context) }
+    var on by remember { mutableStateOf(CardNotices.allowed(context)) }
+    LifecycleResumeEffect(Unit) { on = CardNotices.allowed(context); onPauseOrDispose { } }
     Text(PhoneMessages.`phoneSettingsNotifications`(), style = PhoneFonts.headline, color = palette.text)
     val device = deviceName(context)
     Text(
