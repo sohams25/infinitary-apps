@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.getinfinitary.kit.PhoneGlanceLink
 import com.getinfinitary.kit.PhoneGoogle
+import com.getinfinitary.kit.PhoneSettings
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneNotice
 import com.getinfinitary.kit.PhoneOwnThemes
@@ -156,6 +157,11 @@ fun PhoneWorkspace(
     // One Google row per session, so a sign-in that waits on the browser outlives Settings closing.
     val signInScope = rememberCoroutineScope()
     val google = remember(session) { PhoneGoogle(session, signInScope) }
+    // The computer's own Settings pages, one per session over one script that loads with the first page asked.
+    val context = LocalContext.current
+    val settingsScript = remember { PhoneSettingsScript(context) }
+    DisposableEffect(settingsScript) { onDispose { settingsScript.close() } }
+    val settings = remember(session) { PhoneSettings(session, settingsScript) }
     // A card's sound clip pauses when the captain leaves the app, as on the iPhone; their next press plays it on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { CardSound.pause() }
     // The soft tap belongs to the window, not to Home: a computer coming back in reach ticks over Tasks as well.
@@ -382,7 +388,7 @@ fun PhoneWorkspace(
 
     when (sheet) {
         PhoneSheet.None -> {}
-        PhoneSheet.Settings -> SettingsSheet(home, session, google, appearance, frosted, onClose = { sheet = PhoneSheet.None })
+        PhoneSheet.Settings -> SettingsSheet(home, session, google, settings, appearance, frosted, onClose = { sheet = PhoneSheet.None })
         PhoneSheet.Computer -> ComputerSheet(home, session, frosted, onClose = { sheet = PhoneSheet.None })
         PhoneSheet.Filter -> FilterSheet(session, focus, frosted, onClose = { sheet = PhoneSheet.None })
         PhoneSheet.Conversation -> ConversationSheet(session, focus, frosted, onClose = { sheet = PhoneSheet.None })
