@@ -246,7 +246,7 @@ The open page reads again when the computer comes into reach and once a burst of
 The phone names `automation-several-times` and `project-file-rules` in its hello, since the script draws rules with further times and rules from a project's files, and asks a rule's dates from its own next run where the computer lists `automation-preview-rule`.
 What a page changes goes through the computer's own actions: a runbook's switch, Pause, Resume, Apply, Pause all, a draft's Turn on after the computer's review, and a project's standing choices (`inf:repos:configure`); on a phone the computer lets only read, every switch and button is off, and signing in, making, changing and deleting stay on the computer.
 A rule, its review and a project open over their section, and Back, Escape and the system's back close one page at a time; every row, pill, switch and button is reached with Tab and pressed with Enter or Space, and the arrow keys step a focused set of pills.
-The pages carry the iPhone's accessibility ids as test tags (`settings-projects`, `usage-period`, `runbook-<id>`, `automation-rule-<id>`, `review-turn-on`, `settings-page-name` and the rest), so a journey drives them as `PhoneJourney+SettingsPages.swift` does.
+The pages carry the iPhone's accessibility ids as test tags (`settings-projects`, `usage-period`, `runbook-<id>`, `automation-rule-<id>`, `review-turn-on`, `settings-page-name` and the rest), and the `settings-pages` journey (`SettingsPagesJourney`) drives each page against a test home started with Settings data, as `PhoneJourney+SettingsPages.swift` does.
 `PhoneSettingsTest` holds the reads, inputs and changes against a stand-in computer, `PhoneSettingsScriptTest` the language and answers the script is handed and gives, and `ComputerPagesTest` Back's one page at a time.
 
 ### Google in Settings
@@ -259,7 +259,7 @@ The computer's page opens in the phone's browser, and the phone listens on its o
 When the phone cannot listen, or the computer cannot be reached from the listener, the row asks for the address the browser ended on instead and passes it the same way; an address from another sign-in is refused and the sign-in keeps waiting.
 Back from Google Cloud, the app asks the computer to check Google again and reads the connections on the computer's follow-up schedule, so the row's refusal line clears by itself.
 A computer that does not take the return names the change it lacks instead of a Sign in button, and a phone that only reads can neither sign in nor arm the check.
-`PhoneGoogleTest` holds the row's reading of the computer's facts, the listener on a real loopback socket and the sign-in's stages, and the `google` journey drives the whole sign-in against the test home's stand-in Google.
+`PhoneGoogleTest` holds the row's reading of the computer's facts, the listener on a real loopback socket and the sign-in's stages, and the `google` journey (`GoogleJourney`) drives the whole sign-in against the test home's stand-in Google, returning the browser to the phone's own listener, where the iPhone's simulator pastes the address.
 
 ### Updating the computer
 
@@ -408,7 +408,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney` and `PushJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney` and `SettingsPagesJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |
@@ -455,8 +455,8 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `keyboard-ways-out` | `testKeyboardWaysOut` | Phase 1 |
 | `body-field` | `testCardBodyFieldKeyboard` | Phase 1 |
 | `card-questions` | `testCardQuestionSteps` | Phase 1 |
-| `google` | `testGoogleSignInAndOut` | Phase 2 |
-| `settings-pages` | `testSettingsPages` | Phase 3 |
+| `google` | `testGoogleSignInAndOut` | `GoogleJourney` |
+| `settings-pages` | `testSettingsPages` | `SettingsPagesJourney` |
 | `languages` | `testLanguages` | Phase 1 |
 | `sample` | `testSample` | `SampleJourney` |
 | `panels-files` | `testPanelFiles` | Phase 2 |
@@ -474,4 +474,4 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `talk-compose` | `testComposeAndSend` | Phase 1 |
 | `rest` | `testCharacterAndPastChoices` | Phase 1 |
 
-The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests in Phase 3, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.
+The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests, `PhoneGlanceTest`, `GlanceWriterTest`, `GlanceWidgetTest` and `PhoneShortcutTest`, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.

@@ -26,12 +26,15 @@ export const ANDROID_PARTS = [
   { name: "scene-thread", test: "com.getinfinitary.app.scene.SceneRendererThreadTest", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/scene/"] },
   // The first screen's sample (docs/android.md, "The sample"): its made-up cards, tasks and Activity, and both ways out.
   { name: "sample", test: "com.getinfinitary.app.journeys.SampleJourney", iphone: "sample" },
-  // Several computers, join by its address and card notifications (docs/android.md): each joins a test home and skips
-  // itself without one, so until the emulator jobs start one they run locally (docs/android-build.md, "Journeys that join
-  // a test home").
+  // Several computers, join by its address, card notifications, Google in Settings through the test home's stand-in
+  // Google, and the computer's own Settings pages against a test home started with Settings data (docs/android.md): each
+  // joins a test home and skips itself without one, so until the emulator jobs start one they run locally
+  // (docs/android-build.md, "Journeys that join a test home").
   { name: "homes", test: "com.getinfinitary.app.journeys.HomesJourney", iphone: "homes" },
   { name: "address", test: "com.getinfinitary.app.journeys.AddressJourney", iphone: "address" },
   { name: "push", test: "com.getinfinitary.app.journeys.PushJourney", iphone: "push" },
+  { name: "google", test: "com.getinfinitary.app.journeys.GoogleJourney", iphone: "google" },
+  { name: "settings-pages", test: "com.getinfinitary.app.journeys.SettingsPagesJourney", iphone: "settings-pages" },
 ] as const satisfies readonly AndroidPartRow[];
 
 export type AndroidPart = (typeof ANDROID_PARTS)[number]["name"];
