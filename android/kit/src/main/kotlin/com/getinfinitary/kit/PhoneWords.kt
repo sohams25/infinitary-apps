@@ -91,10 +91,16 @@ object PhoneWords {
     /** The fill whose count picks a plural message's form, or null for a message with one form. */
     fun count(name: String): String? = table[name]?.second
 
-    private val table: Map<String, Pair<List<String>, String?>> by lazy {
-        val stream = PhoneWords::class.java.getResourceAsStream("PhoneMessageFills.generated.tsv")
+    private val table: Map<String, Pair<List<String>, String?>> by lazy { fillsTable(PhoneWords::class.java) }
+
+    /**
+     * The table read through `anchor`'s class loader by its whole path: a release build's R8 moves this class out of its
+     * package, where a name relative to the class finds nothing, and every saved fact the board carries then fails it.
+     */
+    internal fun fillsTable(anchor: Class<*>): Map<String, Pair<List<String>, String?>> {
+        val stream = anchor.getResourceAsStream("/com/getinfinitary/kit/PhoneMessageFills.generated.tsv")
             ?: error("The kit carries PhoneMessageFills.generated.tsv")
-        stream.bufferedReader().useLines { lines ->
+        return stream.bufferedReader().useLines { lines ->
             lines.associate { line ->
                 val (name, fills, count) = line.split('\t')
                 name to Pair(if (fills.isEmpty()) emptyList() else fills.split(','), count.ifEmpty { null })

@@ -15,6 +15,15 @@ import org.junit.Test
 class PhoneWordsTest {
     @Before fun words() = EnglishWords.use()
 
+    /**
+     * A release build's R8 moves `PhoneWords` out of its package, and the phone then read no fills table, failed every
+     * board carrying a saved fact and dropped its connection over and over. The table is found from a class in any package.
+     */
+    @Test fun findsTheFillsTableFromAClassOutsideTheKitsPackage() {
+        val table = PhoneWords.fillsTable(Unit::class.java)
+        assertEquals(Pair(listOf("count", "word"), "count"), table["phoneChecksCounted"])
+    }
+
     @Test fun wordsEverySavedFactAsTheDesktopDoes() {
         val cases = iosFixture("PhoneWords.generated.json") as JsonArray
         assertTrue(cases.size > 700)
