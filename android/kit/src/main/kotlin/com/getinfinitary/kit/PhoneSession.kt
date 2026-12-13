@@ -167,6 +167,8 @@ class PhoneSession(
     /** What the computer's welcome said it takes; each is a contract change name or folded into a major. */
     var homeReadsSkips = false; private set
     var cardNotes = false; private set
+    /** The computer previews a rule's dates from its own next run when the rule's id comes beside its schedule. */
+    var homePreviewsRule = false; private set
     private var homeKeepsDrafts = false
     /** The computer's contract major is below this phone's, so a reads-only phone names the computer as the side to update. */
     private var olderComputer = false
@@ -214,6 +216,12 @@ class PhoneSession(
     private val _homeTakesSignInReturn = MutableStateFlow(false)
     /** The computer takes a sign-in's return from this phone (`sign-in-return`), or speaks the major that folded it in. */
     val homeTakesSignInReturn: StateFlow<Boolean> = _homeTakesSignInReturn.asStateFlow()
+    private val _settingsRevision = MutableStateFlow(0)
+    /**
+     * Bumps when the computer says something a Settings page shows changed: an allowance reading, a sign-in on a
+     * computer that runs work, an automation or a project. The page that is open reads again.
+     */
+    val settingsRevision: StateFlow<Int> = _settingsRevision.asStateFlow()
     private val _homeUpdates = MutableStateFlow(false)
     /** The computer answers its own update's requests (`home-update`), or speaks the major that folded it in. */
     val homeUpdates: StateFlow<Boolean> = _homeUpdates.asStateFlow()
@@ -633,6 +641,7 @@ class PhoneSession(
         closedRowsWanted = false
         homeHearsWhileReading = folded || PhoneContract.messagesWhileReading in changes
         homeHoldsTranscripts = PhoneContract.crewmateTranscriptHeld in changes
+        homePreviewsRule = PhoneContract.automationPreviewRule in changes
         homeReadsSkips = PhoneContract.cardAnswerSkipped in changes
         homeKeepsDrafts = PhoneContract.cardDrafts in changes
         homeHearsShown = PhoneContract.catchUpShown in changes
@@ -684,6 +693,10 @@ class PhoneSession(
         // A page opens only as it is asked; an ending still ends the wait after a reconnect.
         if (channel == "inf:app:sign-in-page" && !replayed) PhoneSignInPage.of(payload)?.let { onSignInPage?.invoke(it) }
         if (channel == "inf:app:sign-in-ended") payload["id"].text?.let { onSignInEnded?.invoke(it) }
+        // A replay ends in reach, where the open page reads again anyway.
+        if (!replayed && (channel in SETTINGS_PUSHES || (channel == "inf:event" && payload["type"].text in SETTINGS_EVENTS))) {
+            _settingsRevision.value += 1
+        }
         try {
             when {
                 channel == "inf:cards" && payload != null -> {
@@ -1319,6 +1332,13 @@ class PhoneSession(
             PhoneContract.frameParts, PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts,
             PhoneContract.cardAnsweredByCrewmate, PhoneContract.catchUpShown, PhoneContract.removalNotice,
             PhoneContract.planStepsInBody, PhoneContract.crewGrouping, PhoneGoogleWords.signInReturn,
+            PhoneContract.automationSeveralTimes, PhoneContract.projectFileRules,
+        )
+
+        /** The pushes and events the computer's own Settings pages read again on. */
+        private val SETTINGS_PUSHES = setOf("inf:quota", "inf:models:changed", "inf:devices:sign-ins")
+        private val SETTINGS_EVENTS = setOf(
+            "firstmate_note", "personalized", "repo_setup", "repo_configured", "repo_runs_on", "repo_batch", "repo_queue", "repo_unregistered",
         )
 
         /** Plain words to the first mate, the one change a computer that hears them takes from a phone reading only. */
