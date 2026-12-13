@@ -21,8 +21,8 @@ import kotlin.math.abs
  * app's own connection kept by its foreground service, and a tap opens that card. Data: the test home's real cards and
  * its Notifications switch as it starts, on; no relay and no Google service is involved. Completion: the standing
  * notification names the computer while the app is away; the card's notification arrives with the card's kind as its
- * title and the card's name as its text; its tap brings the app back with that card shown in the middle of the row and
- * takes the notification down; and Settings' Devices page says notifications are on.
+ * title and the card's name as its text; its tap brings the app back with that card shown in the middle of the row, its
+ * body drawn, and takes the notification down; and Settings' Devices page says notifications are on.
  */
 @RunWith(AndroidJUnit4::class)
 class PushJourney : JoinedJourney() {
@@ -48,6 +48,8 @@ class PushJourney : JoinedJourney() {
         waitFor("the tapped card on the phone") { exists(hasTestTag("card-title") and hasText(REVIEW_CARD)) }
         waitFor("the tapped card shown in the middle of the row") { centered("card-$cardId") }
         waitFor("the tapped notification to go") { manager.activeNotifications.none { it.tag == posted.tag } }
+        // The card's body is a page of its own, which the Compose tree does not see: it is read where Android reads it.
+        assertNotNull("The tapped card draws its body", device.wait(Until.findObject(By.text(REVIEW_BODY)), WAIT_MS))
         picture("notification-opened-card")
 
         // Settings' Devices page says notifications are on for this phone.
@@ -70,5 +72,7 @@ class PushJourney : JoinedJourney() {
     private companion object {
         /** The card the home's `review-finding` control raises (tests/helpers/phoneHome.ts). */
         const val REVIEW_CARD = "Review the phone connection finding"
+        /** That card's body, as the home writes it. */
+        const val REVIEW_BODY = "The review needs your choice on the Mac."
     }
 }
