@@ -138,7 +138,7 @@ private fun Small(glance: PhoneGlance, colors: GlanceColors, now: Long) {
             Calm(glance, colors, 72)
         }
         Spacer(GlanceModifier.defaultWeight())
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Working(glance.working, colors)
             Spacer(GlanceModifier.defaultWeight())
             Text(since(glance, now), style = look(colors.muted, 10, mono = true), maxLines = 1)
