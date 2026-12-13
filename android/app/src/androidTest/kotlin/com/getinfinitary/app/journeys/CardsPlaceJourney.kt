@@ -1,5 +1,6 @@
 package com.getinfinitary.app.journeys
 
+import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasStateDescription
@@ -29,7 +30,7 @@ import org.junit.runner.RunWith
  * Completion: the latest line turns the card to its back; the back opens at its foot with no jump down; scrolled to its
  * start it shows a plain arrow; two new lines leave the first message where it was and count "↓ 2 NEW"; the jump goes to the
  * first of them; at its foot a reply and the answer stay in view with no jump down; and a line that lands while the face
- * shows lights the latest line and never turns the card.
+ * shows lights the latest line and never turns the card; Ctrl+\ turns the card over and back.
  */
 @RunWith(AndroidJUnit4::class)
 class CardsPlaceJourney : CardJourney() {
@@ -81,5 +82,11 @@ class CardsPlaceJourney : CardJourney() {
         TestHome.post("place-card-more")
         waitFor("the latest line to count the new lines") { exists(hasTestTag("thread-cue") and hasStateDescription("2 new")) }
         assertTrue("A line that landed turned the card", exists(hasTestTag("card-title")) && !exists(hasTestTag("thread-count")))
+
+        // The iPhone's Command-backslash is Ctrl+\ here: it turns the card to its back and again to its face.
+        key(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON)
+        waitFor("the back after Ctrl+\\") { exists(hasTestTag("thread-count")) }
+        key(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON)
+        waitFor("the face after Ctrl+\\ again") { exists(hasTestTag("card-title")) && !exists(hasTestTag("thread-count")) }
     }
 }

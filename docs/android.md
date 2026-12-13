@@ -143,7 +143,7 @@ A choice, a note's button, a reply and Put aside are shown at the tap, as on the
 A change runs on the session's own scope, so a card that leaves at the tap still hears its outcome.
 Critique on a ready plan card (#426) answers nothing, as on the Mac: its tap sends the choice with no intent (`PhoneSession.pressInPlace`), so the card stays on the row and the computer redraws it in place, and a refusal shows in the change notice.
 A card's picks, reply words and queued notes are kept with the computer (`PhoneCardDrafts`), so every other screen shows them and a pick made out of reach goes once the computer is back; changes are off with the session's words while the computer is out of reach or lets the phone only read.
-A card's thread is on its back, as on the iPhone (`docs/ios.md`, "Threads and replies"): the latest line under the face turns the card over with a half turn, a cut under Remove animations, and Card turns it back; a line that lands while the face shows lights the latest line and a dot on Card, and never turns the card.
+A card's thread is on its back, as on the iPhone (`docs/ios.md`, "Threads and replies"): the latest line under the face turns the card over with a half turn, a cut under Remove animations, and Card or Ctrl+\ turns it back; a line that lands while the face shows lights the latest line and a dot on Card, and never turns the card.
 The back opens at its foot and follows new lines there; read above, it holds its place and counts new lines on a jump down (`PhoneThreadPlace`).
 A reply shows at once with Sending until the computer has it, and links in a line open in the browser when they are web addresses.
 The reply field takes photos from the picker or the camera and notes: Point at, then a press on a part of the body, or Annotate in a selection's menu, opens the note editor under that part, which queues the note with or without a comment; a sent note in the thread lights its part on the face again.
@@ -338,14 +338,16 @@ The Keystore and the prompt are tried on the emulators, where `adb shell lockset
 | Ctrl+Alt+Shift+] | The next new card |
 | Ctrl+J, Ctrl+Shift+J | The next, the previous question of the card in front |
 | Ctrl+Shift+M | Put the card in front aside |
+| Ctrl+\ | Turn the shown card over to its thread, and back |
 | Ctrl+, | Settings |
 | Ctrl+I | Your computer |
-| Ctrl+Enter | Send the message box or the Steer box |
+| Ctrl+Enter | Send the message box or the Steer box, or queue the note and send the reply from the note editor |
+| Return in the note editor | Queue the note |
 | Ctrl+C in the Crewmate tab | Stop |
 | Context-menu key on a row | Open record, Pin and the row's moves |
 | Arrow keys on the theme tiles | Pick a theme |
 | Left and right arrows on a Settings page's choices | Step the choice |
-| Escape | Close the record or the sheet on top |
+| Escape | Close the record or the sheet on top; in the note editor, cancel an empty note, or show the discard hint when it holds words |
 
 The Meta key works in place of Ctrl, except for Stop and the card chords with Shift and a bracket, which Android 15 keeps from the app, and every control is reached with Tab and pressed with Enter or Space.
 
@@ -469,7 +471,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home", and "Test homes" for the four card journeys).
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |

@@ -502,17 +502,6 @@ internal fun CardPage(
         return true
     }
 
-    // Ctrl+J and Ctrl+Shift+J step through the questions and Ctrl+Shift+M puts the card aside, for the card in front only.
-    val steps = if (card.isPast) 0 else reading["steps"].numeric?.toInt() ?: 0
-    val stepNow by rememberUpdatedState(steps)
-    val leaveNow by rememberUpdatedState(::leave)
-    DisposableEffect(shown, card.id, paging) {
-        if (!shown) return@DisposableEffect onDispose {}
-        val keys = CardKeys(step = { direction -> stepNow > 0 && stepQuestion(direction, false, true) }, putAside = { leaveNow() })
-        paging.front = keys
-        onDispose { if (paging.front === keys) paging.front = null }
-    }
-
     // The task a card is about, its own or the one a review finding is about, as the board names it; a first mate's own card has none.
     val cardTask = (if (card.isFirstmateOwn) null else card.taskId ?: card.reviewTaskId)?.let { id -> board?.tasks?.firstOrNull { it.id == id } }
     val merges = card.merges
@@ -521,6 +510,18 @@ internal fun CardPage(
     fun turnOver(back: Boolean) {
         if (replyFocused) pendingFocus = back
         pane.turned = back
+    }
+
+    // Ctrl+J and Ctrl+Shift+J step through the questions, Ctrl+Shift+M puts the card aside and Ctrl+\ turns it over, for the card in front only.
+    val steps = if (card.isPast) 0 else reading["steps"].numeric?.toInt() ?: 0
+    val stepNow by rememberUpdatedState(steps)
+    val leaveNow by rememberUpdatedState(::leave)
+    val turnNow by rememberUpdatedState { if (hasBack) { turnOver(!pane.turned); true } else false }
+    DisposableEffect(shown, card.id, paging) {
+        if (!shown) return@DisposableEffect onDispose {}
+        val keys = CardKeys(step = { direction -> stepNow > 0 && stepQuestion(direction, false, true) }, putAside = { leaveNow() }, turn = { turnNow() })
+        paging.front = keys
+        onDispose { if (paging.front === keys) paging.front = null }
     }
 
     val camera = rememberReplyCamera({ picker.add(listOf(it)) }, { problem = PhoneMessages.`phoneJoinCameraNotAllowed`() }, scope)

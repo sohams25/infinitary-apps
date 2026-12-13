@@ -24,7 +24,7 @@ The same run draws each screen's pictures into `android/app/build/outputs/robora
 `HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney` and `SettingsPagesJourney` join a disposable test home, so they need a computer: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one, and its control address goes to the journeys as the instrumentation argument `control`; a journey without it skips itself.
 `SettingsPagesJourney` needs a home started with `--settings` after the file, which gives it the accounts, projects, usage and automations the Settings pages read.
 The emulator reaches the computer's own loopback at 10.0.2.2, so the journeys reach the control address, a second home started mid-journey and the home's SSH server there, with no `adb reverse` (`JourneyHome`).
-The frame-timing journeys reach their home through `adb reverse` instead ("Frame timing"): they also run on a phone, where 10.0.2.2 reaches nothing, and open no port mid-run, while these run only on an emulator and reach ports the home opens as they go.
+The card journeys (`CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney`, `CardsCarriedJourney`) and the frame-timing journeys reach their home through `adb reverse` instead ("Test homes", "Frame timing"): they also run on a phone, where 10.0.2.2 reaches nothing, and open no port mid-run, while the journeys above run only on an emulator and reach ports the home opens as they go.
 `AddressJourney` signs in to the home's own `sshd` (`tests/helpers/sshServer.ts`), which needs the system's OpenSSH server, `/usr/sbin/sshd`, on the computer that runs the home.
 The Android check's emulator jobs start no test home yet, so there these journeys skip themselves, and the parity ledger marks them run locally, not covered in CI; they run by hand:
 
@@ -77,7 +77,7 @@ A card journey runs alone by its class:
 
 ```sh
 ./gradlew :app:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.getinfinitary.app.journeys.CardQuestionsJourney \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.getinfinitary.app.journeys.CardsPlaceJourney \
   -Pandroid.testInstrumentationRunnerArguments.joinLink='infinitary://join?...' \
   -Pandroid.testInstrumentationRunnerArguments.control=http://127.0.0.1:<port>
 ```
