@@ -47,6 +47,9 @@ export const SETTLE_FACT_VALUE_CLASS = "inf-foot-v";
 /** How the host opens a settle card's fact strip. */
 export const SETTLE_FACTS_OPEN = '<div class="inf-facts" data-facts>';
 
+/** How the host opens the strip's section saying why its states need the captain. */
+export const SETTLE_FACTS_NEEDS_OPEN = '<section class="inf-foot-needs">';
+
 /**
  * A settle card's body without the host's fact strip, and the strip itself,
  * so the stage shows the strip above the card's buttons rather than at the

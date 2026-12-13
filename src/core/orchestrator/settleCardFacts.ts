@@ -5,6 +5,7 @@ import {
   MERGE_HELD_MARK,
   mergeEffectOf,
   SETTLE_FACT_VALUE_CLASS,
+  SETTLE_FACTS_NEEDS_OPEN,
   SETTLE_FACTS_OPEN,
   SETTLE_LEVELS,
   type SettleFact,
@@ -14,7 +15,7 @@ import {
   takesTaskFacts,
   taskFactsPartOf,
   withMergeClosesLine,
-  withoutStrandedMergeLines,
+  withoutStrandedStripTails,
 } from "@shared/cards";
 import type { ChangeReceipt, ChangeRecord } from "@shared/change";
 import {
@@ -279,7 +280,7 @@ export function settleCardFacts(card: Card, read: SettleFactsReading): Card {
   const split = facts ? splitSettleFacts(card.body) : undefined;
   if (!facts || !split) return anyway(relabeled(card));
   const body =
-    split.body.slice(0, split.at) + facts + withoutStrandedMergeLines(split.body.slice(split.at));
+    split.body.slice(0, split.at) + facts + withoutStrandedStripTails(split.body.slice(split.at));
   return anyway(relabeled(body === card.body ? card : { ...card, body }));
 }
 
@@ -805,7 +806,7 @@ export class SettleFacts {
             .join("")}</span>`
         : ""
     }<span class="inf-foot-ref">${refs.join("")}</span></p>${filesLine}`;
-    return `${SETTLE_FACTS_OPEN}${line}${needed.length > 0 ? `<section class="inf-foot-needs">${needed.join("")}</section>` : ""}</div>`;
+    return `${SETTLE_FACTS_OPEN}${line}${needed.length > 0 ? `${SETTLE_FACTS_NEEDS_OPEN}${needed.join("")}</section>` : ""}</div>`;
   }
 
   /**

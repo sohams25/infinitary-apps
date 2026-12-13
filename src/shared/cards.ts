@@ -29,7 +29,7 @@ import { pastCarriedSchema } from "./pastCarried.ts";
 import { putOffUntilSchema } from "./putOff.ts";
 import { requiredActionsSchema } from "./requiredActions.ts";
 import { rigorSchema } from "./rigor.ts";
-import { SETTLE_FACTS_OPEN } from "./settleFacts.ts";
+import { SETTLE_FACTS_NEEDS_OPEN, SETTLE_FACTS_OPEN } from "./settleFacts.ts";
 
 export { CARD_WIDTHS, type CardWidth, cardWidthSchema, widerCardWidth } from "./cardWidth.ts";
 
@@ -38,6 +38,7 @@ import { throughSchema } from "./through.ts";
 export {
   SETTLE_FACT_VALUE_CLASS,
   SETTLE_FACTS,
+  SETTLE_FACTS_NEEDS_OPEN,
   SETTLE_FACTS_OPEN,
   SETTLE_LEVELS,
   type SettleFact,
@@ -464,20 +465,29 @@ export function withoutMergeClosesLine(body: string): string {
 }
 
 /**
- * `rest`, the body after a card's strip, without the merge lines stranded at
+ * `rest`, the body after a card's strip, without the strip tails stranded at
  * its start. While the strip's cut stopped at the project files line's own
- * `</div>`, each refresh of the strip left the old strip's merge line and
- * closing tag behind it; a card stored then loses them on its next refresh.
+ * `</div>`, each refresh left the old strip's tail behind it: its needs
+ * section, its merge line, or both, and its closing `</div>`. The host
+ * appends its strip after the author's words, so a `</div>` opening `rest`
+ * closes nothing of the body's own; a card stored then loses those tails on
+ * its next refresh.
  */
-export function withoutStrandedMergeLines(rest: string): string {
-  const lines = Object.values(MERGE_CLOSES_WORDS).map(
-    (words) => `${mergeClosesMarkup(words)}</div>`,
-  );
+export function withoutStrandedStripTails(rest: string): string {
+  const lines = Object.values(MERGE_CLOSES_WORDS).map((words) => mergeClosesMarkup(words));
   let next = rest;
   for (;;) {
-    const line = lines.find((each) => next.startsWith(each));
-    if (!line) return next;
-    next = next.slice(line.length);
+    let tail = next;
+    // The needs section holds no `section` of its own, so its first `</section>` closes it.
+    if (tail.startsWith(SETTLE_FACTS_NEEDS_OPEN)) {
+      const close = tail.indexOf("</section>");
+      if (close < 0) return next;
+      tail = tail.slice(close + "</section>".length);
+    }
+    const line = lines.find((each) => tail.startsWith(each));
+    if (line) tail = tail.slice(line.length);
+    if (!tail.startsWith("</div>")) return next;
+    next = tail.slice("</div>".length);
   }
 }
 
