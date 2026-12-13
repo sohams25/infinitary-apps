@@ -6,6 +6,7 @@ import android.provider.Settings
 import com.getinfinitary.app.scene.CharacterReactions
 import com.getinfinitary.kit.JoinLink
 import com.getinfinitary.kit.JoinedMac
+import com.getinfinitary.kit.PhoneGlanceLink
 import com.getinfinitary.kit.PhoneError
 import com.getinfinitary.kit.PhoneKeptMacs
 import com.getinfinitary.kit.PhoneKeptMacsFiles
@@ -74,6 +75,9 @@ class PhoneHome(
     private val _problem = MutableStateFlow<String?>(null)
     /** Why the last join or link failed, in the words the joining screen shows. */
     val problem: StateFlow<String?> = _problem.asStateFlow()
+    private val _opening = MutableStateFlow<PhoneGlanceLink?>(null)
+    /** The place a widget's tap opens, until the workspace takes it (`taken`). */
+    val opening: StateFlow<PhoneGlanceLink?> = _opening.asStateFlow()
 
     /** Whether the person was asked about notifications: Settings then says Off, not Turn on, once they said no. */
     val notificationsAsked: Boolean get() = askedNotifications()
@@ -340,6 +344,26 @@ class PhoneHome(
     fun openCard(pin: String, cardId: String) {
         scope.launch { if (showing(pin)) sessions[pin]?.show(cardId) }
     }
+
+    /**
+     * A tap on the widget (docs/android.md, "The Home Screen widget"). A card or a working task shows its computer first,
+     * as a notification's tap does, and opens in the workspace; one of a computer no longer kept, the message box and
+     * anywhere else open Home. With no kept computer shown there is no workspace to open anything in.
+     */
+    fun tapped(link: PhoneGlanceLink) {
+        if (sample != null || _kept.value.shown == null) return
+        scope.launch {
+            val place = when (link) {
+                is PhoneGlanceLink.Card -> link.takeIf { showing(it.computer) }
+                is PhoneGlanceLink.Task -> link.takeIf { showing(it.computer) }
+                else -> link
+            }
+            _opening.value = place ?: PhoneGlanceLink.Home
+        }
+    }
+
+    /** The workspace took the place `tapped` set. */
+    fun taken() { _opening.value = null }
 
     /** The name the computer lists this phone by: the phone's own name, or its model. */
     private fun deviceName(): String =

@@ -183,6 +183,11 @@ class PhoneSession(
     private val usageWaiting = PhoneDiagnosticsQueue()
 
     val canChange: Boolean get() = contact == PhoneReach.InReach && _access.value == "full"
+    /**
+     * The computer is in reach and what this phone shows of it is current: every first read, the board included, has
+     * answered and no catch-up is being read, so Check what's waiting answers from it.
+     */
+    val readsCurrent: Boolean get() = contact == PhoneReach.InReach && caughtUp && _catchingUp.value == null && held == null
     /** Reading only, the message box still sends words alone to a computer that hears them. */
     private val messagesWhileReading: Boolean get() = contact == PhoneReach.InReach && _access.value != "full" && homeHearsWhileReading
     private val _canMessage = MutableStateFlow(false)

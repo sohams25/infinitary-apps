@@ -42,6 +42,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="infinitary" android:host="join" />
             </intent-filter>
+            <!-- The widget's and the shortcuts' taps open a card, a task, the message box or Home (docs/android.md, "The Home Screen widget"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="infinitary" android:host="open" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <service android:name=".NoticeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -52,6 +60,22 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
+        </receiver>
+        <!-- A shortcut's dialog over whatever the person was doing, never a screen of the app. It handles its own
+             configuration changes, so a message being sent keeps its send and says how it ended. -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The Home Screen widget holds no connection: it draws the record the app writes. -->
+        <receiver android:name=".GlanceWidgetReceiver" android:exported="true" android:label="Infinitary">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/glance_widget" />
         </receiver>
     </application>
 

@@ -179,6 +179,54 @@ On a computer that lets the phone only read, the box sends plain words to a home
 Pressing the rounds opens the Conversation sheet: Everything reads the computer's pages of 30 rounds oldest first, with day and time marks, and Cards lists the cards waiting on the captain and those they answered.
 A computer from before the Conversation answers no read, so the last turn stands in and the sheet says so.
 
+### The Home Screen widget
+
+The widget shows, at a glance, what Home shows: how many tasks wait on the captain and the newest of their cards, and how many crew work now and which (`docs/ios.md`, "The Home Screen widget").
+It is built in Jetpack Glance and comes in a small, a medium and a large size, drawn in the phone's own look.
+It draws a record the app writes; it holds no connection and changes nothing, so every tap opens the app.
+
+The record (`PhoneGlance`, in the kit, version 1) holds only what Home already shows: the computer shown, by pin and name; when its facts were true; the waiting and working totals of `PhoneProjectFocus.pills`, every project on that computer whatever the phone's project focus, so they match the Filter's All projects; how many cards of Home's stage still wait, from which the widget counts "+N more", with minimized, answered and author-ended cards left out; up to four of those cards in Home's order, each with its id, task, key, title, what it asks and its project; up to three tasks of crew working now, the ones the working total counts (`PhoneProjectFocus.light`), the most recently written first; and the app's colors in each base.
+Times are in milliseconds, as the computer's are.
+`GlanceStore` keeps the record in `glance.json` in the app's no-backup folder, since it holds card titles; a record that cannot be read, or is of another version, draws as none.
+
+`GlanceWriter`, which `PhoneApp` starts with the process, watches the screen: while a joined computer shows and its board is read (never the sample, which writes nothing), each change of what the record holds writes it and draws the widget again (`GlanceWidget().updateAll`), and the app leaving the screen writes it once more.
+Each write is stamped with the last time the computer was heard, never later than the write, so facts kept while the computer is out of reach never read as true just now.
+Leaving or forgetting the computer, showing none at launch and the computer removing the phone write a record that names no computer, and the widget then says to open Infinitary and join a computer.
+On its own Android draws the widget again about every 30 minutes (`updatePeriodMillis`, the least it allows), and its time follows the app's rule: the time of day, with the month and day in front when it is not today (`PhoneFormats.since`).
+
+Each tap opens an `infinitary://open` link that carries ids only (`PhoneGlanceLink`), which `MainActivity` reads beside `infinitary://join`: `card/<id>?computer=<pin>` opens that card on Home as a new-card notice's tap does, letting it through the project focus; `task/<id>?computer=<pin>` opens that working task's record in Tasks; `message` opens Home with the message box focused and the keyboard open; and `home` opens Home.
+A card or task link of a computer other than the one shown opens Home instead.
+The small widget is one tap target, its first waiting card or Home; the medium and large widgets link each row, and the large one carries the message box, which only opens Home ready to type.
+With no card waiting, the widget shows the first mate in its settled pose, still, with an ember dot for each working task beside it, up to six.
+Glance has no canvas, so the app draws that pose as a picture (`firstMate`), the iPhone's tesseract and its dots.
+
+The widget differs from the iPhone's where Android does:
+
+- The iPhone's second slot, written from the computer's pushes while the app is closed, has no Android form yet: the widget shows what the app last wrote, and says when its facts were true, until the app is open again.
+- Glance draws the system's sans serif and monospace faces, not Space Grotesk and JetBrains Mono, and has no styled spans, so a card's key leads its title in one line.
+- Card titles are never marked private; the widget is for the Home screen only (`widgetCategory`), so they are not drawn on a lock screen.
+- Android's widget picker shows no sample card before the phone joins a computer.
+
+`PhoneGlanceTest` covers the record's shape and version, its limits, what it holds of a recorded board and in what order, and the links; `GlanceWriterTest` covers what the app writes and when, `GlanceWidgetTest` what each size draws and where each tap leads, and `GlanceOpeningTest` where a link of another computer goes.
+
+### Shortcuts
+
+Android offers the three actions as launcher shortcuts, which the app's icon shows on a long press: Message your first mate, Check what's waiting and Open a waiting card (`shortcuts.xml`; `docs/ios.md`, "Shortcuts").
+None answers a card, merges or changes work.
+Each is `ShortcutActivity`, a small dialog over whatever the person was doing, so the app itself does not open, except for Open a waiting card, which opens Infinitary on the card.
+The dialog counts as one of the app's windows (`PhoneOnScreen`), so the phone's own connection starts for it when the app is not in front and stays the short while a trip away keeps it.
+The iPhone's Siri phrases, its Shortcuts parameters and its Face ID or passcode ask have no Android form: a launcher shortcut runs from the unlocked phone.
+
+- Message your first mate takes one text and sends it over the phone's own pinned connection, waiting up to 15 seconds (`PhoneShortcut.SEND_LIMIT_MS`) for the computer to be in reach and to answer.
+  It says Sent only after the computer accepted; when the computer stays out of reach, or the send fails before it leaves, it says nothing was sent; when the answer is lost after the message left, or comes after the limit, it says the message may not have arrived and to check before sending again.
+  It never queues or retries, and it runs in the session's own scope, so past the limit the session still settles what it showed.
+- Check what's waiting says how many tasks wait and work on the computer shown, names the waiting cards the record keeps and counts the rest.
+  It tries the computer for up to 8 seconds (`PhoneShortcut.CHECK_LIMIT_MS`) until every first read has answered and no catch-up is being read (`PhoneSession.readsCurrent`), then answers from those fresh facts; otherwise it answers from the record, saying the computer is out of reach and the time its facts were true.
+- Open a waiting card opens Infinitary on the only waiting card in the record, or on one picked from the record's cards, through the widget's card link; with no card waiting it opens Home and says so.
+
+With no computer joined, or only the sample, each action says to open Infinitary and join a computer, as the widget does.
+`PhoneShortcutTest` covers what Check what's waiting says, live and from the record, and what each end of a send says, against a stand-in computer: a send the computer accepts arriving once, a lost answer saying to check and never sending again, and a send while the computer is out of reach giving up at the limit with nothing arriving afterwards.
+
 ### Settings
 
 Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, and the app's version.

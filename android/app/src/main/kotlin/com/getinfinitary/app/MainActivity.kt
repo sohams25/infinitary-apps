@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.getinfinitary.kit.PhoneGlanceLink
 
 /** The one window: joining, Home or the removed screen, as PhoneHome says. */
 class MainActivity : ComponentActivity() {
@@ -61,7 +62,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * An infinitary://join link opened from outside the app waits for the person's Join like a scanned one; a tap on a card's
+     * An infinitary://join link opened from outside the app waits for the person's Join like a scanned one; an
+     * infinitary://open link, which the widget and the shortcuts hold, opens the place it names; a tap on a card's
      * notification shows that card on its computer.
      */
     private fun read(intent: Intent) {
@@ -72,7 +74,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         val link = intent.data ?: return
-        if (intent.action == Intent.ACTION_VIEW && link.scheme == "infinitary") home.offer(link.toString())
+        if (intent.action != Intent.ACTION_VIEW || link.scheme != "infinitary") return
+        if (link.host == "open") PhoneGlanceLink.parse(link.toString())?.let(home::tapped) else home.offer(link.toString())
     }
 
     /** The notification service runs while a computer is kept and notifications are allowed. */
@@ -96,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        (application as PhoneApp).glance.leaving()
         home.back()
         super.onStop()
     }
