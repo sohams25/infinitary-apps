@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-swipe-to-decide",
+      "reason": "Brings the iPhone's Swipe to decide to the Android app, a switch under Settings, Appearance with a deck of cards thrown to decide; no Android build is released to anyone until the Play release workflow lands, so nobody using Infinitary can see it yet."
+    }
+  ]
+}

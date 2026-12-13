@@ -242,7 +242,8 @@ internal fun CardDeck(
             }
             if (reduceMotion) SwipeChip(state)
         }
-        if (visible.isNotEmpty() || state.heldEntry != null) DeckPager(model, visible, if (unshown.isEmpty()) 0 else newCards.fresh(visible, shown).size, ::showNew, reduceMotion, ::page)
+        // As the row's, a lone card has no pager, unless a held choice or a not-sent line takes the count's place.
+        if (visible.size > 1 || state.heldEntry != null || state.notSent != null) DeckPager(model, visible, if (unshown.isEmpty()) 0 else newCards.fresh(visible, shown).size, ::showNew, reduceMotion, ::page)
     }
 }
 
@@ -282,6 +283,7 @@ private fun DeckSlot(
     } else Modifier
     Box(
         Modifier.fillMaxSize().zIndex(if (isShown) 4f else (3 - depth).toFloat()).then(outer).onSizeChanged { size = it }
+            .then(if (isShown) Modifier.testTag("card-shown-frame") else Modifier)
             .then(if (isShown) Modifier else Modifier.clearAndSetSemantics { testTag = "card-edge" }.blockTouches()),
     ) {
         Box(Modifier.fillMaxSize().then(inner).padding(horizontal = GUTTER)) {

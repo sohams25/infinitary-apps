@@ -39,6 +39,9 @@ export const ANDROID_PARTS = [
   // row moves, and "N new" shows each new card once. Both run in the sample, as the check has no computer to join.
   { name: "cards-edges", test: "com.getinfinitary.app.journeys.CardRowEdgesJourney", iphone: "cards-edges" },
   { name: "cards-new", test: "com.getinfinitary.app.journeys.CardsNewJourney", iphone: "cards-new" },
+  // Swipe to decide (docs/android.md, "Swipe to decide"): the switch, the deck, throws, the popover menu, the 4-second Undo
+  // hold and Critique, against the test home's swipe fixtures, so it runs locally like the other journeys that join a test home.
+  { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe" },
 ] as const satisfies readonly AndroidPartRow[];
 
 export type AndroidPart = (typeof ANDROID_PARTS)[number]["name"];
