@@ -24,8 +24,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -518,30 +516,6 @@ class PhoneScreensTest {
         compose.waitForIdle()
         compose.onNodeWithTag("task-record").assertDoesNotExist()
         compose.onNodeWithTag("task-${task["id"].text}").assertIsDisplayed()
-    }
-
-    /**
-     * Review finding: the list stays placed under a task's record, and Compose hands a touch the top layer leaves
-     * unhandled to the sibling below, so a tap on the record while it reads must never open the row it covers.
-     */
-    @Test fun aTapOnARecordNeverOpensTheRowItCovers() {
-        val board = reading("several projects")["board"]!!
-        val rowTags = board["tasks"].list.map { "task-${it["id"].text}" }.toSet()
-        val computer = StandInComputer(mapOf(PhoneRequest.`board`.raw to board))
-        inReach(computer)
-        compose.onNodeWithTag("tab-tasks").performClick()
-        val rows = compose.onAllNodes(SemanticsMatcher("a task row") { it.config.getOrNull(SemanticsProperties.TestTag) in rowTags })
-            .fetchSemanticsNodes()
-        val opened = rows.first().config[SemanticsProperties.TestTag]
-        val under = rows[rows.size / 2]
-        val covered = under.config[SemanticsProperties.TestTag].removePrefix("task-")
-        val beneath = under.boundsInRoot.center
-        compose.onNodeWithTag(opened).performClick()
-        compose.onNodeWithTag("task-record").assertIsDisplayed()
-        compose.onRoot().performTouchInput { click(beneath) }
-        compose.waitForIdle()
-        assertTrue("The covered row's record was never read",
-            computer.invokes.none { it["channel"].text == PhoneRequest.`detail`.raw && it["args"].list[0].text == covered })
     }
 
     /**

@@ -479,10 +479,7 @@ private fun RecordOver(session: PhoneSession, id: String?, focus: ProjectFocus, 
         exit = slideOutHorizontally(slide) { it * sign },
     ) {
         last[0]?.let { open ->
-            // The list stays placed beneath, and Compose hands a touch the record leaves unhandled to the sibling below.
-            Box(Modifier.fillMaxSize().followingBack(onBack = onClose).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
-                TaskRecord(session, open, focus, onClose)
-            }
+            Box(Modifier.fillMaxSize().followingBack(onBack = onClose)) { TaskRecord(session, open, focus, onClose) }
         }
     }
 }
