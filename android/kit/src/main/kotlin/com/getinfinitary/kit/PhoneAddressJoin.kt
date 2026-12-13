@@ -1,12 +1,15 @@
 package com.getinfinitary.kit
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where Join by its address is: signing in, asking for the computer's fingerprint, asking for a password, or stopped with a problem. */
 sealed interface PhoneAddressStep {
@@ -32,6 +35,8 @@ class PhoneAddressJoiner(
     private val placeKey: suspend (PhoneSshAddress, PhoneHostKey?, PhoneSshSigner, String) -> Unit,
     private val joinWith: suspend (JoinLink) -> JoinedMac,
     private val onJoined: (JoinedMac) -> Unit,
+    /** Where the trusted-homes file is read and written, off the main thread. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _current = MutableStateFlow<PhoneAddressJoin?>(null)
     val current: StateFlow<PhoneAddressJoin?> = _current.asStateFlow()
@@ -59,10 +64,19 @@ class PhoneAddressJoiner(
     fun trust() {
         val join = _current.value ?: return
         val step = join.step as? PhoneAddressStep.Trust ?: return
-        try { homes.save(homes.read().trusting(step.key, join.address)) } catch (_: Exception) {
-            _current.value = join.copy(problem = PhoneSshError(PhoneSshError.Kind.KeepFailed, join.address.host)); return
+        if (running?.isActive == true) return
+        val mine = ++attempt
+        running = scope.launch {
+            try {
+                withContext(io) { homes.save(homes.read().trusting(step.key, join.address)) }
+            } catch (error: CancellationException) { throw error } catch (_: Exception) {
+                if (mine == attempt) _current.value = join.copy(problem = PhoneSshError(PhoneSshError.Kind.KeepFailed, join.address.host))
+                return@launch
+            } finally {
+                if (mine == attempt) running = null
+            }
+            if (mine == attempt) askForLink()
         }
-        askForLink()
     }
 
     /** Lets the phone's key in with the password, typed once, then signs in with the key. */
@@ -74,7 +88,7 @@ class PhoneAddressJoiner(
         running = scope.launch {
             var placed = false
             try {
-                placeKey(join.address, homes.read().key(join.address), key(), password)
+                placeKey(join.address, withContext(io) { homes.read().key(join.address) }, key(), password)
                 placed = true
             } catch (error: CancellationException) { throw error } catch (error: Exception) {
                 if (mine == attempt) _current.value = join.copy(step = PhoneAddressStep.KeyRefused(true), problem = problemOf(error, join.address))
@@ -96,7 +110,7 @@ class PhoneAddressJoiner(
         val mine = ++attempt
         running = scope.launch {
             try {
-                val link = askLink(join.address, homes.read().key(join.address), key())
+                val link = askLink(join.address, withContext(io) { homes.read().key(join.address) }, key())
                 if (mine != attempt) return@launch
                 // A failure to join with the link is the join's own, as a scanned code's is: the sheet stays and says it.
                 val joined = joinWith(link)

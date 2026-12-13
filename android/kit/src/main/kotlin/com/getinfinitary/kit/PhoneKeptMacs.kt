@@ -10,7 +10,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import java.io.File
-import kotlin.coroutines.coroutineContext
 
 /**
  * The computers this phone keeps and the one it shows (the iPhone's `PhoneKeptMacs`; `docs/ios.md`, "Several computers"). A
@@ -33,9 +32,8 @@ data class PhoneKeptMacs(val shown: JoinedMac? = null, val others: List<JoinedMa
         return PhoneKeptMacs(next, listOfNotNull(shown) + others.filter { it.pin != pin })
     }
 
-    /** A computer's newer record, such as its new addresses or name, wherever it sits; unchanged for an unknown pin. */
-    fun updated(mac: JoinedMac): PhoneKeptMacs =
-        PhoneKeptMacs(shown?.let { if (it.pin == mac.pin) mac else it }, others.map { if (it.pin == mac.pin) mac else it })
+    /** The shown computer's newer record, such as its new addresses; any other record is left as it is. */
+    fun updated(mac: JoinedMac): PhoneKeptMacs = if (shown?.pin == mac.pin) copy(shown = mac) else this
 
     /** Forgets the computer with this pin, shown or not; forgetting the shown one shows the one shown most recently next. */
     fun forget(pin: String): PhoneKeptMacs =
@@ -60,28 +58,25 @@ class PhoneKeptMacsFiles(private val folder: File) {
     private val record = File(folder, "kept.json")
     private val legacy = File(folder, "joined.json")
 
-    /** The saved list; a record of one computer that cannot be read drops that computer only. */
+    /** The saved list; a record that cannot be read throws, so the app says so rather than showing none. */
     fun read(): PhoneKeptMacs {
         if (record.exists()) {
-            val saved = runCatching { PhoneJson.parse(record.readText()) as JsonObject }.getOrNull() ?: return PhoneKeptMacs()
-            return PhoneKeptMacs.of(mac(saved["shown"]), (saved["others"] as? JsonArray).orEmpty().mapNotNull(::mac))
+            val saved = PhoneJson.parse(record.readText()) as JsonObject
+            return PhoneKeptMacs.of(saved["shown"]?.takeUnless { it is JsonNull }?.let(::mac), (saved["others"] as? JsonArray).orEmpty().map(::mac))
         }
-        return PhoneKeptMacs(mac(runCatching { PhoneJson.parse(legacy.readText()) }.getOrNull()))
+        if (!legacy.exists()) return PhoneKeptMacs()
+        return PhoneKeptMacs(mac(PhoneJson.parse(legacy.readText())))
     }
 
     fun save(kept: PhoneKeptMacs) {
-        val next = File(folder, "kept.json.new")
-        next.writeText(PhoneJson.write(JsonObject(mapOf(
+        writeWhole(record, PhoneJson.write(JsonObject(mapOf(
             "shown" to (kept.shown?.let(::json) ?: JsonNull),
             "others" to JsonArray(kept.others.map(::json)),
         ))))
-        // A rename replaces the list whole, so a phone that stops mid-write keeps the earlier one.
-        if (!next.renameTo(record)) error("The kept computers could not be saved")
         legacy.delete()
     }
 
-    private fun mac(value: JsonElement?): JoinedMac? =
-        runCatching { PhoneJson.format.decodeFromJsonElement(JoinedMac.serializer(), value!!) }.getOrNull()
+    private fun mac(value: JsonElement): JoinedMac = PhoneJson.format.decodeFromJsonElement(JoinedMac.serializer(), value)
 
     private fun json(mac: JoinedMac): JsonElement = PhoneJson.format.encodeToJsonElement(JoinedMac.serializer(), mac)
 }

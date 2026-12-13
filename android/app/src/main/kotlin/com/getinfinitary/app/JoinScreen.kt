@@ -90,6 +90,8 @@ fun JoinScreen(home: PhoneHome) {
     val offer by home.offer.collectAsState()
     var scanning by rememberSaveable { mutableStateOf(false) }
     var pasting by rememberSaveable { mutableStateOf(false) }
+    var addressing by rememberSaveable { mutableStateOf(false) }
+    val adding by home.adding.collectAsState()
 
     DisposableEffect(Unit) {
         home.nearby.start()
@@ -133,10 +135,13 @@ fun JoinScreen(home: PhoneHome) {
                 WayIn(PhoneIcons.scan, PhoneMessages.`phoneJoinScanTitle`(), PhoneMessages.`phoneJoinScanLine`(), "join-scan") { scanning = true }
                 HorizontalDivider(color = palette.line, modifier = Modifier.padding(start = 52.dp))
                 WayIn(PhoneIcons.clipboard, PhoneMessages.`phoneJoinPasteTitle`(), PhoneMessages.`phoneJoinPasteLine`(), "join-paste") { pasting = true }
+                HorizontalDivider(color = palette.line, modifier = Modifier.padding(start = 52.dp))
+                WayIn(PhoneIcons.computer, PhoneMessages.`phoneJoinAddressTitle`(), PhoneMessages.`phoneJoinAddressLine`(), "join-address") { addressing = true }
             }
             Spacer(Modifier.size(PhoneTheme.space3))
-            // The sample: made-up work the app's own views draw, to look around before any computer is joined.
-            Column(
+            // The sample: made-up work the app's own views draw, to look around before any computer is joined; a phone that
+            // adds another computer has one already.
+            if (!adding) Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.panel)
                     .border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius)),
             ) {
@@ -144,6 +149,10 @@ fun JoinScreen(home: PhoneHome) {
             }
             Spacer(Modifier.size(PhoneTheme.space3))
             NearbyLine(nearby, refused) { scanning = true }
+            if (adding) {
+                Spacer(Modifier.size(PhoneTheme.space3))
+                PhoneButton(PhoneMessages.`phoneCommonCancel`(), tag = "join-cancel", onClick = home::cancelAdding)
+            }
             if (joining) {
                 Spacer(Modifier.size(PhoneTheme.space4))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,6 +168,8 @@ fun JoinScreen(home: PhoneHome) {
         }
     }
 
+    if (adding) androidx.activity.compose.BackHandler(onBack = home::cancelAdding)
+    if (addressing) AddressSheet(home) { addressing = false }
     if (pasting) PasteSheet(onLink = { pasting = false; home.offer(it) }, onClose = { pasting = false })
     offer?.let { link -> JoinAlert(link, onJoin = home::join, onCancel = home::decline) }
 }

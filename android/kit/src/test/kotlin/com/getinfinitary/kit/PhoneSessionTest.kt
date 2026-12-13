@@ -380,31 +380,42 @@ class PhoneSessionTest {
     /**
      * INF-11856, the iPhone's new-card notice (`docs/ios.md`, "Notifications"): the cards of the first read are learned,
      * not announced; a card that arrives later is named by the notice once the computer's Notifications switch reads on,
-     * and reading that card takes the notice down.
+     * and reading that card takes the notice down. The same arrival is news for the app's notification
+     * (`docs/android.md`, "Card notifications"), and the card's leaving the stage says that notification has nothing left to say.
      */
     @Test fun aCardThatArrivesAfterTheFirstReadRaisesTheNoticeUntilItIsRead() = runTest {
         val h = harness()
         val computer = h.switched(on = true)
+        val heard = mutableListOf<PhoneCardNews>()
+        backgroundScope.launch { h.session.news.collect { heard += it } }
         h.session.start()
         runCurrent()
         h.welcome(computer, 0, "reload")
         h.answer(computer)
         assertNull("The first read's cards are learned, not announced", h.session.notice.value)
+        assertTrue(heard.isEmpty())
 
         computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(home.list + lights))
         runCurrent()
         assertTrue("The arrival reads the Notifications switch", computer.invokes.any { it["channel"].text == PhoneRequest.`notifications`.raw })
         h.answer(computer)
         assertEquals(PhoneNotice("c-lights", "Three buoys need new lights"), h.session.notice.value)
+        assertEquals(listOf("c-lights"), heard.flatMap { it.notices }.map { it.cardId })
 
         h.session.markSeen(h.session.cards.value.first { it.id == "c-lights" })
         assertNull("Reading the card takes its notice down", h.session.notice.value)
+
+        computer.frame("t" to "push", "seq" to 2, "channel" to "inf:cards", "payload" to home.list.let(::JsonArray))
+        runCurrent()
+        assertEquals(listOf("c-lights"), heard.last().gone)
     }
 
     /** The iPhone's rule: with the computer's Notifications switch off, a card that arrives raises no notice. */
     @Test fun aCardThatArrivesWhileNotificationsAreOffRaisesNoNotice() = runTest {
         val h = harness()
         val computer = h.switched(on = false)
+        val heard = mutableListOf<PhoneCardNews>()
+        backgroundScope.launch { h.session.news.collect { heard += it } }
         h.session.start()
         runCurrent()
         h.welcome(computer, 0, "reload")
@@ -415,49 +426,7 @@ class PhoneSessionTest {
         h.answer(computer)
         assertTrue("The arrival reads the Notifications switch", computer.invokes.any { it["channel"].text == PhoneRequest.`notifications`.raw })
         assertNull(h.session.notice.value)
-    }
-
-    /**
-     * Card notifications (`docs/android.md`, "Card notifications"): the phone in the background raises what the computer's
-     * own notification would show. A card that arrives is news once the Notifications switch reads on, and the card's
-     * leaving the stage says its notification has nothing left to say.
-     */
-    @Test fun aCardThatArrivesIsNewsForANotificationAndItsLeavingWithdrawsIt() = runTest {
-        val h = harness()
-        val computer = h.switched(on = true)
-        val heard = mutableListOf<PhoneCardNews>()
-        backgroundScope.launch { h.session.news.collect { heard += it } }
-        h.session.start()
-        runCurrent()
-        h.welcome(computer, 0, "reload")
-        h.answer(computer)
-        assertTrue("The first read's cards are learned, not announced", heard.isEmpty())
-
-        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(home.list + lights))
-        runCurrent()
-        h.answer(computer)
-        assertEquals(listOf("c-lights"), heard.flatMap { it.notices }.map { it.cardId })
-        assertEquals("Note", heard.flatMap { it.notices }.single().title)
-
-        computer.frame("t" to "push", "seq" to 2, "channel" to "inf:cards", "payload" to home.list.let(::JsonArray))
-        runCurrent()
-        assertEquals(listOf("c-lights"), heard.last().gone)
-    }
-
-    /** With the computer's Notifications switch off, a card that arrives is no news, as no push would be sent. */
-    @Test fun aCardThatArrivesWhileNotificationsAreOffIsNoNews() = runTest {
-        val h = harness()
-        val computer = h.switched(on = false)
-        val heard = mutableListOf<PhoneCardNews>()
-        backgroundScope.launch { h.session.news.collect { heard += it } }
-        h.session.start()
-        runCurrent()
-        h.welcome(computer, 0, "reload")
-        h.answer(computer)
-        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(home.list + lights))
-        runCurrent()
-        h.answer(computer)
-        assertTrue(heard.flatMap { it.notices }.isEmpty())
+        assertTrue("No notification either", heard.flatMap { it.notices }.isEmpty())
     }
 
     /**

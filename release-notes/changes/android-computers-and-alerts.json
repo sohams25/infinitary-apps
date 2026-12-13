@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-computers-and-alerts",
+      "reason": "Adds several computers, joining by address and card notifications to the Android app; no Android build is released to anyone until the Play release workflow lands, so nobody using Infinitary can see it yet."
+    }
+  ]
+}

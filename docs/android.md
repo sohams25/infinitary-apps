@@ -34,7 +34,7 @@ Each feature the captain approved for the iPhone beyond the desktop has an Andro
 | --- | --- | --- | --- |
 | 0 · Foundations | The desktop recognises an Android phone; the phone generators write the Android app's files; the Android lane in CI; these rules; an answer on issue #201 | Nowhere yet | A bare app builds, runs its logic tests and takes its pictures in CI |
 | 1 · MVP | Joining by camera code, pasted link, `infinitary://join` and nearby computers; Home cards with answers, replies, threads and drafts; Tasks, Activity, Stop, Steer and Continue, and the project filter; the message box with photos; the crew scene; 11 languages, themes, color themes and text size; Settings basics; compact and wide layouts and a hardware keyboard; the sample | Google Play's internal track, then a closed test | Every ledger part Phase 1 owns has a passing emulator journey, the emulator tiers hold their scene levels, Play's pre-launch report shows no crash or ANR, and an install from the internal track joins a computer |
-| 2 · Away from the computer | Card alerts through Firebase Cloud Messaging, sealed end to end; several computers; joining by address over SSH; Tailscale inside the app; panels, files on cards, take over and secrets approvals; Google in Settings; updating the computer | The closed test | Alerts arrive on an emulator held idle in Doze, and the relay sees only sealed bytes |
+| 2 · Away from the computer | Card alerts, through the app's own connection in a foreground service in place of Firebase Cloud Messaging ("Card notifications"); several computers; joining by address over SSH; Tailscale inside the app; panels, files on cards, take over and secrets approvals; Google in Settings; updating the computer | The closed test | Alerts arrive on an emulator while the app is in the background, and nothing of a card passes through a service of ours |
 | 3 · Parity | The widget and app shortcuts; every Settings page; tablets, foldables and stylus; the Play listing in 11 languages | Google Play production, on the captain's ask | Every part in `PHONE_PARTS` has an Android journey and the parity ledger is empty; "The two phone apps stay equal" takes effect |
 
 Phase 2 and Phase 3 each start with a plan of their own, which the captain approves before its building starts.
@@ -65,6 +65,43 @@ The join keeps the iPhone's order: a pinned `GET /connection` that must answer 4
 Every request rides TLS 1.3 through OkHttp with the app's own trust manager, which accepts only the computer key pinned in the link, and its own key manager, which presents the phone's certificate.
 The phone's P-256 key is made once in Android Keystore, in StrongBox where the phone has it and its trusted environment otherwise, and the phone names its system `android` when it joins.
 The joined computer is saved in the app's no-backup folder, so a backup or a move to a new phone never carries it along.
+
+### Several computers
+
+The phone keeps every computer it joined and shows one at a time, as the iPhone does (`docs/ios.md`, "Several computers"); the app's own list, `kept.json` in the no-backup folder, holds the computer shown first and the others after it, and a phone that kept one computer before reads its `joined.json` as that computer, shown, until the first save.
+The list is saved whole, by writing a new file and renaming it over the old one, so a switch or a forget cut short leaves the list as it was.
+A list that cannot be saved is not changed, and the screen says so; a list that cannot be read counts as no computer, and the first screen says so (`PhoneKeptMacsFiles`).
+Home's computer panel lists the other computers, each with a mark: Answers now, Not answering from here or Looking.
+`lookAtComputers` asks each address of each computer with the pinned `GET /connection` and marks a computer answering as soon as any of its addresses does; the panel looks again when it opens and when the phone's network changes, and a look switches nothing.
+A tap on a computer shows it, and the phone never switches by itself, whatever a computer's reach.
+**Add another computer** shows the first screen's four ways in, and the one for an address, over the computer shown, which stays kept and connected; a join, Cancel or Back returns.
+Forgetting the computer shown shows the one shown most recently next, and forgetting the last shows the removed screen; a computer that takes this phone off its list is forgotten alone, and the computer shown next says so.
+Each computer has a session of its own, and `PhoneHome` keeps one for every kept computer while the notification service runs ("Card notifications"), otherwise one for the computer shown.
+
+### Joining by its address
+
+The first screen's fifth way in joins a computer with Remote Login or an SSH server on, by its address and an account, with no code to scan, as the iPhone's does (`docs/ios.md`, "Joining by its address").
+The sheet lists the computers announcing `_ssh._tcp` on the network and a **Look on this network** that, once the person confirms, tries port 22 of the other addresses of the phone's own private network and lists those that answer with an SSH banner (`PhoneSshNearby`).
+The phone signs in with its own P-256 key, made once in Android Keystore apart from the key of its pinned connection, which signs through sshlib's `SignatureProxy` so the private key never leaves the Keystore.
+The computer's SSH key is asked first and sent nothing until the person says yes: the first sign-in stops at an unknown key and shows its `SHA256:` fingerprint with **Trust** and **Not this one**; a yes is kept by `host:port` in `trusted-homes.json` in the no-backup folder, and a later key that differs from the one trusted stops the join with no way to trust over it (`PhoneHostCheck`).
+A computer that refuses the phone's key asks for the account's password once; the password only places the phone's key in the account's `authorized_keys`, then the phone signs in with the key, and it is kept nowhere.
+A computer that takes no password shows the key line to copy and a **Try again**.
+Once in, the phone asks the computer for a join link with `curl` and joins with it at once, trying the typed address first; the link is never shown, and a computer too old to answer one, with no `curl`, or one the phone is too old for says so in its own words.
+
+### Card notifications
+
+A computer's Notifications switch decides whether a card that arrives raises a notice (`docs/ios.md`, "Notifications"); the phone reads it when the card arrives.
+`PhoneCardWatch` learns the cards of the first read and a reload without announcing them, then names each card that arrives later, each reply the computer answers, and each card that leaves the stage; a card put aside or already read on the phone is not news.
+`PhoneSession.news` gives that to the app: `CardNotices` raises one notification for each, in the words the computer's own notification shows, withdraws it when its card leaves, and a tap opens that card on its computer, showing the computer first when another is shown.
+With more than one computer kept, a notification names its computer; none is raised for the computer shown while the app is on screen, where Home and the in-app notice show its cards.
+The in-app notice (`PhoneSession.notice`) still names the newest card for as long as the app is on screen.
+
+The plan above sent card alerts through Firebase Cloud Messaging, sealed end to end through the relay (`docs/phone-push.md`).
+The app keeps a connection instead: `NoticeService`, a foreground service of type special use, holds each kept computer's session while the app is in the background, and `RestartReceiver` starts it again after the phone restarts or the app updates.
+This departs from the plan on purpose: no service of ours and no Google service sees a card, the app needs no Google account or Play services to be told, and it works the same on a phone without them.
+It costs a standing notification, kept at the lowest importance as Android requires of a foreground service, and a connection Android's battery saving can delay or end, so an alert on a phone that restricts the app in the background may come late, and a maker that blocks starting at boot leaves the service stopped until the app is opened.
+The first join asks once for the permission to show notifications on Android 13 and later; a no leaves the in-app notice.
+Settings' Devices page says whether notifications are on for this phone, as the iPhone's does, and a button opens Android's own notification settings for the app once they are off.
 
 ### The sample
 

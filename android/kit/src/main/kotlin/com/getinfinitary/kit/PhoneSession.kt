@@ -1026,7 +1026,9 @@ class PhoneSession(
             val worded = unread.map { notice ->
                 if (!notice.reply) notice else notice.answered(runCatching { read(PhoneCardRequest.`thread`.raw, listOf(JsonPrimitive(notice.cardId))) }.getOrNull())
             }
-            if (current == generation) _news.emit(PhoneCardNews(worded, emptyList()))
+            // A reply's thread was read after the filter above, and the card may have left or been read meanwhile.
+            val stillNews = worded.filter { notice -> _cards.value.firstOrNull { it.id == notice.cardId }?.let { !it.currentUpdateSeen } == true }
+            if (current == generation && stillNews.isNotEmpty()) _news.emit(PhoneCardNews(stillNews, emptyList()))
         }
     }
 

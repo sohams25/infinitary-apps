@@ -3,7 +3,6 @@ package com.getinfinitary.kit
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
-import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -93,8 +92,6 @@ class PhoneTrustedHomesFile(private val folder: File) {
     }
 
     fun save(homes: PhoneTrustedHomes) {
-        val next = File(folder, "trusted-homes.json.new")
-        next.writeText(PhoneJson.write(JsonObject(homes.keys.mapValues { (_, key) -> JsonPrimitive(key.line) })))
-        if (!next.renameTo(record)) throw IOException("The computer's key could not be kept")
+        writeWhole(record, PhoneJson.write(JsonObject(homes.keys.mapValues { (_, key) -> JsonPrimitive(key.line) })))
     }
 }

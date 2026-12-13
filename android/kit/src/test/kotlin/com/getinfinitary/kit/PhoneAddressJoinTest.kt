@@ -1,9 +1,11 @@
 package com.getinfinitary.kit
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,6 +58,7 @@ class PhoneAddressJoinTest {
             },
             joinWith = { mac },
             onJoined = { joined += it },
+            io = StandardTestDispatcher(test.testScheduler),
         )
     }
 
@@ -139,6 +142,44 @@ class PhoneAddressJoinTest {
         runCurrent()
         assertTrue(computer.asked.isEmpty())
         assertNull(computer.joiner.current.value)
+    }
+
+    @Test
+    fun aKeyThatDiffersFromTheTrustedOneStopsTheJoinAndCannotBeTrustedOver() = runTest {
+        val trusted = PhoneTrustedHomesFile(folder.root)
+        val address = PhoneSshAddress.parse("kun@192.168.1.20", "")
+        trusted.save(PhoneTrustedHomes().trusting(hostKey, address))
+        val joiner = PhoneAddressJoiner(
+            scope = backgroundScope,
+            homes = trusted,
+            key = { signer },
+            askLink = { address, _, _ -> throw PhoneSshError(PhoneSshError.Kind.HostChanged, address.host) },
+            placeKey = { _, _, _, _ -> },
+            joinWith = { mac },
+            onJoined = {},
+            io = StandardTestDispatcher(testScheduler),
+        )
+        joiner.join("kun@192.168.1.20", "")
+        runCurrent()
+        assertEquals(PhoneAddressStep.Stopped, joiner.current.value?.step)
+        assertEquals(PhoneSshError.Kind.HostChanged, (joiner.current.value?.problem as PhoneSshError).kind)
+        joiner.trust()
+        runCurrent()
+        assertEquals(PhoneAddressStep.Stopped, joiner.current.value?.step)
+        assertEquals(hostKey, trusted.read().key(address))
+    }
+
+    @Test
+    fun aYesThatCannotBeKeptSendsNothingAndSaysSo() = runTest {
+        val computer = Computer(this)
+        computer.joiner.join("kun@192.168.1.20", "")
+        runCurrent()
+        File(folder.root, "trusted-homes.json").mkdir()
+        computer.joiner.trust()
+        runCurrent()
+        assertEquals(PhoneAddressStep.Trust(hostKey), computer.joiner.current.value?.step)
+        assertEquals(PhoneSshError.Kind.KeepFailed, (computer.joiner.current.value?.problem as PhoneSshError).kind)
+        assertEquals("No sign-in follows a yes that was not kept", listOf(null), computer.asked)
     }
 
     @Test

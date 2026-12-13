@@ -134,8 +134,6 @@ object PhoneSshJoin {
             throw PhoneSshError(PhoneSshError.Kind.Failed, host)
         } catch (error: CancellationException) {
             throw error
-        } catch (error: PhoneError) {
-            throw error
         } catch (error: PhoneSshError) {
             throw error
         } catch (error: Exception) {

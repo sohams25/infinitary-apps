@@ -1,7 +1,8 @@
 package com.getinfinitary.kit
 
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -44,11 +45,11 @@ class PhoneKeptMacsTest {
     }
 
     @Test
-    fun aComputerThatAnswersElsewhereKeepsItsNewRecordShownOrNot() {
+    fun theShownComputerTakesItsNewRecordAndNoOtherIsChanged() {
         val moved = listOf("100.82.4.30:47120", "192.168.1.12:47120")
         val kept = PhoneKeptMacs(studio).joined(office)
         assertEquals(office.copy(addresses = moved), kept.updated(office.copy(addresses = moved)).shown)
-        assertEquals(listOf(studio.copy(addresses = moved)), kept.updated(studio.copy(addresses = moved)).others)
+        assertEquals(kept, kept.updated(studio.copy(addresses = moved)))
         assertEquals(kept, kept.updated(lab))
     }
 
@@ -108,22 +109,22 @@ class PhoneKeptMacsTest {
     }
 
     @Test
-    fun aDamagedRecordOfOneComputerDropsThatComputerOnly() {
-        val good = PhoneJson.format.encodeToString(JoinedMac.serializer(), office)
-        File(folder.root, "kept.json").writeText("""{"shown":$good,"others":[{"addresses":"not a list"},${PhoneJson.format.encodeToString(JoinedMac.serializer(), studio)}]}""")
-        assertEquals(PhoneKeptMacs(office, listOf(studio)), PhoneKeptMacsFiles(folder.root).read())
+    fun aRecordThatCannotBeReadThrowsSoItIsNeverTakenForNoComputers() {
+        File(folder.root, "kept.json").writeText("""{"shown":{"addresses":"not a list"},"others":[]}""")
+        assertTrue(runCatching { PhoneKeptMacsFiles(folder.root).read() }.isFailure)
     }
 
     @Test
-    fun aComputerAnswersWhenAnyOfItsAddressesDoes_evenIfAnotherNeverReplies() = runBlocking {
+    fun aComputerAnswersWhenAnyOfItsAddressesDoes_evenIfAnotherNeverReplies() = runTest {
         val both = JoinedMac(listOf("10.0.0.5:47120", "192.168.1.20:47120"), "c2FtZS1jb21wdXRlci1waW4", "phone-on-both", "Both routes")
         val marks = mutableMapOf<String, Boolean>()
         lookAtComputers(listOf(both), { _, address -> if (address.startsWith("10.")) { delay(60_000); false } else true }) { pin, answered -> marks[pin] = answered }
         assertEquals(mapOf(both.pin to true), marks)
+        assertEquals("The silent address is not waited for", 0L, currentTime)
     }
 
     @Test
-    fun eachComputerIsMarkedByItsOwnAnswer() = runBlocking {
+    fun eachComputerIsMarkedByItsOwnAnswer() = runTest {
         val marks = mutableMapOf<String, Boolean>()
         lookAtComputers(listOf(office, lab), { mac, _ -> mac.pin == office.pin }) { pin, answered -> marks[pin] = answered }
         assertTrue(marks.getValue(office.pin))

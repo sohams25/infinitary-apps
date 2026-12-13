@@ -41,7 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,13 +65,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.getinfinitary.kit.PhoneLook as LookChoice
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneOwnTheme
 import com.getinfinitary.kit.PhoneReach
 import com.getinfinitary.kit.PhoneSession
 
-private enum class SettingsPage { List, Computer, Appearance }
+private enum class SettingsPage { List, Computer, Appearance, Devices }
 
 /**
  * Settings, the iPhone's `PhoneSettingsSheet` with what this phone does: Your computer (Leave and Forget), Appearance
@@ -135,6 +138,9 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
                                         PhoneIcons.palette, "settings-appearance",
                                     ) { page = SettingsPage.Appearance }
                                 }
+                                if (!session.isSample) SettingsRow(
+                                    PhoneMessages.`phoneSettingsDevices`(), PhoneMessages.`phoneSettingsNotifications`(), PhoneIcons.bell, "settings-devices",
+                                ) { page = SettingsPage.Devices }
                             }
                             Heading(PhoneMessages.`phoneSettingsGeneral`())
                             Group {
@@ -149,6 +155,10 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
                             Heading(PhoneMessages.`phoneComputerTitle`())
                             ComputerPanel(home, session)
                         }
+                        SettingsPage.Devices -> {
+                            Heading(PhoneMessages.`phoneSettingsDevices`())
+                            NotificationsRow(mac.name, home.notificationsAsked)
+                        }
                         SettingsPage.Appearance -> if (appearance != null) {
                             Heading(PhoneMessages.`phoneSettingsAppearance`())
                             AppearancePage(appearance, mac.name)
@@ -157,6 +167,32 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
                 }
             }
         }
+    }
+}
+
+/**
+ * Whether card notifications are on for this phone: the words of the iPhone's, read again each time the app returns to the
+ * front, since the person may have changed it in Android's own settings, which a button opens once they are off.
+ */
+@Composable
+private fun NotificationsRow(computer: String, asked: Boolean) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { resumes++; onPauseOrDispose { } }
+    val on = remember(resumes) { CardNotices.allowed(context) }
+    Text(PhoneMessages.`phoneSettingsNotifications`(), style = PhoneFonts.headline, color = palette.text)
+    val device = deviceName(context)
+    Text(
+        when {
+            on -> PhoneMessages.`phoneSettingsNotificationsOn`(`computer` = computer, `device` = device)
+            asked -> PhoneMessages.`phoneSettingsNotificationsOff`(`computer` = computer, `device` = device)
+            else -> PhoneMessages.`phoneSettingsNotificationsNotAsked`(`computer` = computer)
+        },
+        style = PhoneFonts.callout, color = palette.secondary, modifier = Modifier.testTag("settings-notifications"),
+    )
+    if (!on) PhoneButton(PhoneMessages.`phoneSettingsNotificationsOpen`(), tag = "settings-notifications-open") {
+        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 
