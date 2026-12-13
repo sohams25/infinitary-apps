@@ -115,7 +115,7 @@ class CardBody(
             // The opaque frame never reaches native code, even if a WebView gave it the listener.
             if (isMainFrame) receive(message, reply)
         }
-        loadDataWithBaseURL("$ORIGIN/card/", PAGE, "text/html", "utf-8", null)
+        loadDataWithBaseURL("$ORIGIN/card/", page(dark), "text/html", "utf-8", null)
     }
 
     fun close() {
@@ -303,11 +303,13 @@ class CardBody(
         /**
          * The trusted page: the same parent the iPhone loads, with the bridge's shim before the runtime. The runtime asks
          * `window.webkit.messageHandlers.cardHost` as on the iPhone, and the shim carries each ask to this host and back.
+         * The page takes the card's color scheme: Chromium backs a frame whose scheme differs from its page's with an
+         * opaque canvas, which in the dark theme drew every body on a black box.
          */
-        private val PAGE = """
+        private fun page(dark: Boolean) = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' $ORIGIN/assets/cards/; style-src 'unsafe-inline'; frame-src about:; img-src data: app-frame:; font-src app-frame:; base-uri 'none'; form-action 'none'">
-            <style>html,body{margin:0;padding:0;background:transparent}iframe{width:100%;border:0}</style>
+            <style>:root{color-scheme:${if (dark) "dark" else "light"}}html,body{margin:0;padding:0;background:transparent}iframe{width:100%;border:0}</style>
             <script>(function(){var port=window.$BRIDGE;var asks=new Map();var next=0;
             port.onmessage=function(event){var answer=JSON.parse(event.data);var ask=asks.get(answer.id);if(!ask)return;asks.delete(answer.id);
             if(answer.ok)ask.resolve(answer.value);else ask.reject(new Error(answer.error));};
