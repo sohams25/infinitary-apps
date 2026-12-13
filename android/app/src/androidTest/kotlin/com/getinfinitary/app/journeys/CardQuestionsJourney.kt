@@ -44,7 +44,9 @@ class CardQuestionsJourney : CardJourney() {
         waitInView(questions[2], "the previous arrow from no question")
         compose.onNodeWithTag("card-question-next").performScrollTo().performClick()
         waitInView(questions[0], "the next arrow from the last question")
-        device.wait(Until.findObject(By.text("Tuesday")), WAIT_MS)!!.click()
+        // The option's label reads with its Recommended mark, so its words start with Tuesday.
+        val tuesday = device.wait(Until.findObject(By.textStartsWith("Tuesday")), WAIT_MS) ?: throw AssertionError("Tuesday never showed")
+        tuesday.click()
         waitFor("one question answered") { counts("2 to answer") }
         compose.onNodeWithTag("card-answers").performScrollTo().performClick()
         waitInView(questions[1], "the count after the first question was answered")

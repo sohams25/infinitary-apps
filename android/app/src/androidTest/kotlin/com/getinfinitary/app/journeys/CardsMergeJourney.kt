@@ -33,7 +33,7 @@ class CardsMergeJourney : CardJourney() {
         val fixture = JSONObject(TestHome.post("merge-card"))
         val title = fixture.getString("title")
         waitFor("the merge card") { exists(hasTestTag("card-title") and hasText(title)) }
-        compose.onNodeWithTag("card-task-key").assertTextContains(fixture.getString("key"))
+        compose.onNodeWithTag("card-task-key", useUnmergedTree = true).assertTextContains(fixture.getString("key"))
         for (part in listOf("card-kind", "card-model", "card-place", "card-revised", "card-risk", "card-aside")) {
             assertTrue("The head draws $part", exists(hasTestTag(part)))
         }
