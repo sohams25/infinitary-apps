@@ -184,6 +184,7 @@ A computer from before the Conversation answers no read, so the last turn stands
 The widget shows, at a glance, what Home shows: how many tasks wait on the captain and the newest of their cards, and how many crew work now and which (`docs/ios.md`, "The Home Screen widget").
 It is built in Jetpack Glance and comes in a small, a medium and a large size, drawn in the phone's own look.
 It draws a record the app writes; it holds no connection and changes nothing, so every tap opens the app.
+The widget and the shortcuts below are ported from the community Android app by Leonardo Diego (upstream pull request #421).
 
 The record (`PhoneGlance`, in the kit, version 1) holds only what Home already shows: the computer shown, by pin and name; when its facts were true; the waiting and working totals of `PhoneProjectFocus.pills`, every project on that computer whatever the phone's project focus, so they match the Filter's All projects; how many cards of Home's stage still wait, from which the widget counts "+N more", with minimized, answered and author-ended cards left out; up to four of those cards in Home's order, each with its id, task, key, title, what it asks and its project; up to three tasks of crew working now, the ones the working total counts (`PhoneProjectFocus.light`), the most recently written first; and the app's colors in each base.
 Times are in milliseconds, as the computer's are.
@@ -253,6 +254,7 @@ The pages carry the iPhone's accessibility ids as test tags (`settings-projects`
 
 Integrations holds Google's row, as the iPhone's does (`docs/ios.md`, "Google in Settings"): who is signed in, the computer's one next step for the person's own Google client (set up again, the Google Cloud pages that mark it for agents or turn services on, sign in again for Drive), and Sign in or out.
 The sign-in and Google's keys stay on the computer, which Settings reads through `inf:integrations:list` as it opens.
+Google's row and the Settings pages above are ported from the community Android app by Leonardo Diego (upstream pull request #421).
 `PhoneGoogle`, kept beside its session until the session ends (`PhoneHome.settings`), so a window made again by a rotation or a theme change finds a waiting sign-in still listening, holds the stage: Google's notice (the words `PhoneGoogleWords` carries from the generated contract) comes first and nothing is asked of the computer until Accept, and with no client of the person's own kept, or one Google refused, the setup comes before it, handing the client file to the computer, which keeps its secret.
 Accepting asks `inf:integrations:sign-in`, which the computer answers only when the person finishes in the browser, so it never counts toward the connection's silence (`PhoneSession.changeAwaitingPerson`).
 The computer's page opens in the phone's browser, and the phone listens on its own loopback address at the port the page names (`PhoneSignInReturnListener`), hands what the browser asks of it to the computer once (`inf:integrations:sign-in-return`) and answers the browser with the computer's page.
