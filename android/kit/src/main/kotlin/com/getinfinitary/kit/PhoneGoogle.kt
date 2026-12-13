@@ -459,6 +459,9 @@ class PhoneGoogle(
         scope.launch { refresh() }
     }
 
+    /** The session ended: the return listener lets go of its port, which a later sign-in's listener opens again. */
+    fun stop() = finish()
+
     private fun finish() {
         listener?.stop(); listener = null
         _state.update { it.copy(stage = Stage.Idle, showing = null) }

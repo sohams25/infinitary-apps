@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,11 +25,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class PhoneSettingsScriptTest {
-    private val script = PhoneSettingsScript(ApplicationProvider.getApplicationContext())
+    private fun TestScope.script() = PhoneSettingsScript(ApplicationProvider.getApplicationContext(), StandardTestDispatcher(testScheduler))
 
     /** The script names its languages as the catalog does, so a phone in Taiwan's Chinese reads the pages in Traditional Chinese. */
     @Test @Config(qualifiers = "zh-rTW")
     fun theScriptSpeaksTheCatalogsLanguageForThePhonesLocale() = runTest {
+        val script = script()
         backgroundScope.async { script.page("runbooks", "{}") }
         runCurrent()
         val loading = shadowOf(script.web).lastEvaluatedJavascript
@@ -36,6 +39,7 @@ class PhoneSettingsScriptTest {
 
     /** A page comes back as the JSON text of a string, and a script that could not build it as null. */
     @Test fun aPageIsTheTextTheScriptAnswered() = runTest {
+        val script = script()
         val built = backgroundScope.async { script.page("runbooks", """{"books":[]}""") }
         runCurrent()
         shadowOf(script.web).lastEvaluatedJavascriptCallback.onReceiveValue("true")
@@ -49,5 +53,17 @@ class PhoneSettingsScriptTest {
         shadowOf(script.web).lastEvaluatedJavascriptCallback.onReceiveValue("null")
         runCurrent()
         assertNull(refused.await())
+    }
+
+    /** A page still being read when its session ends answers nothing, where a destroyed WebView would never call back. */
+    @Test fun aPageReadAsTheSessionEndsAnswersNothing() = runTest {
+        val script = script()
+        val built = backgroundScope.async { script.page("runbooks", "{}") }
+        runCurrent()
+        shadowOf(script.web).lastEvaluatedJavascriptCallback.onReceiveValue("true")
+        runCurrent()
+        script.close()
+        runCurrent()
+        assertNull(built.await())
     }
 }

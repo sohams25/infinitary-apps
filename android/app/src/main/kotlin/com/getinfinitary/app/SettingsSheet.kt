@@ -67,7 +67,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.getinfinitary.kit.PhoneLook as LookChoice
-import com.getinfinitary.kit.PhoneGoogle
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneOwnTheme
 import com.getinfinitary.kit.PhoneReach
@@ -89,13 +88,14 @@ private enum class SettingsPage(val section: PhoneSettings.Section? = null) {
 fun SettingsSheet(
     home: PhoneHome,
     session: PhoneSession,
-    google: PhoneGoogle,
-    settings: PhoneSettings,
     appearance: PhoneAppearance?,
     frosted: Boolean,
     onClose: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val kept = remember(session) { home.settings(session) }
+    val google = kept.google
+    val settings = kept.pages
     val mac by session.mac.collectAsState()
     val reach by session.reach.collectAsState()
     val connections by google.state.collectAsState()

@@ -8,17 +8,26 @@ import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneSettingsWords
 import com.getinfinitary.kit.text
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import org.xmlpull.v1.XmlPullParser
 
 /**
  * The computer's own Settings rules, run on this phone (docs/android.md, "Settings pages in the computer's words"): the
  * generated `SettingsWords.generated.js` in a WebView that loads no page and reaches no network, as the iPhone runs it in
- * JavaScriptCore. The WebView and the script load with the first page asked; everything here runs on the main thread.
+ * JavaScriptCore. The WebView and the script load with the first page asked, and go when the session that asked ends
+ * (`close`); everything here runs on the main thread but reading the script's file.
  */
 @SuppressLint("SetJavaScriptEnabled")
-class PhoneSettingsScript(private val context: Context) : PhoneSettingsWords {
-    internal val web: WebView by lazy {
+class PhoneSettingsScript(
+    private val context: Context,
+    /** Where the script's file, about a megabyte, is read. */
+    private val reading: CoroutineDispatcher = Dispatchers.IO,
+) : PhoneSettingsWords {
+    private val made = lazy {
         WebView(context.applicationContext).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
@@ -26,34 +35,42 @@ class PhoneSettingsScript(private val context: Context) : PhoneSettingsWords {
             settings.blockNetworkLoads = true
         }
     }
+    internal val web: WebView by made
     private var loaded: CompletableDeferred<Boolean>? = null
+    private var closed = false
+    /** The answers the WebView still owes: a destroyed WebView calls back no more, so `close` answers them null. */
+    private val owed = mutableSetOf<CompletableDeferred<String>>()
 
     override suspend fun page(name: String, input: String): String? {
-        if (!ready()) return null
+        if (closed || !ready()) return null
         val call = "PhoneSettingsWords.page(${quote(name)}, ${quote(input)})"
         // evaluateJavascript hands back the page's JSON text as a JSON string, and a script that threw as null.
         return PhoneJson.parse(evaluate("(function(){try{return $call}catch(e){return null}})()")).text
     }
 
     fun close() {
-        if (loaded != null) web.destroy()
+        closed = true
+        owed.toList().forEach { it.complete("null") }
+        if (made.isInitialized()) web.destroy()
     }
 
     /** Loads the script once, in the app's language; false when it does not load, and every page then stays unread. */
     private suspend fun ready(): Boolean {
         loaded?.let { return it.await() }
         val loading = CompletableDeferred<Boolean>().also { loaded = it }
-        val source = context.assets.open(ASSET).use { it.readBytes().decodeToString() }
-        web.evaluateJavascript("$source\n;PhoneSettingsWords.language(${quote(language())}); typeof PhoneSettingsWords.page === 'function'") {
-            loading.complete(it == "true")
+        // Every later page waits on this load, so it finishes even when the page that started it is no longer wanted.
+        withContext(NonCancellable) {
+            val source = withContext(reading) { context.assets.open(ASSET).use { it.readBytes().decodeToString() } }
+            loading.complete(evaluate("$source\n;PhoneSettingsWords.language(${quote(language())}); typeof PhoneSettingsWords.page === 'function'") == "true")
         }
         return loading.await()
     }
 
     private suspend fun evaluate(script: String): String {
-        val answer = CompletableDeferred<String>()
+        if (closed) return "null"
+        val answer = CompletableDeferred<String>().also(owed::add)
         web.evaluateJavascript(script) { answer.complete(it ?: "null") }
-        return answer.await()
+        return try { answer.await() } finally { owed.remove(answer) }
     }
 
     /**

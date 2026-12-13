@@ -85,6 +85,10 @@ class GoogleJourney : JoinedJourney() {
         waitFor("the sign-in to wait") { exists(hasTestTag("google-waiting")) }
         assertFalse("This phone listens, so it asks for no address", exists(hasTestTag("google-paste")))
         picture("google-waiting")
+        // A window made again, as a rotation or a theme change makes it, finds the sign-in still waiting and listening.
+        compose.activityRule.scenario.recreate()
+        waitFor("the sign-in to wait in the new window") { exists(hasTestTag("google-waiting")) }
+        assertFalse("The new window still listens", exists(hasTestTag("google-paste")))
         val approved = JourneyHome.call("google-approve")
 
         // A return from another sign-in is refused there, and the sign-in still waits.
