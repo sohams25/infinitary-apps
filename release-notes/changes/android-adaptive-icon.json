@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-adaptive-icon",
+      "reason": "Gives the Android app its launcher and notification icons; no Android build is released to anyone until the Play release workflow lands, so nobody using Infinitary can see it yet."
+    }
+  ]
+}
