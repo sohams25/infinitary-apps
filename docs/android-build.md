@@ -68,8 +68,7 @@ It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`):
   It starts the app cold each pass: an app process already running when the trace starts records those sections only some of the time.
 - `cardSwipe` raises three cards through `revised-scroll-card` and flings the card row, tagged `card-row`, with `FrameTimingMetric`.
 - `tasksScroll` seeds 24 crewmates through `scene-drift-card`, answers its card, opens Tasks and flings its list, tagged `tasks-list`, with `FrameTimingMetric`.
-
-- `cardTyping` raises a short card through `scene-drift-card` and types a reply in its field, tagged `card-reply`, one key event a character.
+- `cardTyping` raises the same three cards through `revised-scroll-card`, types a reply in the shown short card's field, tagged `card-reply`, one key event a character, and fails unless the field then holds the typed words.
 - `settingsOpen` opens Settings from the bar and closes it with Back; the sheet is a window of its own, so the journey finds it by its heading.
 - `tabSwitch` raises three cards through `revised-scroll-card` and switches between Home and Tasks twice.
 

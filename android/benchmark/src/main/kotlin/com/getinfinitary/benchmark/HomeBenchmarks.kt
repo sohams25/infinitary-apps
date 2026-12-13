@@ -116,18 +116,20 @@ class HomeBenchmarks {
             iterations = 5,
             setupBlock = {
                 join()
-                // A short card, whose reply field shows without scrolling.
-                TestHome.postOnce("scene-drift-card")
+                // The same three cards as the row's journeys, whichever runs first: the card row rests on the first or
+                // the last, both short, so the shown card's reply field needs no scrolling.
+                TestHome.postOnce("revised-scroll-card")
                 pressHome()
                 startActivityAndWait()
                 check(device.wait(Until.hasObject(By.res("card-reply")), 30_000)) { "The card's reply field never showed" }
             },
         ) {
-            val reply = device.findObject(By.res("card-reply"))
-            reply.click()
+            device.findObject(By.res("card-reply")).click()
             // One key event per character, as a keyboard sends them; %s is a space to `input`.
-            device.executeShellCommand("input text the%stide%stable%sis%sup%sto%sdate")
+            device.executeShellCommand("input text ${TYPED.replace(" ", "%s")}")
             device.waitForIdle()
+            val reply = device.findObject(By.res("card-reply"))
+            check(reply.text == TYPED) { "The reply field holds \"${reply.text}\", not the typed words" }
             reply.text = ""
             device.pressBack()
         }
@@ -185,6 +187,7 @@ class HomeBenchmarks {
     companion object {
         /** The Settings sheet's heading in English, the emulator's language. */
         const val SETTINGS = "Settings"
+        const val TYPED = "the tide table is up to date"
 
         /** Long enough for the governor to read heat twice and the scene to settle. */
         const val IDLE_MILLIS = 6_000L
