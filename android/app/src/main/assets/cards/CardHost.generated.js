@@ -222945,10 +222945,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       ...SPELLINGS.map((spelling) => body.lastIndexOf(`<div class="${spelling}-facts" data-facts>`))
     );
     if (at < 0) return void 0;
-    const close = body.indexOf("</div>", at);
-    if (close < 0) return void 0;
-    const end = close + "</div>".length;
-    return { body: body.slice(0, at) + body.slice(end), facts: body.slice(at, end), at };
+    const tags = /<(\/?)div\b[^>]*>/g;
+    tags.lastIndex = at;
+    let depth = 0;
+    for (let tag = tags.exec(body); tag; tag = tags.exec(body)) {
+      depth += tag[1] ? -1 : 1;
+      if (depth > 0) continue;
+      const end = tag.index + tag[0].length;
+      return { body: body.slice(0, at) + body.slice(end), facts: body.slice(at, end), at };
+    }
+    return void 0;
   }
   const THROUGH_THE_COMMAND = "command";
   const throughSchema = literal(THROUGH_THE_COMMAND);
