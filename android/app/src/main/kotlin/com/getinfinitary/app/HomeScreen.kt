@@ -423,6 +423,9 @@ internal fun CardPage(
         onDispose { if (paging.front === keys) paging.front = null }
     }
 
+    // The task a card is about, its own or the one a review finding is about, as the board names it; a first mate's own card has none.
+    val board by session.taskBoard.collectAsState()
+    val cardTask = (if (card.isFirstmateOwn) null else card.taskId ?: card.reviewTaskId)?.let { id -> board?.tasks?.firstOrNull { it.id == id } }
     val shape = RoundedCornerShape(PhoneTheme.cardRadius)
     val shadow = PhoneTheme.cardShadows(dark).firstOrNull()
     val merges = card.merges
@@ -433,7 +436,7 @@ internal fun CardPage(
             .verticalScroll(rememberScrollState()).testTag("card-${card.id}"),
     ) {
         Box(Modifier.fillMaxWidth().height(PhoneTheme.cardEdgeHeight(dark)).background(PhoneTheme.cardEdge(dark)))
-        CardBar(card, openTask) {
+        CardBar(card, cardTask, openTask) {
             // The card's one leave control; its label and rest words come from the core's `corner`, which an older core lacks.
             IconButton(onClick = { leave() }, enabled = card.isPast || refusal == null, modifier = Modifier.size(48.dp).testTag("card-aside")
                 .semantics { contentDescription = if (card.isPast) PhoneCardWords.panelLeave else card.cornerLabel ?: PhoneMessages.`phoneRecordCardAside`() }) {
@@ -546,7 +549,7 @@ private fun FactStrip(card: PhoneCard, markup: String, session: PhoneSession) {
     val facts = remember(card, markup) { card.with("body", JsonPrimitive(markup)).with("actions", JsonArray(emptyList())).with("changes", JsonNull) }
     key(markup, dark, colorTheme) {
         AndroidView(
-            modifier = Modifier.fillMaxWidth().height(drawn.dp).padding(horizontal = PhoneTheme.space4).testTag("card-facts"),
+            modifier = Modifier.fillMaxWidth().height(if (drawn > 0) drawn.dp else 48.dp).padding(horizontal = PhoneTheme.space4).testTag("card-facts"),
             factory = { viewContext ->
                 CardBody(viewContext, facts, dark, colorTheme, JsonArray(emptyList()), object : CardBody.Events {
                     override fun drawn(height: Int) { drawn = height }

@@ -21,8 +21,8 @@ class PhoneCardHeadTest {
 
     private val steps = JsonArray(listOf(PhoneJson.obj("title" to JsonPrimitive("Sign the release"), "target" to JsonPrimitive("Apple"))))
 
-    private fun card(author: String = "crewmate", body: String = "<p>Body</p>", actions: List<JsonElement> = listOf(PhoneJson.obj("id" to JsonPrimitive("ok"))),
-                     vararg more: Pair<String, JsonElement>): PhoneCard = PhoneCard.read(PhoneJson.obj(
+    private fun card(vararg more: Pair<String, JsonElement>, author: String = "crewmate", body: String = "<p>Body</p>",
+                     actions: List<JsonElement> = listOf(PhoneJson.obj("id" to JsonPrimitive("ok")))): PhoneCard = PhoneCard.read(PhoneJson.obj(
         "id" to JsonPrimitive("c1"), "title" to JsonPrimitive("Merge the chart"), "author" to JsonPrimitive(author),
         "body" to JsonPrimitive(body), "actions" to JsonArray(actions), *more,
     ))
@@ -31,8 +31,8 @@ class PhoneCardHeadTest {
         assertEquals(Kind.Decision, card().kind)
         assertEquals(Kind.Note, card(actions = emptyList()).kind)
         assertEquals(Kind.Attention, card(author = "host").kind)
-        assertEquals(Kind.Ended, card(actions = emptyList(), "ended" to PhoneJson.obj("at" to JsonPrimitive(1))).kind)
-        assertEquals(Kind.Past, card(actions = emptyList(), "ending" to PhoneJson.obj("how" to JsonPrimitive("dismissed"))).kind)
+        assertEquals(Kind.Ended, card("ended" to PhoneJson.obj("at" to JsonPrimitive(1)), actions = emptyList()).kind)
+        assertEquals(Kind.Past, card("ending" to PhoneJson.obj("how" to JsonPrimitive("dismissed")), actions = emptyList()).kind)
     }
 
     @Test fun aMergeButtonOrTheRiskOnlyAMergeCardCarriesMakesTheStepsWaitForTheMerge() {
@@ -42,23 +42,23 @@ class PhoneCardHeadTest {
         assertTrue(card(actions = listOf(merge)).merges)
         assertTrue(card(actions = listOf(settleMerge)).merges)
         assertFalse(card(actions = listOf(settleDiscard)).merges)
-        assertTrue("A card whose buttons went keeps the risk", card(actions = emptyList(), "risk" to PhoneJson.obj("declared" to JsonNull)).merges)
+        assertTrue("A card whose buttons went keeps the risk", card("risk" to PhoneJson.obj("declared" to JsonNull), actions = emptyList()).merges)
         assertFalse(card().merges)
     }
 
     @Test fun aPlanThatDrawsItsStepsInItsBodyLeavesThemOutOfTheLead() {
         val inBody = """<p>Plan</p><section class="plan" data-inf-plan-steps="1">Steps</section>"""
-        assertEquals(emptyList<JsonElement>(), card(body = inBody, "requiredActions" to steps).captainSteps())
-        assertEquals(steps.toList(), card(body = "<p>Plan</p>", "requiredActions" to steps).captainSteps())
+        assertEquals(emptyList<JsonElement>(), card("requiredActions" to steps, body = inBody).captainSteps())
+        assertEquals(steps.toList(), card("requiredActions" to steps, body = "<p>Plan</p>").captainSteps())
         // A merge card keeps them, since its strip follows the body.
         val merge = PhoneJson.obj("id" to JsonPrimitive("merge"), "effect" to PhoneJson.obj("kind" to JsonPrimitive("merge")))
-        assertEquals(steps.toList(), card(body = inBody, actions = listOf(merge), "requiredActions" to steps).captainSteps())
+        assertEquals(steps.toList(), card("requiredActions" to steps, body = inBody, actions = listOf(merge)).captainSteps())
     }
 
     @Test fun aPastCardSaysWhoEndedItAndAFrameIsItsAuthor() {
-        fun ending(by: String, author: String) = card(author = author, actions = emptyList(), "ending" to PhoneJson.obj(
+        fun ending(by: String, author: String) = card("ending" to PhoneJson.obj(
             "how" to JsonPrimitive("chose"), "by" to JsonPrimitive(by), "label" to JsonPrimitive("Hold"),
-        )).endingWords
+        ), author = author, actions = emptyList()).endingWords
         assertEquals("You chose Hold", ending("captain", "crewmate"))
         assertEquals("Its crewmate chose Hold", ending("frame", "crewmate"))
         assertEquals("Your first mate chose Hold", ending("frame", "firstmate"))

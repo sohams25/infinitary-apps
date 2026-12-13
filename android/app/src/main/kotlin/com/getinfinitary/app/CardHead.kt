@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.getinfinitary.kit.PhoneCard
+import com.getinfinitary.kit.PhoneTask
 import com.getinfinitary.kit.PhoneFormats
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.get
@@ -55,7 +56,7 @@ import java.time.ZoneId
  * its record, and where the task runs, which shortens first, then the minus that puts the card aside.
  */
 @Composable
-internal fun CardBar(card: PhoneCard, openTask: ((String) -> Unit)?, minus: @Composable () -> Unit) {
+internal fun CardBar(card: PhoneCard, task: PhoneTask?, openTask: ((String) -> Unit)?, minus: @Composable () -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = PhoneTheme.space4, end = PhoneTheme.space2),
@@ -64,13 +65,11 @@ internal fun CardBar(card: PhoneCard, openTask: ((String) -> Unit)?, minus: @Com
         CardKind(card)
         if (card.reviewTaskId != null) Text(PhoneCardWords.reviewFinding, style = PhoneFonts.caption, color = palette.warning, maxLines = 1)
         if (card.isQuick) Chip(PhoneMessages.`cardQuickAnswer`(), "card-quick")
-        val key = card.value["taskKey"].text
-        val task = card.taskId ?: card.reviewTaskId
-        if (key != null) {
+        if (task != null) {
             Text(
-                key, style = PhoneFonts.mono, color = palette.secondary, maxLines = 1,
+                task.key, style = PhoneFonts.mono, color = palette.secondary, maxLines = 1,
                 modifier = Modifier.heightIn(min = 48.dp).then(
-                    if (openTask != null && task != null) Modifier.clickable(role = Role.Button) { openTask(task) } else Modifier,
+                    if (openTask != null) Modifier.clickable(role = Role.Button) { openTask(task.id) } else Modifier,
                 ).wrapContentHeight(Alignment.CenterVertically).testTag("card-task-key"),
             )
         }

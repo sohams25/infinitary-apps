@@ -54,7 +54,8 @@ internal fun AnswersCount(reading: JsonElement, enabled: Boolean, step: (step: I
         if (steps > 1) Arrow(PhoneIcons.chevronLeft, PhoneMessages.`uiCardPreviousQuestion`(), "card-question-previous", enabled) { step(-1, false) }
         Text(
             words, style = PhoneFonts.mono, color = palette.secondary,
-            modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 4.dp)
+            // The words give way before the arrows do: a long count wraps rather than pushing the next arrow out.
+            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 4.dp)
                 .clickable(enabled = enabled, role = Role.Button) { step(1, true) }
                 .semantics { contentDescription = "$words. $hint"; onClick(hint) { if (enabled) step(1, true); enabled } }
                 .testTag("card-answers"),

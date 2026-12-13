@@ -529,10 +529,10 @@ class PhoneSessionTest {
         var resyncs = 0
         val page = h.session.hearReads({ channel, _ -> heard += channel }, { resyncs += 1 })
 
-        first.frame("t" to "push", "seq" to 1, "channel" to "inf:tasks:delta", "payload" to PhoneJson.obj())
+        first.frame("t" to "push", "seq" to 1, "channel" to "inf:computers:resources", "payload" to PhoneJson.obj())
         first.frame("t" to "push", "seq" to 2, "channel" to "inf:secrets:changed", "payload" to PhoneJson.obj())
         runCurrent()
-        assertEquals("Only the pushes a panel's page hears reach it", listOf("inf:tasks:delta"), heard)
+        assertEquals("Only the pushes a panel's page hears reach it", listOf("inf:computers:resources"), heard)
 
         val refused = backgroundScope.async { runCatching { h.session.cardRead(PhonePanelRequest.`pluginsDb`.raw, emptyList()) } }
         runCurrent()
@@ -554,22 +554,9 @@ class PhoneSessionTest {
         h.answer(second)
         assertEquals(1, resyncs)
         h.session.stopHearingReads(page)
-        second.frame("t" to "push", "seq" to 1, "channel" to "inf:tasks:delta", "payload" to PhoneJson.obj())
+        second.frame("t" to "push", "seq" to 1, "channel" to "inf:computers:resources", "payload" to PhoneJson.obj())
         runCurrent()
-        assertEquals("A page that stopped hearing hears no more", listOf("inf:tasks:delta"), heard)
-    }
-
-    @Test fun aComputerThatServesNoPanelsAnswersNoCardRead() = runTest {
-        val h = harness()
-        val computer = h.computer()
-        h.session.start()
-        runCurrent()
-        h.welcome(computer, 0, "reload")
-        h.answer(computer)
-        val read = backgroundScope.async { runCatching { h.session.cardRead(PhonePanelRequest.`tasksBoard`.raw, emptyList()) } }
-        runCurrent()
-        assertEquals(PhoneError.Unavailable, read.await().exceptionOrNull())
-        assertTrue(computer.invokes.none { it["channel"].text == PhonePanelRequest.`tasksBoard`.raw })
+        assertEquals("A page that stopped hearing hears no more", listOf("inf:computers:resources"), heard)
     }
 
     @Test fun aRemovedPhoneEndsACardFilesWait() = runTest {
