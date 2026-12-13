@@ -2,6 +2,7 @@ package com.getinfinitary.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.icu.util.ULocale
 import android.webkit.WebView
 import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneSettingsWords
@@ -56,8 +57,9 @@ class PhoneSettingsScript(private val context: Context) : PhoneSettingsWords {
     }
 
     /**
-     * The catalog language the app's words are in, as the script names its languages: the app's locale matched against
-     * the catalog's own (the generated `locales_config`), so a phone set to Austrian German reads `de`, as its resources do.
+     * The catalog language the app's words are in, as the script names its languages: the first of the phone's languages
+     * one of the catalog's own (the generated `locales_config`) speaks, by language and script as its resources match, so
+     * Austrian German reads `de` and Taiwan's Chinese `zh-Hant`; English where none does.
      */
     private fun language(): String {
         val catalog = buildList {
@@ -67,7 +69,13 @@ class PhoneSettingsScript(private val context: Context) : PhoneSettingsWords {
                 }
             }
         }
-        return context.resources.configuration.locales.getFirstMatch(catalog.toTypedArray())?.toLanguageTag() ?: catalog.first()
+        val spoken = catalog.associateWith { ULocale.addLikelySubtags(ULocale.forLanguageTag(it)) }
+        val phone = context.resources.configuration.locales
+        for (index in 0 until phone.size()) {
+            val wanted = ULocale.addLikelySubtags(ULocale.forLocale(phone[index]))
+            spoken.entries.firstOrNull { (_, it) -> it.language == wanted.language && it.script == wanted.script }?.let { return it.key }
+        }
+        return "en"
     }
 
     private fun quote(text: String): String = PhoneJson.write(JsonPrimitive(text))
