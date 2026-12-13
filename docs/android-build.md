@@ -69,7 +69,15 @@ It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`):
 - `cardSwipe` raises three cards through `revised-scroll-card` and flings the card row, tagged `card-row`, with `FrameTimingMetric`.
 - `tasksScroll` seeds 24 crewmates through `scene-drift-card`, answers its card, opens Tasks and flings its list, tagged `tasks-list`, with `FrameTimingMetric`.
 
+- `cardTyping` raises a short card through `scene-drift-card` and types a reply in its field, tagged `card-reply`, one key event a character.
+- `settingsOpen` opens Settings from the bar and closes it with Back; the sheet is a window of its own, so the journey finds it by its heading.
+- `tabSwitch` raises three cards through `revised-scroll-card` and switches between Home and Tasks twice.
+
 Macrobenchmark refuses emulators unless told otherwise, so the module passes `androidx.benchmark.suppressErrors=EMULATOR`.
+
+`android/benchmark/frame-budgets.json` gives each frame journey a budget for how late its frames may run, `frameOverrunMs` at the 90th and 99th percentile.
+`:benchmark:checkFrameBudgets` runs after `connectedBenchmarkReleaseAndroidTest` and fails the run when a journey's recorded percentile passes its budget, naming the journey, the percentile and both numbers.
+The budgets were measured on an emulator of the `pixel_7` device profile on Android 15, with about half again as much room, so they catch a regression on that emulator and say nothing of a phone's own frame budget; a change that moves a journey on purpose measures it again and edits its budget in the same change.
 
 `./gradlew :app:generateBaselineProfile` with the same two arguments runs `BaselineProfileGenerator` on the connected emulator and writes `android/app/src/main/generated/baselineProfiles/baseline-prof.txt`, which the release build compiles in through `profileinstaller`.
 The app merges the profile into `src/main`, since the repository ignores every `release/` folder.

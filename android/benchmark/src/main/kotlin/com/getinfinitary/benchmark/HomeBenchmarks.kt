@@ -19,7 +19,8 @@ import org.junit.runner.RunWith
 /**
  * The goal's frame-timing journeys (INF-10376): "Macrobenchmark journeys record frame timing for an idle 24-crew scene,
  * a card swipe and a Tasks scroll". The scene draws on its own thread, outside Compose's frames, so its journey reads
- * the renderer's own `CrewScene#frame` sections; the card swipe and the Tasks scroll read Compose's frames.
+ * the renderer's own `CrewScene#frame` sections; the others read Compose's frames. Typing in a card, opening Settings
+ * and switching tabs join them for the Android app's feel, and `frame-budgets.json` holds each frame journey's budget.
  */
 @OptIn(ExperimentalMetricApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -105,7 +106,86 @@ class HomeBenchmarks {
         }
     }
 
+    @Test fun cardTyping() {
+        TestHome.require()
+        rule.measureRepeated(
+            packageName = TestHome.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = {
+                join()
+                // A short card, whose reply field shows without scrolling.
+                TestHome.postOnce("scene-drift-card")
+                pressHome()
+                startActivityAndWait()
+                check(device.wait(Until.hasObject(By.res("card-reply")), 30_000)) { "The card's reply field never showed" }
+            },
+        ) {
+            val reply = device.findObject(By.res("card-reply"))
+            reply.click()
+            // One key event per character, as a keyboard sends them; %s is a space to `input`.
+            device.executeShellCommand("input text the%stide%stable%sis%sup%sto%sdate")
+            device.waitForIdle()
+            reply.text = ""
+            device.pressBack()
+        }
+    }
+
+    @Test fun settingsOpen() {
+        TestHome.require()
+        rule.measureRepeated(
+            packageName = TestHome.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = {
+                join()
+                pressHome()
+                startActivityAndWait()
+            },
+        ) {
+            device.findObject(By.res("settings-button")).click()
+            // The sheet is a window of its own, whose tags are no resource ids, so its heading names it.
+            check(device.wait(Until.hasObject(By.text(SETTINGS)), 10_000)) { "Settings never opened" }
+            device.waitForIdle()
+            device.pressBack()
+            check(device.wait(Until.gone(By.text(SETTINGS)), 10_000)) { "Settings never closed" }
+        }
+    }
+
+    @Test fun tabSwitch() {
+        TestHome.require()
+        rule.measureRepeated(
+            packageName = TestHome.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = {
+                join()
+                // Three cards on Home, so a switch back has card bodies to bring up again.
+                TestHome.postOnce("revised-scroll-card")
+                pressHome()
+                startActivityAndWait()
+                check(device.wait(Until.hasObject(By.res("card-row")), 30_000)) { "Home's card row never showed" }
+            },
+        ) {
+            repeat(2) {
+                device.findObject(By.res("tab-tasks")).click()
+                check(device.wait(Until.hasObject(By.res("tasks-list")), 10_000)) { "Tasks never showed its list" }
+                device.findObject(By.res("tab-home")).click()
+                check(device.wait(Until.hasObject(By.res("card-row")), 10_000)) { "Home's card row never came back" }
+            }
+        }
+    }
+
     companion object {
+        /** The Settings sheet's heading in English, the emulator's language. */
+        const val SETTINGS = "Settings"
+
         /** Long enough for the governor to read heat twice and the scene to settle. */
         const val IDLE_MILLIS = 6_000L
     }

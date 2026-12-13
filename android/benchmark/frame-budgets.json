@@ -1,0 +1,7 @@
+{
+  "cardSwipe": { "frameOverrunMs.P90": 85, "frameOverrunMs.P99": 130 },
+  "cardTyping": { "frameOverrunMs.P90": 30, "frameOverrunMs.P99": 45 },
+  "settingsOpen": { "frameOverrunMs.P90": 50, "frameOverrunMs.P99": 90 },
+  "tabSwitch": { "frameOverrunMs.P90": 30, "frameOverrunMs.P99": 50 },
+  "tasksScroll": { "frameOverrunMs.P90": 55, "frameOverrunMs.P99": 70 }
+}
