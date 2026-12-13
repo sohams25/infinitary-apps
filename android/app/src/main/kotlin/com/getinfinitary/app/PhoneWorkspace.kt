@@ -66,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -163,6 +164,7 @@ fun PhoneWorkspace(
         }
     }
     val bodies = remember { mutableStateMapOf<String, Int>() }
+    val paging = remember { CardPaging() }
     val largest by produceState(PhoneGpu.PROMISED_TEXTURE) { value = withContext(Dispatchers.Default) { PhoneGpu.largestTexture } }
     DisposableEffect(scene) { onDispose { scene.release() } }
     // The captain's glass answer: frost while the scene keeps Full or Light, the solid panel at Lean.
@@ -239,6 +241,10 @@ fun PhoneWorkspace(
                 }
                 command && event.isShiftPressed && event.key == Key.F -> { find(); true }
                 command && event.isShiftPressed && event.key == Key.P && focus.offered -> { sheet = PhoneSheet.Filter; true }
+                // The Mac's paging chords: a sheet is its own window, so it keeps them from the cards behind it.
+                command && event.isShiftPressed && event.key == Key.LeftBracket && paging.previous != null -> { paging.previous?.invoke(); true }
+                command && event.isShiftPressed && event.isAltPressed && event.key == Key.RightBracket && paging.fresh != null -> { paging.fresh?.invoke(); true }
+                command && event.isShiftPressed && !event.isAltPressed && event.key == Key.RightBracket && paging.next != null -> { paging.next?.invoke(); true }
                 command && event.key == Key.Comma -> { sheet = PhoneSheet.Settings; true }
                 command && event.key == Key.I -> { sheet = PhoneSheet.Computer; true }
                 // Escape closes what is on top: a record; a sheet closes itself. With nothing open it does nothing,
@@ -308,12 +314,12 @@ fun PhoneWorkspace(
                             RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
                         }
                     }
-                    HomeColumn(session, draft, stage, bodies, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
+                    HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
                 }
             } else Box(Modifier.weight(1f).fillMaxWidth()) {
                 KeptTabs(shown, PhoneTab.entries) { tab ->
                     if (tab == PhoneTab.Home) CompositionLocalProvider(LocalHomeShown provides (shown == PhoneTab.Home)) {
-                        HomeColumn(session, draft, stage, bodies, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.fillMaxSize())
+                        HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.fillMaxSize())
                     } else list(tab)
                 }
                 RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
@@ -430,6 +436,7 @@ private fun HomeColumn(
     draft: MessageDraft,
     stage: List<com.getinfinitary.kit.PhoneCard>,
     bodies: MutableMap<String, Int>,
+    paging: CardPaging,
     scene: CrewSceneHost,
     focus: String?,
     haze: HazeState,
@@ -439,7 +446,7 @@ private fun HomeColumn(
     modifier: Modifier,
 ) {
     Column(modifier.fillMaxHeight().imePadding()) {
-        HomeStage(session, stage, bodies, scene, focus, Modifier.weight(1f))
+        HomeStage(session, stage, bodies, paging, scene, focus, Modifier.weight(1f))
         MessageBox(session, draft, haze, frosted, over, openConversation)
     }
 }

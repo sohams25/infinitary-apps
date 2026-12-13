@@ -1,6 +1,5 @@
 package com.getinfinitary.app
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -26,9 +25,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,7 +94,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -115,11 +110,11 @@ fun HomeScreen(home: PhoneHome, session: PhoneSession) = PhoneWorkspace(home, se
  * workspace reads to keep the frost only while every one fits the GPU's largest texture (`PhoneGpu`).
  */
 @Composable
-fun HomeStage(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, scene: CrewSceneHost, focus: String?, modifier: Modifier) {
+internal fun HomeStage(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, scene: CrewSceneHost, focus: String?, modifier: Modifier) {
     // An empty stage is the crew's: the scene draws under the whole window and this frame lines it up (`CrewStage`).
     // While composed the stage counts the crew as seen (`CharacterReactions.shown`), so a Home kept under another tab drops it.
     if (stage.isEmpty()) { if (LocalHomeShown.current) CrewStage(session, scene, focus, modifier.fillMaxWidth()) }
-    else CardRow(session, stage, bodies, modifier)
+    else CardRow(session, stage, bodies, paging, modifier)
 }
 
 /** The stage's rule: cards awaiting their author leave it unless sent back, and cards put aside wait on their task's row. */
@@ -204,65 +199,11 @@ internal fun since(context: Context, at: Long): String {
 }
 
 /**
- * Home's row of cards: one card shown, the previous and next cards' edges at its sides, and a pager under it. A card
- * keeps its body only while it is the one shown or, where the phone's memory class allows, one of its neighbours; the
- * pager composes the neighbours whose edges show either way, so the cap is held here, not by the pager.
- */
-@Composable
-private fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, modifier: Modifier) {
-    val palette = LocalPalette.current
-    val context = LocalContext.current
-    val shown by session.shownCard.collectAsState()
-    val neighbours = remember {
-        // A phone with less memory for the app keeps only the card shown; one with more keeps its neighbours drawn too.
-        if (context.getSystemService(ActivityManager::class.java).memoryClass >= 192) 1 else 0
-    }
-    val pager = rememberPagerState { stage.size }
-    val scope = rememberCoroutineScope()
-    // A card brought back at the tap joins the stage a moment after it is shown, so its arrival turns the pager too.
-    val shownOnStage = shown?.let { s -> stage.any { it.id == s.card } } == true
-    LaunchedEffect(shown, shownOnStage) {
-        val index = stage.indexOfFirst { it.id == shown?.card }
-        if (index >= 0) pager.animateScrollToPage(index)
-    }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(
-            state = pager,
-            key = { stage[it].id },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-            pageSpacing = 8.dp,
-            beyondViewportPageCount = neighbours,
-            flingBehavior = PagerDefaults.flingBehavior(pager),
-            modifier = Modifier.weight(1f).widthIn(max = 576.dp).testTag("card-row"),
-        ) { index ->
-            val card = stage[index]
-            key(card.id) {
-                CardPage(session, card, shown = pager.currentPage == index && LocalHomeShown.current, keepsBody = abs(pager.currentPage - index) <= neighbours, bodies)
-            }
-        }
-        if (stage.size > 1) {
-            Row(Modifier.height(48.dp).testTag("card-pager"), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1 + stage.size) % stage.size) } }) {
-                    Icon(PhoneIcons.chevronLeft, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
-                }
-                Text(
-                    PhoneMessages.`phoneCardsPagerPosition`(`position` = (pager.currentPage + 1).toString(), `total` = stage.size.toString()),
-                    style = PhoneFonts.mono, color = palette.secondary,
-                )
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % stage.size) } }) {
-                    Icon(PhoneIcons.chevronRight, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-    }
-}
-
-/**
  * One card: the Mac's raised surface with its head, its body in a sandboxed WebView, its choices, the reply row and the
  * thread. A choice, a reply and putting the card aside show at the tap; a refusal takes them back with the computer's words.
  */
 @Composable
-private fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>) {
+internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>) {
     val palette = LocalPalette.current
     val dark = LocalDark.current
     val colorTheme = LocalColorTheme.current
@@ -300,9 +241,11 @@ private fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, kee
     // Its sound clip stops when the card leaves the front, ends or goes.
     LaunchedEffect(shown, card.isPast) { if (!shown || card.isPast) CardSound.stop(card.id) }
     DisposableEffect(card.id) { onDispose { CardSound.stop(card.id) } }
-    // As on the iPhone, a card shown while out of reach reads its thread and is marked seen once the computer is back.
-    LaunchedEffect(shown, inReach) {
-        if (!shown || !inReach) return@LaunchedEffect
+    // As on the iPhone, a card shown while out of reach reads its thread and is marked seen once the computer is back;
+    // it is read only once its body has drawn, so a card the row passes before then is not.
+    val drawn = height > 0 || !drawsBody
+    LaunchedEffect(shown, inReach, drawn) {
+        if (!shown || !inReach || !drawn) return@LaunchedEffect
         session.markSeen(card)
         runCatching { session.readThread(card.id) }
     }
@@ -417,7 +360,9 @@ private fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, kee
         // A card past the cap holds its body's last height with no page, so the row keeps its place without a WebView.
         if (!keepsBody) Box(Modifier.fillMaxWidth().height(bodyHeight).testTag("card-body-held"))
         else if (CardBody.supported) key(card.offerId, card.lifecycleId, card.body, card.actions, card.isPast, card.value["changes"], dark, colorTheme) { AndroidView(
-            modifier = Modifier.fillMaxWidth().height(bodyHeight).padding(horizontal = PhoneTheme.space4).testTag("card-body"),
+            modifier = Modifier.fillMaxWidth().height(bodyHeight).padding(horizontal = PhoneTheme.space4)
+                // "N new" counts a card read only once its body has drawn, so a journey tells a drawn body from one still loading.
+                .testTag(if (height > 0) "card-body" else "card-body-drawing"),
             factory = { viewContext ->
                 CardBody(viewContext, card, dark, colorTheme, drafts.fill(card.id), object : CardBody.Events {
                     override fun drawn(height: Int) { bodyDrawn(height) }

@@ -193,14 +193,14 @@ class PhoneScreensTest {
         val activities = context.getSystemService(android.app.ActivityManager::class.java)
         org.robolectric.Shadows.shadowOf(activities).setMemoryClass(128)
         inReach(StandInComputer())
-        compose.onAllNodesWithTag("card-body-held").assertCountEquals(1)
+        compose.onAllNodesWithTag("card-body-held", useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test fun aPhoneWithMoreMemoryKeepsTheNeighboursBody() {
         val activities = context.getSystemService(android.app.ActivityManager::class.java)
         org.robolectric.Shadows.shadowOf(activities).setMemoryClass(256)
         inReach(StandInComputer())
-        compose.onAllNodesWithTag("card-body-held").assertCountEquals(0)
+        compose.onAllNodesWithTag("card-body-held", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test @Config(qualifiers = "+night") fun homeInDark() {

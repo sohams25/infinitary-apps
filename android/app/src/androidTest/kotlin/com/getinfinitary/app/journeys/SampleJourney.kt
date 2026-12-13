@@ -3,16 +3,12 @@ package com.getinfinitary.app.journeys
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
-import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.compose.ui.test.ComposeTimeoutException
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,14 +17,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.getinfinitary.app.MainActivity
 import com.getinfinitary.app.PhoneKeys
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -45,10 +38,7 @@ import java.security.KeyStore
  * (scripts/android-test-plan.ts). The emulator starts with the app's data cleared, so nothing is joined.
  */
 @RunWith(AndroidJUnit4::class)
-class SampleJourney {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-
-    private val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
+class SampleJourney : SampleHomeJourney() {
     private var viewing: Viewing? = null
 
     /** Holds the browser a link would open, so the journey reads the address and never visits the site. */
@@ -82,7 +72,7 @@ class SampleJourney {
         compose.onNodeWithTag("open-sample").assertIsFocused()
         key(KeyEvent.KEYCODE_ENTER)
 
-        val photo = hasTestTag("card-sample-photo")
+        val photo = hasTestTag(photoCard)
         waitFor("the sample's photo card") { exists(photo) }
         compose.onNodeWithText("This is a sample with made-up work.").assertExists()
         compose.onNodeWithTag("leave-sample").assertExists()
@@ -170,30 +160,5 @@ class SampleJourney {
         assertFalse("No computer's fingerprint is kept", File(context.noBackupFilesDir, "trusted-homes.json").exists())
         val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse("No phone key is made", keys.containsAlias(PhoneKeys.ALIAS))
-    }
-
-    private fun isFocused() = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Focused, true)
-
-    private fun exists(matcher: SemanticsMatcher): Boolean =
-        compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-
-    private fun waitFor(what: String, condition: () -> Boolean) {
-        try {
-            compose.waitUntil(WAIT_MS, condition)
-        } catch (error: ComposeTimeoutException) {
-            throw AssertionError("Waited for $what", error)
-        }
-    }
-
-    /** One key pressed on a hardware keyboard, through the system's input path to the focused window. */
-    private fun key(code: Int, meta: Int = 0) {
-        val now = SystemClock.uptimeMillis()
-        instrumentation.sendKeySync(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
-        instrumentation.sendKeySync(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, meta))
-        compose.waitForIdle()
-    }
-
-    private companion object {
-        const val WAIT_MS = 15_000L
     }
 }

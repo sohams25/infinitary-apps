@@ -16,6 +16,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneCardAssets
+import com.getinfinitary.kit.PhoneCardClaims
 import com.getinfinitary.kit.PhoneCardPlace
 import com.getinfinitary.kit.PhoneDraftSync
 import com.getinfinitary.kit.PhoneJson
@@ -42,6 +43,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * One card's body: the generated card runtime (`CardHost.generated.js`) in a sandboxed Android System WebView, the
@@ -93,6 +96,9 @@ class CardBody(
     private var mounted = false
     private var ready = false
 
+    /** Where the body's own sideways controls sit, which a swipe starting there leaves to the body (`claimedAt`). */
+    @Volatile private var claims = PhoneCardClaims.none
+
     init {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
@@ -115,11 +121,21 @@ class CardBody(
             // The opaque frame never reaches native code, even if a WebView gave it the listener.
             if (isMainFrame) receive(message, reply)
         }
+        if (covering == null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            // The card's frame has an opaque origin, so the script and its listener go to every origin; the page's own
+            // main frame also holds the listener and is ignored. A report is only rectangles, which `read` checks.
+            WebViewCompat.addWebMessageListener(this, CLAIMS, setOf("*")) { _, message, _, isMainFrame, _ ->
+                if (!isMainFrame) message.data?.let(PhoneCardClaims::read)?.let { claims = it }
+            }
+            WebViewCompat.addDocumentStartJavaScript(this, CLAIMS_SCRIPT, setOf("*"))
+            seen += this
+        }
         loadDataWithBaseURL("$ORIGIN/card/", page(dark), "text/html", "utf-8", null)
     }
 
     fun close() {
         closed = true
+        seen -= this
         loading.cancel()
         main.removeCallbacksAndMessages(null)
         stopLoading()
@@ -299,6 +315,58 @@ class CardBody(
         /** Whether this phone's System WebView can carry the page's messages; one from before 2020 cannot. */
         val supported: Boolean get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
         private const val BRIDGE = "cardHostAndroid"
+        private const val CLAIMS = "cardClaims"
+
+        /** The bodies that report claims, on the main thread alone. */
+        private val seen = Collections.newSetFromMap(WeakHashMap<CardBody, Boolean>())
+
+        /**
+         * Whether a touch at `x`, `y` in the window lands on a sideways control of `card`'s body (the iPhone's `CardClaims`,
+         * INF-3110). A body's own scripts can reach the report, so a box counts only inside that body's own view.
+         */
+        fun claimedAt(card: String, x: Float, y: Float): Boolean = seen.any { body ->
+            val at = IntArray(2).also(body::getLocationInWindow)
+            val inside = x >= at[0] && x < at[0] + body.width && y >= at[1] && y < at[1] + body.height
+            val unit = body.resources.displayMetrics.density
+            body.card.id == card && body.isShown && inside && body.claims.holds(((x - at[0]) / unit).toDouble(), ((y - at[1]) / unit).toDouble())
+        }
+
+        /**
+         * Reports the rectangles of the body's own sideways controls: a slider, a canvas, anything a script drags, and
+         * anything that scrolls sideways. It runs in every frame of the page and is silent in the page's own main frame.
+         */
+        private val CLAIMS_SCRIPT = """
+            (function () {
+              if (window === window.top || !window.$CLAIMS) return;
+              var report = window.$CLAIMS, queued = false, last = "";
+              var grabs = ["grab", "grabbing", "move", "ew-resize", "col-resize", "e-resize", "w-resize"];
+              function measure() {
+                queued = false;
+                var claims = [], all = document.querySelectorAll("body *");
+                for (var i = 0; i < all.length && claims.length < ${PhoneCardClaims.MAX_BOXES}; i++) {
+                  var element = all[i], style = getComputedStyle(element);
+                  var scrolls = (style.overflowX === "auto" || style.overflowX === "scroll") && element.scrollWidth > element.clientWidth + 1;
+                  var pans = style.touchAction !== "auto" && style.touchAction !== "manipulation" && style.touchAction.indexOf("pan-x") < 0;
+                  if (!(element.localName === "canvas" || (element.localName === "input" && element.type === "range")
+                    || element.getAttribute("draggable") === "true" || pans || grabs.indexOf(style.cursor) >= 0 || scrolls)) continue;
+                  var box = element.getBoundingClientRect();
+                  if (box.width > 0 && box.height > 0) claims.push([box.left, box.top, box.width, box.height].map(Math.round));
+                }
+                var said = JSON.stringify(claims);
+                if (said === last) return;
+                last = said;
+                report.postMessage(said);
+              }
+              function queue() { if (!queued) { queued = true; requestAnimationFrame(measure); } }
+              function start() {
+                new MutationObserver(queue).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+                new ResizeObserver(queue).observe(document.documentElement);
+                queue();
+              }
+              if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+              addEventListener("load", queue);
+            })();
+        """.trimIndent()
 
         /**
          * The trusted page: the same parent the iPhone loads, with the bridge's shim before the runtime. The runtime asks

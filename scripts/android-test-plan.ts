@@ -35,6 +35,10 @@ export const ANDROID_PARTS = [
   { name: "push", test: "com.getinfinitary.app.journeys.PushJourney", iphone: "push" },
   { name: "google", test: "com.getinfinitary.app.journeys.GoogleJourney", iphone: "google" },
   { name: "settings-pages", test: "com.getinfinitary.app.journeys.SettingsPagesJourney", iphone: "settings-pages" },
+  // Home's card row (docs/android.md, "Home"): the edges beside the shown card stand at its height after every way the
+  // row moves, and "N new" shows each new card once. Both run in the sample, as the check has no computer to join.
+  { name: "cards-edges", test: "com.getinfinitary.app.journeys.CardRowEdgesJourney", iphone: "cards-edges" },
+  { name: "cards-new", test: "com.getinfinitary.app.journeys.CardsNewJourney", iphone: "cards-new" },
 ] as const satisfies readonly AndroidPartRow[];
 
 export type AndroidPart = (typeof ANDROID_PARTS)[number]["name"];
