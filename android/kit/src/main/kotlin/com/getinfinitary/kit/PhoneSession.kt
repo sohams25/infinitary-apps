@@ -81,6 +81,14 @@ class PhoneSession(
     /** Whether this is the sample rather than a joined computer. */
     val isSample: Boolean get() = sampleHome != null
 
+    /** This phone's Secrets approvals on this computer; null until [approveSecrets], and always on the sample. */
+    var secrets: PhoneSecrets? = null; private set
+
+    /** Lets this connection offer the phone's approval key and carry its decisions, with the key kept in [vault] under [label]. */
+    fun approveSecrets(vault: ApprovalVault, label: String, vaulting: CoroutineDispatcher = Dispatchers.IO) {
+        secrets = PhoneSecrets({ request, args -> if (request.changes) change(request, args) else read(request.raw, args) }, label, vault, scope, vaulting)
+    }
+
     private val _mac = MutableStateFlow(mac)
     val mac: StateFlow<JoinedMac> = _mac.asStateFlow()
     /** Called whenever the saved computer changes: its name, addresses or home number. */
@@ -773,6 +781,7 @@ class PhoneSession(
                 // its grouping's absence.
                 channel == "inf:shell:preferences" && homeGroupsCrew && payload != null ->
                     _crewGrouping.value = payload["appearance"]["crewGrouping"].text ?: "computer"
+                channel == PhoneSecrets.CHANGED -> secrets?.changed()
                 channel == "inf:computers:presence" && sceneObservations -> PhoneComputerPresence.list(payload)?.let { list ->
                     if (holding) held?.computers = list else _computers.value = list
                     if (!replayed && !holding) supersede(PhoneRequest.`computers`.raw)
@@ -849,6 +858,7 @@ class PhoneSession(
         if (reached) {
             reaches += 1
             wakeReachWaiters()
+            secrets?.changed()
             readDrafts()
             readCrewGrouping()
             handUsage()
@@ -1353,7 +1363,7 @@ class PhoneSession(
         val HELLO_CHANGES = listOf(
             PhoneContract.frameParts, PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts,
             PhoneContract.cardAnsweredByCrewmate, PhoneContract.catchUpShown, PhoneContract.removalNotice,
-            PhoneContract.planStepsInBody, PhoneContract.crewGrouping, PhoneGoogleWords.signInReturn,
+            PhoneContract.planStepsInBody, PhoneContract.crewGrouping, PhoneGoogleWords.signInReturn, PhoneSecrets.CHANGE,
             PhoneContract.automationSeveralTimes, PhoneContract.projectFileRules,
         )
 

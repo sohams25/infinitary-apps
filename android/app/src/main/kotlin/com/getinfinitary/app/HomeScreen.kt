@@ -208,6 +208,7 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
     val dark = LocalDark.current
     val colorTheme = LocalColorTheme.current
     val context = LocalContext.current
+    val activity = remember(context) { context.fragmentActivity() }
     val scope = rememberCoroutineScope()
     val drafts: PhoneCardDrafts = session.drafts
     val words by drafts.words.collectAsState()
@@ -263,6 +264,7 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
 
     fun choose(action: JsonElement) {
         val id = action["id"].text ?: return
+        if (answerApproval(session, card, action, activity) { busy = it }) return
         if (action["default"].flag && card.waitsOnAnswers(reading)) {
             session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); return
         }
@@ -394,7 +396,9 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
             onRelease = { drawnBody.compareAndSet(it, null); it.detach?.invoke(); it.close() },
         ) }
         if (!card.isPast && CardSound.clip?.cardId == card.id) CardSoundStrip()
-        CardChoices(card, reading, enabled = !busy && refusal == null, onChoose = ::choose, onNoteDone = ::noteDone)
+        val links = if (card.isPast) emptyList() else approvalLinks(session, card)
+        if (!card.isPast) ApprovalFoot(session, card, links, enabled = !busy && refusal == null, onChoose = ::choose)
+        CardChoices(card, reading, enabled = !busy && refusal == null, onChoose = ::choose, onNoteDone = ::noteDone, without = links)
         ReplyRow(reply, refusal, onType = { drafts.type(card.id, it) }, onSend = ::send)
         threads[card.id]?.let { Thread(it) }
         Spacer(Modifier.height(PhoneTheme.space3))
@@ -409,12 +413,15 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
 }
 
 /**
- * The card's foot: its choices, or a live note's one button. The default is drawn muted while the body's reading counts
+ * The card's foot: its choices, or a live note's one button; the choices [without] are drawn elsewhere. The default is drawn muted while the body's reading counts
  * a required question with no answer, the same rule its press checks, as on the iPhone.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CardChoices(card: PhoneCard, reading: JsonElement?, enabled: Boolean, onChoose: (JsonElement) -> Unit, onNoteDone: () -> Unit) {
+internal fun CardChoices(
+    card: PhoneCard, reading: JsonElement?, enabled: Boolean, onChoose: (JsonElement) -> Unit, onNoteDone: () -> Unit,
+    without: List<JsonElement> = emptyList(),
+) {
     val actions = card.actions
     val noteLabel = card.value["noteDone"]["label"].text.takeIf { actions.isEmpty() && !card.isPast }
     if (actions.isEmpty() && noteLabel == null) return
@@ -426,7 +433,7 @@ internal fun CardChoices(card: PhoneCard, reading: JsonElement?, enabled: Boolea
     ) {
         noteLabel?.let { label -> PhoneButton(label, primary = true, enabled = enabled, tag = "note-done", onClick = onNoteDone) }
         // The default goes last, at the trailing edge.
-        for (action in actions.sortedBy { it["default"].flag }) {
+        for (action in (actions - without.toSet()).sortedBy { it["default"].flag }) {
             val default = action["default"].flag
             PhoneButton(
                 action["label"].text ?: PhoneMessages.`phoneCardsChooseFallback`(),

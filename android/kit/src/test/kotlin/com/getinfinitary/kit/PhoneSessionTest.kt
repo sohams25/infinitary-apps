@@ -92,6 +92,30 @@ class PhoneSessionTest {
         assertEquals("shown", computer.sent.last()["t"].text)
     }
 
+    @Test fun theHelloListsSecretApprovalsAndTheApprovalsAreReadOnReachAndOnEachSecretsPush() = runTest {
+        val h = harness()
+        val computer = h.computer()
+        h.session.approveSecrets(object : ApprovalVault {
+            override fun load(): ApprovalKey? = null
+            override fun create(): ApprovalKey = error("A read offers no key")
+            override fun replace(damage: Damage): ApprovalKey = error("A read offers no key")
+            override fun signer(key: ApprovalKey): java.security.Signature = error("A read signs nothing")
+        }, "Android", StandardTestDispatcher(testScheduler))
+        h.session.start()
+        runCurrent()
+        assertTrue(PhoneSecrets.CHANGE in computer.sent.first()["changes"].list.mapNotNull { it.text })
+        fun approvalReads() = computer.invokes.count { it["channel"].text == PhoneRequest.`secretApprovals`.raw }
+
+        h.welcome(computer, seq = 0, catchUp = "reload")
+        h.answer(computer)
+        runCurrent()
+        assertEquals(1, approvalReads())
+
+        computer.frame("t" to "push", "seq" to 1, "channel" to PhoneSecrets.CHANGED, "payload" to emptyMap<String, Any>())
+        runCurrent()
+        assertEquals(2, approvalReads())
+    }
+
     @Test fun silencePastThePatienceCutsTheConnectionAndTheWordsSayOutOfReach() = runTest {
         val h = harness()
         val first = h.computer()

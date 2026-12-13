@@ -2916,6 +2916,8 @@
 "phoneAppHideKeyboard" = "Ocultar teclado";
 "phoneAppYourComputer" = "Tu computadora";
 "phoneApprovalChanged" = "La aprobación de Secretos guardada en este teléfono cambió, así que no se reemplazó nada.";
+"phoneApprovalConfirmAndroid" = "tu huella, tu rostro o el bloqueo de pantalla";
+"phoneApprovalConfirmAndroidBiometric" = "tu huella o tu rostro";
 "phoneApprovalConfirmFaceId" = "Face ID o el código";
 "phoneApprovalConfirmOpticId" = "Optic ID o el código";
 "phoneApprovalConfirmPasscode" = "el código";
@@ -2923,7 +2925,10 @@
 "phoneApprovalDamaged" = "La aprobación de Secretos guardada en este teléfono está dañada. Usa Volver a configurar aprobaciones en Configuración.";
 "phoneApprovalNotConfirmed" = "No se confirmó. No se permitió nada.";
 "phoneApprovalNotKept" = "No se pudo guardar la aprobación de Secretos de este teléfono. Desbloquea tu teléfono y vuelve a intentarlo.";
+"phoneApprovalPromptTitle" = "Permitir este uso de tus secretos";
 "phoneApprovalUnsupported" = "Este dispositivo no puede guardar una aprobación de Secretos. Establece un código y vuelve a intentarlo.";
+"phoneApprovalUnsupportedAndroid" = "Este teléfono no puede guardar una aprobación de Secretos en su hardware seguro. Establece un bloqueo de pantalla y vuelve a intentarlo.";
+"phoneApprovalUnsupportedAndroid10" = "Este teléfono no puede guardar una aprobación de Secretos en su hardware seguro. Establece un bloqueo de pantalla, añade una huella digital y vuelve a intentarlo.";
 "phoneApprovalUnusable" = "La aprobación de Secretos guardada en este teléfono no se puede usar. Vuelve a activar Aprueba usos de secretos en Configuración.";
 "phoneAskedAsked" = "Preguntaste";
 "phoneAskedAutomation" = "Ejecutado por una automatización";

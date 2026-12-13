@@ -3030,6 +3030,8 @@ phoneAddressTypingHelp
 phoneAppHideKeyboard		
 phoneAppYourComputer		
 phoneApprovalChanged		
+phoneApprovalConfirmAndroid		
+phoneApprovalConfirmAndroidBiometric		
 phoneApprovalConfirmFaceId		
 phoneApprovalConfirmOpticId		
 phoneApprovalConfirmPasscode		
@@ -3037,7 +3039,10 @@ phoneApprovalConfirmTouchId
 phoneApprovalDamaged		
 phoneApprovalNotConfirmed		
 phoneApprovalNotKept		
+phoneApprovalPromptTitle		
 phoneApprovalUnsupported		
+phoneApprovalUnsupportedAndroid		
+phoneApprovalUnsupportedAndroid10		
 phoneApprovalUnusable		
 phoneAskedAsked		
 phoneAskedAutomation		
