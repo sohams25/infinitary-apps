@@ -36,10 +36,10 @@ import java.util.Enumeration
 @RunWith(RobolectricTestRunner::class)
 class KeystoreVaultTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    private val public = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair().public
 
     @Before fun keep() {
-        Security.insertProviderAt(InvalidatedKeystore(pair.private, pair.public), 1)
+        Security.insertProviderAt(InvalidatedKeystore(public), 1)
         context.getSharedPreferences("infinitary-approval", Context.MODE_PRIVATE).edit()
             .putString("device", "PHONE-1").putString("alias", KEPT_ALIAS).commit()
     }
@@ -62,11 +62,21 @@ class KeystoreVaultTest {
 private const val KEPT_ALIAS = "infinitary-approval-kept"
 
 /** The Keystore's place in the JCA providers, holding one key that the screen lock's removal invalidated. */
-internal class InvalidatedKeystore(invalidated: PrivateKey, public: PublicKey) : Provider(NAME, 1.0, "Android Keystore with one invalidated key") {
+internal class InvalidatedKeystore(public: PublicKey) : Provider(NAME, 1.0, "Android Keystore with one invalidated key") {
     init {
         put("KeyStore.AndroidKeyStore", Store::class.java.name)
+        // As the Keystore's own keys are, the kept key is one only this provider signs with: Java's delayed provider
+        // selection would otherwise pass a refusal over and sign with the next provider that takes an EC key.
         put("Signature.SHA256withECDSA", Refusing::class.java.name)
-        held = invalidated; certificate = Held(public)
+        put("Signature.SHA256withECDSA SupportedKeyClasses", KeptKey::class.java.name)
+        certificate = Held(public)
+    }
+
+    /** A handle to a key that never leaves the Keystore, as Android's own keys are. */
+    class KeptKey : PrivateKey {
+        override fun getAlgorithm() = "EC"
+        override fun getFormat(): String? = null
+        override fun getEncoded(): ByteArray? = null
     }
 
     class Store : KeyStoreSpi() {
@@ -111,7 +121,7 @@ internal class InvalidatedKeystore(invalidated: PrivateKey, public: PublicKey) :
 
     companion object {
         const val NAME = "TestAndroidKeyStore"
-        lateinit var held: PrivateKey
+        val held: PrivateKey = KeptKey()
         lateinit var certificate: Certificate
     }
 }
