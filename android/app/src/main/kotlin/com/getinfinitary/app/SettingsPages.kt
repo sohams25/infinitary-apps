@@ -22,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -95,9 +96,11 @@ internal class ComputerPages(private val settings: PhoneSettings, private val se
         return opened
     }
 
+    /** Leaves every page: the section closed, or Settings did. */
     fun clear() {
         path = emptyList()
         settings.closeRule()
+        settings.clearProblem()
     }
 }
 
@@ -167,6 +170,7 @@ private const val BURST_MS = 400L
 internal fun ComputerSection(session: PhoneSession, settings: PhoneSettings, pages: ComputerPages, section: PhoneSettings.Section, back: () -> Unit) {
     val state by settings.state.collectAsState()
     FollowComputerPages(session, settings, pages, section)
+    DisposableEffect(pages) { onDispose { pages.clear() } }
     val gone = state.read && state.summary(section) == null
     LaunchedEffect(gone) { if (gone) { pages.clear(); back() } }
     val detail = pages.detail(state)
