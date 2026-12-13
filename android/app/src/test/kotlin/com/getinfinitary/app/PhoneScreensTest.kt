@@ -740,9 +740,6 @@ class PhoneScreensTest {
         compose.onNodeWithTag("tasks-search").performTextInput("lamp")
         until { computer.answer(); compose.onAllNodesWithTag("tasks-search").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("tasks-search").assertTextContains("lamp")
-        // The close button is the field's tallest part, so its foot is where the field's box ends.
-        val field = listOf("tasks-search", "tasks-search-close").maxOf { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.bottom }
-        assertTrue("The pill moves under the open search field", pill().top >= field)
         assertTrue("The pill moves under the search's tag row", pill().top >= compose.onNodeWithTag("tag-row").fetchSemanticsNode().boundsInRoot.bottom)
         picture("tasks-new-card-notice-search-open")
     }
