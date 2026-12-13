@@ -39,19 +39,23 @@ class CardsFormJourney : CardJourney() {
         assertEquals("The body reached nothing it should not", 0, JSONObject(TestHome.get("card-state")).getInt("leaks"))
         scrollToBody("Try to leave the card")
         tapBody("Try to leave the card")
-        waitInView(BOUNDARY, "the body after it tried to leave")
+        // The page navigated its own frame away, which the app refuses by answering the address with nothing, so nothing
+        // reaches the computer; the frame is left empty and the card offers Retry, as for a stalled body.
+        waitFor("the body's Retry after it tried to leave", STALL_MS) { exists(hasTestTag("retry-card")) }
         assertEquals("A body that tried to leave reached nothing", 0, JSONObject(TestHome.get("card-state")).getInt("leaks"))
+        compose.onNodeWithTag("retry-card").performClick()
+        scrollToBody(BOUNDARY)
 
         // A stalled body says so and Retry draws it again.
         scrollToBody("Stall the card")
         tapBody("Stall the card")
         waitFor("the body's Retry", STALL_MS) { exists(hasTestTag("retry-card")) }
         compose.onNodeWithTag("retry-card").performClick()
-        waitInView(BOUNDARY, "the body drawn again after Retry")
+        scrollToBody(BOUNDARY)
 
         // The footer's choice is refused while the required pick is missing, and sends nothing.
         compose.onNodeWithTag("card-action-choose").performScrollTo().performClick()
-        waitFor("the refusal of an unanswered question") { exists(hasTestTag("change-notice") and hasText("Answer each required question first.")) }
+        waitFor("the refusal of an unanswered question") { noticeSays("Answer each required question first.") }
         assertNull("A refused choice sent nothing", JSONObject(TestHome.get("card-state")).optJSONObject("choice"))
 
         // The pick and the marker leave in the one answer.

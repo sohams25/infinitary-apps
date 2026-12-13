@@ -3,6 +3,7 @@ package com.getinfinitary.app.journeys
 import android.view.KeyEvent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,7 +46,7 @@ class CardsMergeJourney : CardJourney() {
 
         compose.onNodeWithTag("card-risk", useUnmergedTree = true).performScrollTo().performClick()
         waitFor("the risk sheet") { exists(hasTestTag("risk-blast")) }
-        compose.onNode(hasTestTag("risk-blast"), useUnmergedTree = true).assertTextContains(fixture.getString("blast"), substring = true)
+        compose.onNode(hasTestTag("risk-blast") and hasAnyDescendant(hasText(fixture.getString("blast"), substring = true)), useUnmergedTree = true).assertExists()
         key(KeyEvent.KEYCODE_ESCAPE)
         waitFor("the risk sheet to close") { !exists(hasTestTag("risk-blast")) }
 

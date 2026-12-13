@@ -39,7 +39,7 @@ class CardsRunJourney : CardJourney() {
         val revised = fixture.getString("revised")
         assertEquals(3, questions.size)
         waitFor("the run card") { exists(hasTestTag("card-title")) }
-        for (question in questions) waitInView(question, "the row asking \"$question\"")
+        for (question in questions) scrollToBody(question)
         TestHome.post("run-card-picks-501.crew_502.crew_503.crew")
 
         // Keep the second issue open and ask the third's reporter; the first row keeps the crew's pick.
@@ -52,14 +52,14 @@ class CardsRunJourney : CardJourney() {
         TestHome.post("run-card-picks-502.keep_503.ask")
 
         TestHome.post("run-card-revise")
-        waitInView(revised, "the last row's new words")
+        scrollToBody(revised)
         TestHome.post("run-card-picks-502.keep_503.crew")
 
         waitFor("Send my picks to enable") { exists(hasTestTag("card-action-send") and isEnabled()) }
         compose.onNodeWithTag("card-action-send").performScrollTo().performClick()
         waitFor("Send my picks to answer the run card") { !exists(hasTestTag("card-title") and androidx.compose.ui.test.hasText(title)) }
         val rows = rowsBy(JSONObject(TestHome.post("run-card-sent")).getJSONArray("rows"))
-        assertEquals("The row whose task closed was not answered", null, rows[501]?.optString("chosen")?.takeIf { it.isNotEmpty() })
+        assertEquals("The row whose task closed was not answered", null, rows[501]?.takeUnless { it.isNull("chosen") }?.getString("chosen"))
         assertEquals("The second row kept its pick", "keep", rows[502]?.getString("chosen"))
         assertEquals("The second row's crewmate was told Keep it open alone", listOf("keep"), strings(rows[502]!!.getJSONArray("input")))
         assertEquals("The last row sent the crew's pick, not one made before its card changed", "close", rows[503]?.getString("chosen"))

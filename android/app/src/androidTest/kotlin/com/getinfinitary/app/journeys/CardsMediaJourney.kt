@@ -4,6 +4,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getinfinitary.testhome.TestHome
 import org.json.JSONObject
@@ -59,11 +60,11 @@ class CardsMediaJourney : CardJourney() {
         shown(listen)!!.click()
         waitFor("the sound strip") { exists(hasTestTag("card-sound")) }
         waitFor("the clip to play") { exists(hasTestTag("card-sound-toggle") and hasContentDescription("Pause")) }
-        compose.onNodeWithTag("card-sound-toggle").performClick()
+        compose.onNodeWithTag("card-sound-toggle").performScrollTo().performClick()
         waitFor("Pause to hold the clip") { exists(hasTestTag("card-sound-toggle") and hasContentDescription("Play")) }
 
-        scrollToBody("Play the demo, 5 seconds")
-        tapBody("Play the demo, 5 seconds")
+        scrollToBody("Play the demo, 1 second")
+        tapBody("Play the demo, 1 second")
         waitFor("the recording's sheet") { exists(hasTestTag("card-recording-sheet")) }
         waitFor("the recording to finish", RECORDING_MS) { exists(hasTestTag("recording-finished")) }
         compose.onNodeWithTag("viewer-done").performClick()

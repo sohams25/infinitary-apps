@@ -18,11 +18,15 @@ import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import com.getinfinitary.app.MainActivity
 import com.getinfinitary.testhome.TestHome
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.io.File
 import java.util.regex.Pattern
 
 /**
@@ -31,6 +35,16 @@ import java.util.regex.Pattern
  */
 abstract class CardJourney {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    /** A failed journey leaves the screen and the accessibility tree where it stopped, which a failure's words alone do not show. */
+    @get:Rule val leaveTheScreenOnFailure = object : TestWatcher() {
+        override fun failed(e: Throwable?, description: Description?) {
+            val folder = instrumentation.targetContext.getExternalFilesDir(null) ?: return
+            val name = description?.methodName ?: "journey"
+            runCatching { device.takeScreenshot(File(folder, "$name.png")) }
+            runCatching { device.dumpWindowHierarchy(File(folder, "$name.xml")) }
+        }
+    }
 
     protected val instrumentation = InstrumentationRegistry.getInstrumentation()
     protected val device: UiDevice = UiDevice.getInstance(instrumentation)
@@ -46,8 +60,12 @@ abstract class CardJourney {
         waitFor("Home after joining") { exists(hasTestTag("settings-button")) }
     }
 
-    protected fun exists(matcher: SemanticsMatcher): Boolean =
+    /** Whether a node matches; false while the activity is being recreated, when no compose hierarchy is attached. */
+    protected fun exists(matcher: SemanticsMatcher): Boolean = try {
         compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    } catch (_: IllegalStateException) {
+        false
+    }
 
     protected fun waitFor(what: String, millis: Long = WAIT_MS, condition: () -> Boolean) {
         try {
@@ -75,7 +93,20 @@ abstract class CardJourney {
         val room = cardRoom() ?: return emptyList()
         // A web page names a control by its text or its description, whichever its markup gave.
         return (device.findObjects(By.text(words)) + device.findObjects(By.desc(words)))
-            .filter { node -> node.visibleBounds.let { !it.isEmpty && room.contains(it) } }.sortedBy { it.visibleBounds.top }
+            .filter { node -> boundsOf(node)?.let { !it.isEmpty && room.contains(it) } == true }.sortedBy { it.visibleBounds.top }
+    }
+
+    /** Whether the change notice says these words: the notice's tag sits on its box and the words on the text inside it. */
+    protected fun noticeSays(words: String): Boolean = exists(hasTestTag("change-notice") and hasAnyDescendant(hasText(words)))
+
+    /** A node's bounds, or none when the page redrew it away between the search and the read. */
+    private fun boundsOf(node: UiObject2): Rect? = try { node.visibleBounds } catch (_: StaleObjectException) { null }
+
+    /** One finger's drag down the front card's room, which moves the card's content down by about a third of the room. */
+    protected fun scrollCardUp() {
+        val room = cardRoom() ?: throw AssertionError("No card scroller on screen")
+        device.swipe(room.centerX(), room.top + room.height() / 6, room.centerX(), room.bottom - room.height() / 2, SWIPE_STEPS)
+        compose.waitForIdle()
     }
 
     /** One finger's drag up the front card's room, which moves the card's content up by about a third of the room. */
@@ -108,12 +139,19 @@ abstract class CardJourney {
 
     /** Brings the card with this title to the front through the count's menu, which lists every card by its title. */
     protected fun showCard(title: String) {
-        if (exists(hasTestTag("card-title") and hasText(title))) return
-        compose.onNodeWithTag("card-count").performClick()
+        // Home draws while the joined computer's cards are still arriving, so the count may not be there yet.
+        waitFor("the cards to arrive") { frontTitled(title) || exists(hasTestTag("card-count")) }
+        if (frontTitled(title)) return
+        compose.onNodeWithTag("card-count", useUnmergedTree = true).performClick()
         compose.onNode(MENU_ENTRY and hasText(title), useUnmergedTree = false).performClick()
-        waitFor("the card \"$title\" to show") { exists(hasTestTag("card-title") and hasText(title)) }
+        waitFor("the card \"$title\" to show") { frontTitled(title) }
         compose.waitForIdle()
     }
+
+    /** Whether the card with this title is the one in front: the cards beside it are drawn too, a page's width off the screen. */
+    private fun frontTitled(title: String): Boolean =
+        compose.onAllNodes(hasTestTag("card-title") and hasText(title), useUnmergedTree = true).fetchSemanticsNodes()
+            .any { it.positionOnScreen.x.toInt() in 0 until device.displayWidth }
 
     /** Waits for a body node of these words in the front card's room, then taps it once the card's scroll has settled. */
     protected fun tapBody(words: String, what: String = words) {
@@ -122,11 +160,17 @@ abstract class CardJourney {
         compose.waitForIdle()
     }
 
-    /** Scrolls the card to bring body words into its room, then waits for them; a body is taller than the room. */
+    /** Scrolls the card, down and then back up, to bring body words into its room, then waits for them; a body is taller than the room. */
     protected fun scrollToBody(words: String) {
+        // A body that is still being drawn has no scroller to move yet.
+        waitFor("the card's body to draw") { cardRoom() != null }
         repeat(MAX_SCROLLS) {
             if (inView(words)) return
             scrollCardDown()
+        }
+        repeat(2 * MAX_SCROLLS) {
+            if (inView(words)) return
+            scrollCardUp()
         }
         waitInView(words, "scrolling to it")
     }
