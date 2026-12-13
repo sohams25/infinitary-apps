@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-release-starts-with-widget",
+      "reason": "The Android release build no longer crashes as it starts since the widget brought in WorkManager: R8 now keeps the constructor of WorkManager's database. No Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}
