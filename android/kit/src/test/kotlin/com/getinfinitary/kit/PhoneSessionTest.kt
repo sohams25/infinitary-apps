@@ -594,6 +594,32 @@ class PhoneSessionTest {
         assertEquals("Studio has not come back after the update. Someone needs to check it at the computer.", h.session.homeUpdateLine.value)
     }
 
+    /**
+     * The captain's phone flipped between Reaching, Catching up and Out of reach several times a second: a board it could
+     * not read cut each connection just after In reach, and the phone dialed and read everything again at once. Such a
+     * cut waits a round as a failed one does, and the line under the message box says nothing while the words stay In
+     * reach within the patience.
+     */
+    @Test fun aBoardThePhoneCannotReadWaitsARoundBeforeDialingAgain() = runTest {
+        val h = harness()
+        // A board without its seq fails the frame, as the release build's board did with a saved fact it could not word.
+        val first = Computer(mapOf(PhoneRequest.`board`.raw to PhoneJson.obj("tasks" to JsonArray(emptyList()))))
+        h.computers += first; h.dials += { first }
+        val second = h.computer()
+        h.session.start()
+        runCurrent()
+        h.welcome(first, 0, "reload")
+        h.answer(first)
+        assertEquals(1001, first.cancelled)
+        assertEquals(PhoneSession.Cut.Failed, h.session.lastCut)
+
+        advanceTimeBy(PhoneSession.wait(1, 1.0) - 1)
+        assertTrue("No dial before the round's wait", second.sent.isEmpty())
+        assertNull("Changes being off says nothing within the patience", h.session.changesOffLine.value)
+        advanceTimeBy(2)
+        assertEquals("hello", second.sent.first()["t"].text)
+    }
+
     @Test fun roundsWaitLongerEachTimeUpToFourteenSeconds() {
         assertEquals(2_000, PhoneSession.wait(1, 1.0))
         assertEquals(8_000, PhoneSession.wait(3, 1.0))

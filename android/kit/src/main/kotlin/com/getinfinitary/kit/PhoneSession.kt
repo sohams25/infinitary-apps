@@ -242,7 +242,25 @@ class PhoneSession(
     /** Called with the id of a sign-in the computer stopped waiting for, whatever ended it. */
     var onSignInEnded: ((String) -> Unit)? = null
 
-    private fun refreshChangesOff() { _changesOff.value = changeRefusal; _canMessage.value = canChange || messagesWhileReading }
+    private val _changesOffLine = MutableStateFlow<String?>(null)
+    /**
+     * The one line where changes are made, as the iPhone's `changesOffLine`: it follows the patient `reach`, so a redial
+     * the computer answers within `PATIENCE_MS` says nothing and the line never comes and goes with each one.
+     */
+    val changesOffLine: StateFlow<String?> = _changesOffLine.asStateFlow()
+
+    private fun refreshChangesOff() {
+        _changesOff.value = changeRefusal; _canMessage.value = canChange || messagesWhileReading
+        refreshChangesOffLine()
+    }
+
+    private fun refreshChangesOffLine() {
+        _changesOffLine.value = when (_reach.value) {
+            PhoneReach.InReach, PhoneReach.CatchingUp -> if (contact == PhoneReach.InReach) changeRefusal else null
+            PhoneReach.Reaching -> null
+            PhoneReach.Lost, PhoneReach.Removed -> PhoneMessages.`phoneReachChangesOff`(`computer` = _mac.value.name)
+        }
+    }
 
     /** The words a refused change says: changes are off while the computer is out of reach or lets this phone only read. */
     val changeRefusal: String?
@@ -506,6 +524,9 @@ class PhoneSession(
             }
         } catch (error: Throwable) {
             if (error is CancellationException && current != generation) { socket.cancel(1001); throw error }
+            // A reply this phone cannot read fails every reload the same way, so the next dial waits a round as a
+            // failed one does rather than reading everything again at once, over and over.
+            if (error is PhoneError.InvalidReply) reached = false
             if (current == generation) {
                 lastCut = cutting ?: Cut.Failed; cutting = null
                 if (socket.closeCode == 4401) becomeRemoved() else finishLeave(PhoneError.Unavailable)
@@ -576,6 +597,7 @@ class PhoneSession(
         ) PhoneReach.CatchingUp else contact
         if (shown == target) return
         _reach.value = target
+        refreshChangesOffLine()
         // Only Out of reach said while the phone keeps trying makes the next In reach a return.
         if (target == PhoneReach.Lost && loop != null) missed = true
     }
