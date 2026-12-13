@@ -1,6 +1,7 @@
 package com.getinfinitary.app.journeys
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -66,8 +67,12 @@ class CardsPlaceJourney : CardJourney() {
         // The back's reply field sits at its foot under the thread, always in view.
         compose.onNodeWithTag("card-reply").performTextInput(words)
         compose.onNodeWithTag("card-send").performClick()
-        waitFor("the reply in view") { exists(hasText(words)) && runCatching { compose.onNodeWithText(words).assertIsDisplayed() }.isSuccess }
-        waitFor("the answer in view") { exists(hasText(answer)) && runCatching { compose.onNodeWithText(answer).assertIsDisplayed() }.isSuccess }
+        // The message box's last turn shows the same words under the card, so each line is read inside the thread.
+        val inThread = { line: String -> hasText(line) and hasAnyAncestor(hasTestTag("card-thread")) }
+        val shown = { line: String -> runCatching { compose.onNode(inThread(line)).assertIsDisplayed() }.isSuccess }
+        waitFor("the reply in view") { shown(words) }
+        waitFor("the answer in the thread") { exists(inThread(answer)) }
+        waitFor("the answer in view") { shown(answer) }
         assertFalse("The answer was counted, not shown", exists(hasTestTag("thread-jump")))
 
         // Back on the face, a line that lands lights the latest line and never turns the card.

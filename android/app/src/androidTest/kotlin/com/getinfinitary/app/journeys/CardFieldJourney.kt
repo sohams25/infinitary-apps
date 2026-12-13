@@ -36,6 +36,8 @@ abstract class CardFieldJourney : CardJourney() {
      * label is those words, in spaces as a form's label may hold them. The wait runs on Compose's clock, as `waitInView`'s.
      */
     protected fun words(words: String): UiObject2 {
+        // The body is tagged `card-body-drawing` until it has measured its height.
+        waitFor("the card's body to draw") { exists(hasTestTag("card-body")) }
         compose.onNodeWithTag("card-body").performScrollTo()
         val shown = Pattern.compile("\\s*${Pattern.quote(words)}\\s*")
         var found: UiObject2? = null
@@ -59,13 +61,25 @@ abstract class CardFieldJourney : CardJourney() {
 
     /** Words long-pressed in the body, then Annotate in the selection's menu, past its overflow where it sits there. */
     protected fun annotate(words: String) {
-        words(words).longClick()
+        holdOn(words(words))
         val annotate = device.wait(Until.findObject(By.text(PhoneCardWords.annotate)), 3_000) ?: run {
             (device.wait(Until.findObject(By.desc("More options")), WAIT_MS) ?: throw AssertionError("The selection's menu never opened")).click()
             device.wait(Until.findObject(By.text(PhoneCardWords.annotate)), WAIT_MS) ?: throw AssertionError("The selection's menu offers no Annotate")
         }
         annotate.click()
         waitFor("the note editor from Annotate") { exists(hasTestTag("note-editor")) }
+    }
+
+    /**
+     * A press held on a node's first word. A wrapped paragraph's centre can fall past the end of its last line, where a hold
+     * selects nothing; the hold goes through the shell's input, the path a finger's touch takes.
+     */
+    private fun holdOn(node: UiObject2) {
+        val bounds = node.visibleBounds
+        val inset = (12 * instrumentation.targetContext.resources.displayMetrics.density).toInt()
+        val x = bounds.left + inset
+        val y = bounds.top + minOf(bounds.height() / 2, inset)
+        device.executeShellCommand("input swipe $x $y $x $y 1000")
     }
 
     protected fun queueNote() {
