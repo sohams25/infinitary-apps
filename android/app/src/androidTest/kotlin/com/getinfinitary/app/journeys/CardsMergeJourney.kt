@@ -43,7 +43,7 @@ class CardsMergeJourney : CardJourney() {
         val crew = compose.onNode(hasText(fixture.getString("crewLead")), useUnmergedTree = true).performScrollTo().fetchSemanticsNode().positionInRoot.y
         assertTrue("The captain's steps come before the crew's", required < crew)
 
-        compose.onNodeWithTag("card-risk").performScrollTo().performClick()
+        compose.onNodeWithTag("card-risk", useUnmergedTree = true).performScrollTo().performClick()
         waitFor("the risk sheet") { exists(hasTestTag("risk-blast")) }
         compose.onNode(hasTestTag("risk-blast"), useUnmergedTree = true).assertTextContains(fixture.getString("blast"), substring = true)
         key(KeyEvent.KEYCODE_ESCAPE)
