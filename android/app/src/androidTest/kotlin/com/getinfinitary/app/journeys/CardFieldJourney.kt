@@ -31,11 +31,22 @@ abstract class CardFieldJourney : CardJourney() {
 
     @After fun stopPicking() { picker?.let(instrumentation::removeMonitor) }
 
-    /** The body's words as a person sees them, once the card's scroller shows its body; a label's words may sit in spaces. */
+    /**
+     * The body's words as a person sees them, once the card's scroller shows its body: a node on the screen whose text or
+     * label is those words, in spaces as a form's label may hold them. The wait runs on Compose's clock, as `waitInView`'s.
+     */
     protected fun words(words: String): UiObject2 {
         compose.onNodeWithTag("card-body").performScrollTo()
-        val shown = By.text(Pattern.compile("\\s*${Pattern.quote(words)}\\s*"))
-        return device.wait(Until.findObject(shown), WAIT_MS) ?: throw AssertionError("The body never showed \"$words\"")
+        val shown = Pattern.compile("\\s*${Pattern.quote(words)}\\s*")
+        var found: UiObject2? = null
+        waitFor("the body to show \"$words\"") {
+            found = (device.findObjects(By.text(shown)) + device.findObjects(By.desc(shown))).firstOrNull { node ->
+                val bounds = node.visibleBounds
+                !bounds.isEmpty && bounds.top >= 0 && bounds.bottom <= device.displayHeight
+            }
+            found != null
+        }
+        return found!!
     }
 
     /** Point at, then a press on a part of the body, opens the note editor under it. */
