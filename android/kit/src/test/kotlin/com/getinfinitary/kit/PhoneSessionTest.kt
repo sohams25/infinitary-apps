@@ -488,6 +488,77 @@ class PhoneSessionTest {
         assertEquals(file, picture.await().getOrThrow())
     }
 
+    /**
+     * A card that leaves the stack is read from the computer as it was last seen with its ending, so Home can show it as
+     * a past card (`docs/ios.md`, "Cards"; the iPhone's `readPast`).
+     */
+    @Test fun aCardThatLeavesTheStackIsReadAsAPastCard() = runTest {
+        val h = harness()
+        val computer = h.computer()
+        h.session.start()
+        runCurrent()
+        h.welcome(computer, 0, "reload")
+        h.answer(computer)
+        val chart = home.list.single { it["id"].text == "c-chart" } as JsonObject
+        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(home.list.filter { it["id"].text != "c-chart" }))
+        runCurrent()
+        val asked = computer.invokes.single { it["channel"].text == PhoneCardRequest.`past`.raw }
+        assertEquals(JsonArray(listOf(JsonPrimitive("c-chart"))), asked["args"])
+
+        val ending = PhoneJson.obj("how" to JsonPrimitive("chose"), "by" to JsonPrimitive("captain"), "label" to JsonPrimitive("Hold"))
+        computer.frame("t" to "result", "id" to asked["id"].whole, "ok" to true, "value" to JsonObject(chart + mapOf("ending" to ending)))
+        runCurrent()
+        val past = h.session.pastCards.value.single()
+        assertEquals("c-chart", past.id)
+        assertTrue(past.isPast)
+        assertEquals("You chose Hold", past.endingWords)
+    }
+
+    /**
+     * A card's live reads (INF-5531): the page hears each panel push and, after a reload, a resync once the computer is back
+     * in reach; it may ask only the reads a card may declare, and only of a computer that serves its panels.
+     */
+    @Test fun aCardsLiveReadsHearPushesAndAskOnlyTheReadsACardMayDeclare() = runTest {
+        val h = harness()
+        val first = h.computer()
+        h.session.start()
+        runCurrent()
+        first.welcome(0, "reload", changes = listOf(PhonePanelRequest.change)); runCurrent()
+        h.answer(first)
+        val heard = mutableListOf<String>()
+        var resyncs = 0
+        val page = h.session.hearReads({ channel, _ -> heard += channel }, { resyncs += 1 })
+
+        first.frame("t" to "push", "seq" to 1, "channel" to "inf:computers:resources", "payload" to PhoneJson.obj())
+        first.frame("t" to "push", "seq" to 2, "channel" to "inf:secrets:changed", "payload" to PhoneJson.obj())
+        runCurrent()
+        assertEquals("Only the pushes a panel's page hears reach it", listOf("inf:computers:resources"), heard)
+
+        val refused = backgroundScope.async { runCatching { h.session.cardRead(PhonePanelRequest.`pluginsDb`.raw, emptyList()) } }
+        runCurrent()
+        assertEquals(PhoneError.Unavailable, refused.await().exceptionOrNull())
+        val read = backgroundScope.async { h.session.cardRead(PhonePanelRequest.`tasksBoard`.raw, emptyList()) }
+        runCurrent()
+        val asked = first.invokes.last { it["channel"].text == PhonePanelRequest.`tasksBoard`.raw }
+        first.frame("t" to "result", "id" to asked["id"].whole, "ok" to true, "value" to PhoneJson.obj("rows" to JsonPrimitive(1)))
+        runCurrent()
+        assertEquals(JsonPrimitive(1), read.await()["rows"])
+
+        // A reload welcome, once its first reads answer, tells each page to read again.
+        val second = h.computer()
+        first.cancel(1001)
+        advanceTimeBy(PhoneSession.PATIENCE_MS + 1)
+        runCurrent()
+        second.welcome(0, "reload", changes = listOf(PhonePanelRequest.change)); runCurrent()
+        assertEquals(0, resyncs)
+        h.answer(second)
+        assertEquals(1, resyncs)
+        h.session.stopHearingReads(page)
+        second.frame("t" to "push", "seq" to 1, "channel" to "inf:computers:resources", "payload" to PhoneJson.obj())
+        runCurrent()
+        assertEquals("A page that stopped hearing hears no more", listOf("inf:computers:resources"), heard)
+    }
+
     @Test fun aRemovedPhoneEndsACardFilesWait() = runTest {
         val h = harness()
         val computer = h.computer()

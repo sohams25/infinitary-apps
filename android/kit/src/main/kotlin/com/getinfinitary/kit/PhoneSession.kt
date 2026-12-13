@@ -111,6 +111,9 @@ class PhoneSession(
     private val _cards = MutableStateFlow<List<PhoneCard>>(emptyList())
     /** The computer's cards with the person's pending changes folded over them. */
     val cards: StateFlow<List<PhoneCard>> = _cards.asStateFlow()
+    private val _pastCards = MutableStateFlow<List<PhoneCard>>(emptyList())
+    /** Cards that left the stack or that the computer pointed at, newest first: each as it was last seen, with its ending. */
+    val pastCards: StateFlow<List<PhoneCard>> = _pastCards.asStateFlow()
     private val _threads = MutableStateFlow<Map<String, JsonElement>>(emptyMap())
     val threads: StateFlow<Map<String, JsonElement>> = _threads.asStateFlow()
     private val _changeNotice = MutableStateFlow<PhoneChangeNotice?>(null)
@@ -282,6 +285,12 @@ class PhoneSession(
     private var syncedCards: List<PhoneCard> = emptyList()
     private var syncedThreads: Map<String, JsonElement> = emptyMap()
     private var welcomes = 0
+    /** The computer serves its panels' reads to a phone (`panels-on-the-phone`), which a card's live reads ride on. */
+    private var servesPanels = false
+    private class ReadPage(val push: (String, JsonElement) -> Unit, val resync: () -> Unit)
+    private val readPages = mutableMapOf<Int, ReadPage>()
+    private var nextReadPage = 0
+    private var resyncOnReach = false
     private var welcomeSeq = 0
     private var epoch: String? = null
     private var sequence = 0
@@ -676,6 +685,8 @@ class PhoneSession(
         homeKeepsDrafts = PhoneContract.cardDrafts in changes
         homeHearsShown = PhoneContract.catchUpShown in changes
         homeTakesSceneLevel = PhoneContract.androidSystem in changes && PhoneContract.phoneSceneLevel in changes
+        servesPanels = folded || PhonePanelRequest.change in changes
+        if (catchUp == "reload") resyncOnReach = true
         _homeTakesPictureSets.value = PhoneContract.pictureSets in changes
         _homeWorksOwnThemes.value = PhoneContract.ownThemesWorked in changes
         homeGroupsCrew = PhoneContract.crewGrouping in changes
@@ -728,9 +739,15 @@ class PhoneSession(
             _settingsRevision.value += 1
         }
         try {
+            if (servesPanels && payload != null && channel != null && channel in PhonePanelRequest.pushes) {
+                for (page in readPages.values.toList()) page.push(channel, payload)
+            }
             when {
                 channel == "inf:cards" && payload != null -> {
-                    syncedCards = decoded.cards()
+                    val updated = decoded.cards()
+                    // A catch-up reads the departed once, when it is shown (`showHeld`).
+                    if (!holding) departedFrom(syncedCards, updated).forEach(::readPastLater)
+                    syncedCards = updated
                     if (holding) { held?.cardsChanged = true; saw(PhoneSnapshot.Cards(syncedCards), show = false) }
                     else {
                         drafts.cards(syncedCards).also { if (it) readDrafts() }
@@ -804,6 +821,9 @@ class PhoneSession(
         }
         if (type == "user_turn" || type == "firstmate_reply") refresh(PhoneRequest.`lastTurn`.raw, socket)
         if (type == "open_card_shown" && !replayed) event["cardId"].text?.let(::show)
+        if (type == "past_card_shown" && !replayed) event["cardId"].text?.let { id ->
+            scope.launch { if (runCatching { readPast(id) }.isSuccess) show(id) }
+        }
         // The computer owns the feed's wording; only the kinds that can change it are read again.
         if (FeedChange.entries.any { it.raw == type } && (type != "task_event" || event["feed"].flag)) {
             refresh(PhoneContract.feed, socket)
@@ -859,6 +879,7 @@ class PhoneSession(
             reaches += 1
             wakeReachWaiters()
             secrets?.changed()
+            if (resyncOnReach) { resyncOnReach = false; for (page in readPages.values.toList()) page.resync() }
             readDrafts()
             readCrewGrouping()
             handUsage()
@@ -897,6 +918,7 @@ class PhoneSession(
         catchUp.computers?.let { _computers.value = it }
         if (catchUp.cardsChanged) {
             if (drafts.cards(syncedCards)) readDrafts()
+            departedFrom(catchUp.cards, syncedCards).forEach(::readPastLater)
             observeCards(syncedCards)
         }
         refold()
@@ -955,13 +977,38 @@ class PhoneSession(
      * (INF-1059): Home draws a card from the first cards read while the other first reads are still out, and a reconnect
      * fails every read in flight. Only a removed phone or the caller's cancellation ends the wait.
      */
-    suspend fun readCardFile(channel: PhoneCardRequest, args: List<JsonElement>): JsonElement {
+    suspend fun readCardFile(channel: PhoneCardRequest, args: List<JsonElement>): JsonElement = readWhenInReach(channel.raw, args)
+
+    private suspend fun readWhenInReach(channel: String, args: List<JsonElement>): JsonElement {
         var asked = -1
         while (true) {
             inReach(after = asked)
             asked = reaches
-            try { return invoke(channel.raw, changes = false, args) } catch (_: PhoneError.Unavailable) {}
+            try { return invoke(channel, changes = false, args) } catch (_: PhoneError.Unavailable) {}
         }
+    }
+
+    /**
+     * A card whose body reads live hears each push a panel's page hears, and each reload, until `stopHearingReads` with
+     * the returned id (INF-5531; `docs/ui-plugins.md`, "A card's reads"). Both run on the session's thread.
+     */
+    fun hearReads(push: (String, JsonElement) -> Unit, resync: () -> Unit): Int {
+        nextReadPage += 1
+        readPages[nextReadPage] = ReadPage(push, resync)
+        return nextReadPage
+    }
+
+    fun stopHearingReads(id: Int) { readPages.remove(id) }
+
+    /**
+     * One of the live reads a card's body declared, as a panel's page asks it, on a read's channel alone: never a change,
+     * a panel's store, its files or its work. It waits for In reach and asks again after a reconnect, so a card out of reach
+     * keeps what it last drew.
+     */
+    suspend fun cardRead(channel: String, args: List<JsonElement>): JsonElement {
+        val allowed = PhonePanelRequest.of(channel)?.takeIf { it in PhonePanelRequest.cardReads }
+        if (!servesPanels || allowed == null) throw PhoneError.Unavailable
+        return readWhenInReach(allowed.raw, args)
     }
 
     /** Returns once contact is In reach on a reach other than `after`. */
@@ -1136,6 +1183,18 @@ class PhoneSession(
         }
     }
 
+    /** Ids in `before` that `after` no longer holds: the cards that left the stack, which Home can still show as past. */
+    private fun departedFrom(before: List<PhoneCard>, after: List<PhoneCard>): List<String> =
+        before.map { it.id }.filter { id -> after.none { it.id == id } }
+
+    private fun readPastLater(id: String) { scope.launch { runCatching { readPast(id) } } }
+
+    /** A card the computer no longer holds open, as it was last seen with its ending, kept so Home can show it again. */
+    suspend fun readPast(id: String) {
+        val card = PhoneCard.read(read(PhoneCardRequest.`past`.raw, listOf(JsonPrimitive(id))).takeUnless { it is JsonNull } ?: return)
+        _pastCards.value = listOf(card) + _pastCards.value.filter { it.id != id }
+    }
+
     /** Reads a card's thread; its pushes keep it current while the card is open. */
     suspend fun readThread(id: String) {
         val value = read(PhoneCardRequest.`thread`.raw, listOf(JsonPrimitive(id)))
@@ -1219,6 +1278,7 @@ class PhoneSession(
         syncedCards = emptyList(); syncedThreads = emptyMap(); ledger.clear()
         syncedBoard = null
         _notice.value = null; watch.forget()
+        _pastCards.value = emptyList()
         _cards.value = emptyList(); _threads.value = emptyMap(); _taskBoard.value = null; _computers.value = emptyList(); _intents.value = emptyList(); _feed.value = null; _lastTurn.value = null
     }
 
@@ -1363,7 +1423,7 @@ class PhoneSession(
         val HELLO_CHANGES = listOf(
             PhoneContract.frameParts, PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts,
             PhoneContract.cardAnsweredByCrewmate, PhoneContract.catchUpShown, PhoneContract.removalNotice,
-            PhoneContract.planStepsInBody, PhoneContract.crewGrouping, PhoneGoogleWords.signInReturn, PhoneSecrets.CHANGE,
+            PhoneContract.planStepsInBody, PhoneContract.crewGrouping, PhoneContract.pastCardFiles, PhoneGoogleWords.signInReturn, PhoneSecrets.CHANGE,
             PhoneContract.automationSeveralTimes, PhoneContract.projectFileRules,
         )
 

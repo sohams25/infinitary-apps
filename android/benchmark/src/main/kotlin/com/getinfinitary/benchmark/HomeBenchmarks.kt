@@ -10,8 +10,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
-import com.getinfinitary.benchmark.TestHome.clearStage
-import com.getinfinitary.benchmark.TestHome.join
+import com.getinfinitary.benchmark.TestHomeSteps.clearStage
+import com.getinfinitary.benchmark.TestHomeSteps.join
+import com.getinfinitary.testhome.TestHome
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,7 +31,7 @@ class HomeBenchmarks {
     @Test fun idleCrewScene() {
         TestHome.require()
         rule.measureRepeated(
-            packageName = TestHome.PACKAGE,
+            packageName = TestHomeSteps.PACKAGE,
             metrics = listOf(
                 TraceSectionMetric("CrewScene#frame", TraceSectionMetric.Mode.Average),
                 TraceSectionMetric("CrewScene#frame", TraceSectionMetric.Mode.Max),
@@ -59,7 +60,7 @@ class HomeBenchmarks {
     @Test fun cardSwipe() {
         TestHome.require()
         rule.measureRepeated(
-            packageName = TestHome.PACKAGE,
+            packageName = TestHomeSteps.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.Partial(),
             startupMode = StartupMode.WARM,
@@ -83,7 +84,7 @@ class HomeBenchmarks {
     @Test fun tasksScroll() {
         TestHome.require()
         rule.measureRepeated(
-            packageName = TestHome.PACKAGE,
+            packageName = TestHomeSteps.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.Partial(),
             startupMode = StartupMode.WARM,
@@ -109,7 +110,7 @@ class HomeBenchmarks {
     @Test fun cardTyping() {
         TestHome.require()
         rule.measureRepeated(
-            packageName = TestHome.PACKAGE,
+            packageName = TestHomeSteps.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.Partial(),
             startupMode = StartupMode.WARM,
@@ -138,7 +139,7 @@ class HomeBenchmarks {
     @Test fun settingsOpen() {
         TestHome.require()
         rule.measureRepeated(
-            packageName = TestHome.PACKAGE,
+            packageName = TestHomeSteps.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.Partial(),
             startupMode = StartupMode.WARM,
@@ -161,7 +162,7 @@ class HomeBenchmarks {
     @Test fun tabSwitch() {
         TestHome.require()
         rule.measureRepeated(
-            packageName = TestHome.PACKAGE,
+            packageName = TestHomeSteps.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.Partial(),
             startupMode = StartupMode.WARM,

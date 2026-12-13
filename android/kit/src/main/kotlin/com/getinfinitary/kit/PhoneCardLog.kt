@@ -46,11 +46,12 @@ object PhoneLogBlocks {
     }.getOrNull()
 }
 
-/** A log's size as the card's line says it, "24 KB" or "1.5 MB" (`fileSizeWords`, src/shared/attachments.ts). */
+/** A file's size as a card's line says it, "24 KB" or "1.5 GB" (`fileSizeWords`, src/shared/attachments.ts). */
 object PhoneLogSize {
     fun words(bytes: Long): String = when {
         bytes < 1024 -> "$bytes B"
         bytes < 1024 * 1024 -> "${max(1L, (bytes / 1024.0).roundToLong())} KB"
-        else -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+        bytes < 1024L * 1024 * 1024 -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+        else -> String.format(Locale.ROOT, "%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0))
     }
 }

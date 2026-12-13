@@ -78,6 +78,8 @@ internal class CardPaging {
     var previous: (() -> Unit)? = null
     var next: (() -> Unit)? = null
     var fresh: (() -> Unit)? = null
+    /** The keys of the card in front, which only that card sets, so a key never reaches a card behind another. */
+    var front: CardKeys? = null
 
     fun clear() { previous = null; next = null; fresh = null }
 }
@@ -98,7 +100,10 @@ private class PreviousStage(var ids: List<String>, var held: Set<String>)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, modifier: Modifier) {
+internal fun CardRow(
+    session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, modifier: Modifier,
+    openTask: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val typing = WindowInsets.isImeVisible
@@ -191,7 +196,7 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                     ) {
                         CardPage(
                             session, card, shown = isShown && atRest,
-                            keepsBody = isShown || neighbours || card.id in model.built, bodies,
+                            keepsBody = isShown || neighbours || card.id in model.built, bodies, paging, openTask,
                         )
                     }
                 }

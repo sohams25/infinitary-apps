@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -18,21 +19,26 @@ import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneCardAssets
 import com.getinfinitary.kit.PhoneCardClaims
 import com.getinfinitary.kit.PhoneCardPlace
+import com.getinfinitary.kit.PhoneCardWatchdog
 import com.getinfinitary.kit.PhoneDraftSync
+import com.getinfinitary.kit.PhoneError
 import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSession
 import com.getinfinitary.kit.bool
 import com.getinfinitary.kit.get
+import com.getinfinitary.kit.isNull
 import com.getinfinitary.kit.list
 import com.getinfinitary.kit.numeric
 import com.getinfinitary.kit.text
+import com.getinfinitary.kit.whole
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +46,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.util.Base64
@@ -55,7 +62,11 @@ import java.util.WeakHashMap
  *
  * With `covering`, the view is the cover of one of the body's parts, such as the architecture map (the iPhone's Card
  * diagram cover, INF-3881): the same body again, with no choices or draft, its part opened at `covering` and its frame
- * filling the view.
+ * filling the view. With `strip`, it is a merge card's fact strip (INF-1524): a card of its own that draws only the facts
+ * the body's page split off, read-only and answering nothing.
+ *
+ * A native watchdog looks every two seconds while a card's own body is on screen and in front, and tells `Events.stalled`
+ * once the body stops answering, so its card can drop the view and offer Retry with its native choices kept.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 class CardBody(
@@ -69,25 +80,50 @@ class CardBody(
     private val scope: CoroutineScope,
     private val assets: PhoneCardAssets,
     private val covering: PhoneCardPlace? = null,
+    private val strip: Boolean = false,
+    private val live: Live? = null,
 ) : WebView(context) {
-    /** What the body tells the card around it. */
+    /** What the body tells the card around it. A fact strip draws only, so what answers, drafts and presses mean is left to its card. */
     interface Events {
         fun drawn(height: Int)
-        fun answers(reading: JsonElement)
-        fun draft(text: String)
+        fun answers(reading: JsonElement) {}
+        fun draft(text: String) {}
         fun link(uri: Uri)
-        fun notice(words: String)
+        fun notice(words: String) {}
         /** A picture, diagram, recording or proof log the captain pressed, as the page described it. */
-        fun present(presentation: JsonElement)
+        fun present(presentation: JsonElement) {}
         /** A sound clip the captain pressed Listen on, a minted clip's name this card's body names. */
-        fun sound(clip: JsonElement)
+        fun sound(clip: JsonElement) {}
         /** In a card, a part pressed to open live in its cover, where it stands; in a cover, where its part stands now. */
-        fun expand(place: PhoneCardPlace)
+        fun expand(place: PhoneCardPlace) {}
         /** A choice the body's own button made; answers the computer's result, or throws its refusal. */
-        suspend fun action(id: String, value: JsonElement): JsonElement
+        suspend fun action(id: String, value: JsonElement): JsonElement = throw PhoneError.Refused(PhoneMessages.`phoneCardWebFooterOnly`())
+        /** The body stopped answering and was closed. */
+        fun stalled() {}
+        /** The page split a merge card's fact strip off the body: its markup, or null when the card takes none. */
+        fun facts(markup: String?) {}
+        /** The body's own Enter on a question moved to another one. */
+        fun questioned(step: Step) {}
+    }
+
+    /** The reads a crewmate card's body may subscribe to (`docs/ui-plugins.md`, "A card's reads"), and what it hears of the computer. */
+    interface Live {
+        suspend fun ask(channel: String, args: List<JsonElement>): JsonElement
+        /** Hears each push and reload until the returned function runs. */
+        fun hear(push: (String, JsonElement) -> Unit, resync: () -> Unit): () -> Unit
+    }
+
+    /** Where a step through the body's questions went, in the body's CSS pixels: the question it marked, past the last, or nowhere. */
+    sealed interface Step {
+        data class Moved(val top: Double, val height: Double) : Step
+        data object End : Step
+        data object None : Step
     }
 
     private val main = Handler(Looper.getMainLooper())
+    /** The asks that wait on the page's own answer, by the token the page sends back. */
+    private val waiting = mutableMapOf<Int, CompletableDeferred<JsonElement>>()
+    private var nextToken = 0
     private val pages = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
     private var closed = false
     /** The asset and data reads in flight, which closing the body stops. */
@@ -95,6 +131,18 @@ class CardBody(
     private val reads = CoroutineScope(loading + Dispatchers.Main)
     private var mounted = false
     private var ready = false
+    private val watch = PhoneCardWatchdog()
+    /** Whether the card is the one in front, which the host sets: a card beside it is not stuck for being paused. */
+    var front = true
+    private var granted: JsonObject = liveReads()
+    private var stopHearing: (() -> Unit)? = null
+    private val looking = object : Runnable {
+        override fun run() {
+            if (closed) return
+            look()
+            main.postDelayed(this, PhoneCardWatchdog.LOOK_MS)
+        }
+    }
 
     /** Where the body's own sideways controls sit, which a swipe starting there leaves to the body (`claimedAt`). */
     @Volatile private var claims = PhoneCardClaims.none
@@ -131,15 +179,46 @@ class CardBody(
             seen += this
         }
         loadDataWithBaseURL("$ORIGIN/card/", page(dark), "text/html", "utf-8", null)
+        // Only a card's own body is watched: a fact strip or a cover has no Retry of its own to fall back on.
+        if (!strip && covering == null) main.postDelayed(looking, PhoneCardWatchdog.LOOK_MS)
     }
 
     fun close() {
+        if (closed) return
         closed = true
         seen -= this
         loading.cancel()
+        stopHearing?.invoke(); stopHearing = null
+        // An ask still waiting hears no answer, as its doc says, rather than its caller being cancelled.
+        waiting.values.forEach { it.complete(JsonNull) }
         main.removeCallbacksAndMessages(null)
         stopLoading()
         destroy()
+    }
+
+    /** Only a body on screen, loaded and in front can stall: a page behind another or in the background is paused, not stuck. */
+    private fun look() {
+        val shown = front && isShown && windowVisibility == View.VISIBLE && progress == 100
+        when (val look = watch.look(shown)) {
+            PhoneCardWatchdog.Look.Wait -> {}
+            PhoneCardWatchdog.Look.Stalled -> { close(); events.stalled() }
+            is PhoneCardWatchdog.Look.Ping -> evaluateJavascript("window.phoneCard?.ping(${look.seq})") { if (!closed) watch.pageAnswered(look.seq) }
+        }
+    }
+
+    /**
+     * Runs a call the page answers with a promise, such as `window.phoneCard.collect()`, and waits up to `wait` for what it
+     * resolved; null when it rejects or never answers. The wait is native, since the page's own timer stops with its process.
+     */
+    internal suspend fun asked(call: String, wait: Long = ASK_MS): JsonElement? {
+        val token = ++nextToken
+        val answer = CompletableDeferred<JsonElement>()
+        waiting[token] = answer
+        evaluateJavascript(
+            "$call.then(function(v){return window.webkit.messageHandlers.cardHost.postMessage({type:'answered',token:$token,value:v})}," +
+                "function(){return window.webkit.messageHandlers.cardHost.postMessage({type:'answered',token:$token})})", null,
+        )
+        return try { withTimeoutOrNull(wait) { answer.await() }?.takeUnless { it is JsonNull } } finally { waiting.remove(token) }
     }
 
     /** Lets the card's draft go of this body; set by whoever attached it. */
@@ -168,20 +247,90 @@ class CardBody(
             "textScale" to JsonPrimitive(PhoneTextSize.scale(resources.configuration.fontScale)),
             "language" to JsonPrimitive(resources.configuration.locales[0].toLanguageTag()),
             // A cover answers nothing, but its part's own buttons, Fit among them, stay pressable: read-only locks them all.
-            "readOnly" to JsonPrimitive(covering == null && card.isPast),
+            "readOnly" to JsonPrimitive(strip || (covering == null && card.isPast)),
             "fill" to fill,
-            "actions" to JsonArray((if (card.isPast || covering != null) emptyList() else actions).map(::JsonPrimitive)),
+            "actions" to JsonArray((if (card.isPast || covering != null || strip) emptyList() else actions).map(::JsonPrimitive)),
             "width" to (card.value["width"]?.takeUnless { it is JsonNull } ?: JsonPrimitive("wide")),
             "keys" to JsonArray(emptyList()),
         )
-        if (covering == null) {
+        if (covering == null && !strip) {
             val facts = mutableMapOf<String, JsonElement>("actions" to JsonArray(card.actions))
             for (key in listOf("reviewTaskId", "risk")) card.value[key]?.takeUnless { it is JsonNull }?.let { facts[key] = it }
             fields["card"] = JsonObject(facts)
             fields["marks"] = card.value["changes"]["marks"]?.takeUnless { it is JsonNull } ?: JsonArray(emptyList())
-        } else fields["expanded"] = covering.json
+        } else if (covering != null) fields["expanded"] = covering.json
+        fields += granted
+        hearReads()
         evaluateJavascript("window.phoneCard.mount(${PhoneJson.write(JsonObject(fields))})", null)
         mounted = true
+    }
+
+    /**
+     * The live reads and views the body's own script may subscribe to now, as the Mac grants them: the ones the card's
+     * crewmate declared, only while the card is open, and none to a past or ended card, a fact strip or a cover.
+     */
+    private fun liveReads(card: PhoneCard = this.card): JsonObject {
+        if (live == null || covering != null || strip || card.isPast || !card.value["ended"].isNull) return JsonObject(emptyMap())
+        return JsonObject(listOf("reads", "sql").mapNotNull { key ->
+            card.value[key].list.filter { it.text != null }.takeIf { it.isNotEmpty() }?.let { key to JsonArray(it) }
+        }.toMap())
+    }
+
+    /** The card changed under the body, as when its author ended it: a read it no longer grants ends at once and the body keeps what it drew. */
+    fun declare(next: PhoneCard) {
+        val reads = liveReads(next)
+        if (reads == granted) return
+        granted = reads
+        hearReads()
+        if (mounted) evaluateJavascript("window.phoneCard?.reads(${PhoneJson.write(reads)})", null)
+    }
+
+    /** While the body may read live, the session hands the page each push and reload its reads read again on. */
+    private fun hearReads() {
+        if (granted.isNotEmpty() && stopHearing == null && live != null) {
+            stopHearing = live.hear(
+                push = { channel, payload ->
+                    if (mounted && !closed) evaluateJavascript("window.phoneCard?.push(${PhoneJson.write(JsonPrimitive(channel))}, ${PhoneJson.write(payload)})", null)
+                },
+                resync = { if (mounted && !closed) evaluateJavascript("window.phoneCard?.resync()", null) },
+            )
+        } else if (granted.isEmpty()) { stopHearing?.invoke(); stopHearing = null }
+    }
+
+    /**
+     * The body's answers now, read from the page itself, not the last the page volunteered: a press sends what is in the
+     * body at the press. Throws when the body is not drawn, or does not answer in time (the page's own timer cannot run if
+     * its process is stuck, so the wait is native).
+     */
+    suspend fun collect(): JsonElement {
+        if (closed || !ready) throw PhoneError.Refused(PhoneMessages.`phoneCardWebNotReady`())
+        return asked("window.phoneCard.collect()") ?: throw PhoneError.Refused(PhoneMessages.`phoneCardWebNoAnswer`())
+    }
+
+    /**
+     * A step through the body's questions (docs/keyboard.md, "Moving between a card's questions"): `unpicked` goes to the
+     * next question with no answer, `keyboard` gives the body focus so its own keys answer the question.
+     */
+    suspend fun question(step: Int, unpicked: Boolean, keyboard: Boolean): Step {
+        if (closed || !ready) return Step.None
+        if (keyboard) requestFocus()
+        val ask = PhoneJson.obj("step" to JsonPrimitive(if (step < 0) -1 else 1), "unpicked" to JsonPrimitive(unpicked), "keyboard" to JsonPrimitive(keyboard))
+        return stepOf(asked("window.phoneCard.question(${PhoneJson.write(ask)})"))
+    }
+
+    private fun stepOf(value: JsonElement?): Step = when {
+        value.text == "end" -> Step.End
+        else -> {
+            val top = value["top"].numeric
+            val height = value["height"].numeric
+            if (top != null && height != null) Step.Moved(top, height) else Step.None
+        }
+    }
+
+    /** A number key or Enter the view heard but the body did not: the page presses it on the question that holds focus. */
+    fun questionKey(key: String, shift: Boolean) {
+        if (closed || !ready) return
+        evaluateJavascript("window.phoneCard?.questionKey(${PhoneJson.write(JsonPrimitive(key))}, $shift)", null)
     }
 
     /** Where the part stood when its cover closed, so the card's own part goes there too. */
@@ -237,7 +386,6 @@ class CardBody(
                 }
             }
             "mac-only" -> { events.notice(PhoneMessages.`phoneCardsDoThisOn`(`computer` = PhoneMessages.`phoneJoinYourComputer`())); answer(null) }
-            "ready" -> { ready = true; answer(null) }
             "image", "demo", "log" -> { payload?.let(events::present); answer(null) }
             "sound" -> {
                 // The page checked the clip is one this card's body names; this checks it is a minted clip's name once more.
@@ -260,8 +408,28 @@ class CardBody(
                     }
                 }
             }
-            "pong", "mounted", "questioned", "annotation-idle", "point-exit" -> answer(null)
-            // Live reads and notes on a card arrive with the screens that show them.
+            "ready" -> { ready = true; watch.bodyReady(); answer(null) }
+            "answered" -> { payload["token"].whole?.let { waiting[it]?.complete(payload["value"] ?: JsonNull) }; answer(null) }
+            "pong" -> { watch.bodyAnswered(payload["seq"].whole ?: 0); answer(null) }
+            "mounted" -> {
+                watch.pageMounted()
+                if (!strip) events.facts(payload["facts"].text)
+                answer(null)
+            }
+            // One of the live reads the open card declared, on a read's channel alone; the session refuses any other.
+            "ask" -> {
+                val channel = payload["channel"].text
+                if (granted.isEmpty() || live == null || channel == null) return answer(null, PhoneMessages.`phoneCardWebCannotDo`())
+                reads.launch {
+                    try { answer(live.ask(channel, payload["args"].list)) } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        answer(null, error.message ?: PhoneMessages.`phoneCardWebCannotDo`())
+                    }
+                }
+            }
+            "questioned" -> { events.questioned(stepOf(payload["where"])); answer(null) }
+            "annotation-idle", "point-exit" -> answer(null)
+            // Notes on a card arrive with the screens that show them.
             else -> answer(null, PhoneMessages.`phoneCardWebCannotDo`())
         }
     }
@@ -287,6 +455,8 @@ class CardBody(
 
     companion object {
         const val ORIGIN = "https://appassets.androidplatform.net"
+        /** How long an ask waits on the page by default. */
+        const val ASK_MS = 4_000L
         private val SOUND = Regex("^app-frame://media/[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.(m4a|mp3|wav)$")
 
         /**

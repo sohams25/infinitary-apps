@@ -23,6 +23,9 @@ android {
 
     targetProjectPath = ":app"
 
+    // The test home's controls, shared with the app's card journeys.
+    sourceSets.getByName("main").kotlin.srcDir("../test-home")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
