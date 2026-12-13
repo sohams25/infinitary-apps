@@ -526,13 +526,17 @@ class PhoneScreensTest {
      */
     @Test fun aTapOnARecordNeverOpensTheRowItCovers() {
         val board = reading("several projects")["board"]!!
-        val (opened, covered) = board["tasks"].list.filter { it["waitingCardId"].text == null && it["parentId"].text == null }
-            .map { it["id"].text!! }
+        val rowTags = board["tasks"].list.map { "task-${it["id"].text}" }.toSet()
         val computer = StandInComputer(mapOf(PhoneRequest.`board`.raw to board))
         inReach(computer)
         compose.onNodeWithTag("tab-tasks").performClick()
-        val beneath = compose.onNodeWithTag("task-$covered").fetchSemanticsNode().boundsInRoot.center
-        compose.onNodeWithTag("task-$opened").performClick()
+        val rows = compose.onAllNodes(SemanticsMatcher("a task row") { it.config.getOrNull(SemanticsProperties.TestTag) in rowTags })
+            .fetchSemanticsNodes()
+        val opened = rows.first().config[SemanticsProperties.TestTag]
+        val under = rows[rows.size / 2]
+        val covered = under.config[SemanticsProperties.TestTag].removePrefix("task-")
+        val beneath = under.boundsInRoot.center
+        compose.onNodeWithTag(opened).performClick()
         compose.onNodeWithTag("task-record").assertIsDisplayed()
         compose.onRoot().performTouchInput { click(beneath) }
         compose.waitForIdle()
