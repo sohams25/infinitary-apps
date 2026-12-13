@@ -309,17 +309,13 @@ class CardsSwipeJourney : JoinedJourney() {
         device.executeShellCommand("settings put global animator_duration_scale 0")
         try {
             showCard(direct); waitForBody()
-            // The deck draws only with the switch on; with it off the same swipe pages the ring.
-        val surface = if (shows("card-deck")) "card-deck" else "card-row"
-        compose.onNodeWithTag(surface).performTouchInput {
+            compose.onNodeWithTag("card-deck").performTouchInput {
                 down(Offset(width * 0.15f, height * 0.5f))
                 moveTo(Offset(width * 0.55f, height * 0.5f))
             }
             waitFor("the chip that carries the choice") { shows("swipe-chip") }
             picture("swipe-reduce-motion")
-            // The deck draws only with the switch on; with it off the same swipe pages the ring.
-        val surface = if (shows("card-deck")) "card-deck" else "card-row"
-        compose.onNodeWithTag(surface).performTouchInput { up() }
+            compose.onNodeWithTag("card-deck").performTouchInput { up() }
         } finally {
             device.executeShellCommand("settings put global animator_duration_scale 1")
         }
