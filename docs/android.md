@@ -296,7 +296,7 @@ A connection that ends while the update is saving or restarting is the restart: 
 The phone approves a secret's use the way the iPhone does (`docs/secrets.md`, "Remote decisions"; `PhoneSecrets.swift` and `ApprovalKey.swift`), with Android's own pieces.
 The kit's `PhoneSecrets` reads `inf:secrets:approvals` on each reach and each `inf:secrets:changed` push, offers the phone's key through `inf:secrets:enroll` when the person turns on Approves secret uses in Settings, Devices or the computer asks (`asked`), and decides through `inf:secrets:decide`.
 It keeps the iPhone's standings (unavailable, none, damaged, offered, enrolled, replaced) and its refusal words.
-The hello lists `phone-secret-approvals`, the name of the computer-side change that shows the switch beside an Android phone; it says `android` to every computer already.
+The hello lists `phone-secret-approvals`, which says this app can offer a key and sign a decision; it says `android` to every computer already.
 
 - **The key** is an EC P-256 key in Android Keystore, in StrongBox where the phone has one and otherwise its trusted environment (`KeystoreVault`).
   It is usable only after the person confirms each signature: a strong biometric or the screen lock on Android 11 and later, a strong biometric on Android 10.
@@ -305,7 +305,7 @@ The hello lists `phone-secret-approvals`, the name of the computer-side change t
 - **The signature** is ECDSA P-256 over SHA-256, DER, base64, over the bytes of the generated `PhoneDecision.message`.
   `BiometricPrompt` signs through a `CryptoObject` for each decision, with a fresh prompt that names what the Allow gives; a prompt that is cancelled or fails sends nothing.
 - **Approval cards.**
-  A card the computer holds a waiting use for answers by its choices' passes: `allow-once:` confirms and signs, `deny:` refuses with no key, and any other choice says to do it on the computer.
+  A card the computer holds a waiting use for answers by its choices' passes: `allow-once:` confirms and signs, `deny:` refuses with no key, and any other choice says to do it on the computer and is drawn as a small link after the card's note, so the choices made here keep one row.
   On a phone that is not enrolled, Only this time says to turn on Approves secret uses.
   A card that lists several uses is one decision the phone's signature cannot cover, so Not now is the card's own choice, which refuses every row, and Only this time is made on the computer.
   Typing a secret's value on the phone, Bring into Secrets and Allow for this task stay on the computer.
