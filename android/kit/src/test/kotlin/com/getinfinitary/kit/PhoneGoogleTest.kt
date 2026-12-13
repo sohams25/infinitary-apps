@@ -17,6 +17,7 @@ import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.URL
+import java.util.Locale
 import java.util.TimeZone
 
 /**
@@ -30,13 +31,15 @@ class PhoneGoogleTest {
     private val cloud = "https://console.cloud.google.com/flows/enableapi?apiid=drivemcp.googleapis.com,docsmcp.googleapis.com,sheetsmcp.googleapis.com&project=582093176224"
 
     private val zone = TimeZone.getDefault()
+    private val locale = Locale.getDefault()
 
     @Before fun words() {
         EnglishWords.use()
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        Locale.setDefault(Locale.US)
     }
 
-    @After fun restoreZone() = TimeZone.setDefault(zone)
+    @After fun restoreZoneAndLocale() { TimeZone.setDefault(zone); Locale.setDefault(locale) }
 
     private fun view(client: String, health: String = "ok"): PhoneGoogleView = PhoneGoogleView.of(PhoneJson.parse(
         """{"integrations":[{"id":"google","kind":"google","name":"Google","account":"ada@example.com","health":"$health","client":$client}],"addable":[]}""",
