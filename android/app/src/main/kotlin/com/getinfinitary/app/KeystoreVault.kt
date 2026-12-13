@@ -59,12 +59,14 @@ class KeystoreVault(private val context: Context) : ApprovalVault {
         return make(newDevice())
     }
 
-    /** The kept record's certificate and key, or [DamagedApproval] when it names a key the Keystore dropped, as when the screen lock was removed. */
+    /** The kept record's certificate and key, or [DamagedApproval] when it names a key the Keystore dropped or invalidated. */
     private fun held(device: String): Pair<Certificate, PrivateKey> {
         val kept = try { store } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalNotKept`()) }
         val alias = prefs.getString(ALIAS, null)?.takeIf(kept::containsAlias) ?: throw DamagedApproval(Damage(device))
         val certificate = kept.getCertificate(alias) ?: throw DamagedApproval(Damage(device))
         val private = kept.getKey(alias, null) as? PrivateKey ?: throw DamagedApproval(Damage(device))
+        // Removing the screen lock can leave the key in place yet invalidated: found here, as the iPhone finds it at load.
+        try { Signature.getInstance(SIGNATURE).initSign(private) } catch (_: KeyPermanentlyInvalidatedException) { throw DamagedApproval(Damage(device)) }
         return certificate to private
     }
 
