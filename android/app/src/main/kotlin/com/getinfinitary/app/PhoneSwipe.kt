@@ -7,7 +7,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -56,14 +55,16 @@ internal fun Modifier.phoneSwipe(
                     velocity.addPointerInputChange(change)
                     if (swiping && fingers > 1) break
                     val samples = change.historical.map { sample(it.position, it.uptimeMillis) } + sample(change.position, change.uptimeMillis)
+                    // Read before the swipe consumes the lift: `changedToUp` is false for a consumed change.
+                    val lifted = !change.pressed
                     if (recognizer.follow(samples, fingers) != PhoneSwipeRecognizer.State.Swiping) {
                         // A tap or a scroll ends here, so the next touch starts a gesture of its own.
-                        if (change.changedToUp()) break else continue
+                        if (lifted) break else continue
                     }
                     if (!swiping) { swiping = true; beganNow() }
                     movedNow(recognizer.drag)
                     event.changes.forEach { it.consume() }
-                    if (change.changedToUp()) {
+                    if (lifted) {
                         swiping = false
                         endedNow(recognizer.drag, velocity.calculateVelocity().x / unit)
                         return@awaitEachGesture
