@@ -43,11 +43,11 @@ class CardRowEdgesJourney : SampleHomeJourney() {
         }
         verifyEdges(photoCard, "a swipe left")
 
-        // Ctrl+Shift+] and Meta+Shift+[ turn one page each.
+        // Ctrl+Shift+] and Ctrl+Shift+[ turn one page each; Android 15 keeps the Meta forms from the app (docs/android.md, "Keyboard").
         key(KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
         verifyEdges(fridayCard, "Ctrl+Shift+]")
-        key(KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.META_META_ON or KeyEvent.META_SHIFT_ON)
-        verifyEdges(photoCard, "Meta+Shift+[")
+        key(KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
+        verifyEdges(photoCard, "Ctrl+Shift+[")
 
         // A pick from the count's menu shows the card with no slide.
         compose.onNodeWithTag("card-count").performClick()

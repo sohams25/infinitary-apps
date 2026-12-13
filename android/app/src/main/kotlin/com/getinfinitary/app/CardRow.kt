@@ -126,7 +126,7 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
         CardRowModel(scope, { stackNow }, { chosen.value?.takeIf { id -> stackNow.any { it.id == id } } ?: resolvedNow }, { chosen.value = it }, { reduceNow })
     }
     val row = model.row
-    LaunchedEffect(ids) { model.left(ids) }
+    LaunchedEffect(ids) { model.restacked(ids) }
     // A card another screen showed, such as a Tasks row's, turns Home to it; one brought back at the tap joins the stage a moment later.
     val command by session.shownCard.collectAsState()
     val commanded = command?.let { it.card in ids } == true

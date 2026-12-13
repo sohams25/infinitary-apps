@@ -150,11 +150,13 @@ internal class CardRowModel(
         glide(-delta * step, speed)
     }
 
-    /** The card that left the stack: a swipe on it lets go, and a glide to or from it stops where the stack's rule picks. */
-    fun left(ids: List<String>) {
+    /**
+     * The stack changed: a swipe on a card that left lets go, and a glide stops where the count points, since a card that
+     * came or went between the glide's two cards changes how many cards apart they stand.
+     */
+    fun restacked(ids: List<String>) {
         val gone = swipedFrom?.takeIf { it !in ids }
-        val glideGone = base?.let { it !in ids || selected() !in ids } == true
-        if (gone == null && !glideGone) return
+        if (gone == null && base == null) return
         swipedFrom = null; base = null
         job?.cancel()
         job = scope.launch { settleWithFade() }

@@ -308,7 +308,7 @@ A connection that ends while the update is saving or restarting is the restart: 
 | Left and right arrows on a Settings page's choices | Step the choice |
 | Escape | Close the record or the sheet on top |
 
-The Meta key works in place of Ctrl, except for Stop, and every control is reached with Tab and pressed with Enter or Space.
+The Meta key works in place of Ctrl, except for Stop and the card chords with Shift and a bracket, which Android 15 keeps from the app, and every control is reached with Tab and pressed with Enter or Space.
 
 ### The crew scene
 
