@@ -150,6 +150,8 @@ fun PhoneWorkspace(
     val density = LocalDensity.current
     // The reach line's and the focus row's height under the bar, which the new card's notice sits below.
     var underBar by remember { mutableStateOf(0.dp) }
+    // The height of Tasks' rows above its list, which the new card's notice also sits below while Tasks shows.
+    var tasksTop by remember { mutableStateOf(0.dp) }
     val haze = remember { HazeState() }
     // A card's sound clip pauses when the captain leaves the app, as on the iPhone; their next press plays it on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { CardSound.pause() }
@@ -264,7 +266,7 @@ fun PhoneWorkspace(
         @Composable
         fun list(which: PhoneTab) {
             when (which) {
-                PhoneTab.Tasks -> TasksPane(session, focus, findAsked, ::openTask, Modifier.fillMaxSize())
+                PhoneTab.Tasks -> TasksPane(session, focus, findAsked, ::openTask, Modifier.fillMaxSize()) { tasksTop = it }
                 PhoneTab.Activity -> ActivityPane(session, focus, frosted, ::openTask, Modifier.fillMaxSize())
                 PhoneTab.Home -> {}
             }
@@ -363,14 +365,16 @@ fun PhoneWorkspace(
         }
         // As on the iPhone, the change notice comes first, since it is about what the captain just did; Home counts a
         // new card beside its pager instead, so the pill shows only over Tasks and Activity on a compact window, at the
-        // top of the list under the reach line and the focus row, which it would otherwise cover.
+        // top of the list under the reach line and the focus row, and on Tasks under its search, which it would
+        // otherwise cover. A record open over Tasks covers that search, so the pill sits at the record's top instead.
         val newCard = arrival
         if (notice == null && newCard != null && shown != PhoneTab.Home) {
+            val listTop = if (shown == PhoneTab.Tasks && !recordShown) tasksTop else 0.dp
             NewCardNotice(
                 newCard, haze, frosted,
                 open = { focus.letThrough(newCard.cardId); session.show(newCard.cardId); session.dismissNotice(newCard) },
                 dismiss = { session.dismissNotice(newCard) },
-                modifier = Modifier.safeDrawingPadding().padding(top = TOP_BAR + underBar + PhoneTheme.space2).align(Alignment.TopCenter),
+                modifier = Modifier.safeDrawingPadding().padding(top = TOP_BAR + underBar + listTop + PhoneTheme.space2).align(Alignment.TopCenter),
             )
         }
     }
