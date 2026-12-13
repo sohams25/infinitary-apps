@@ -7,8 +7,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiObject2
 import com.getinfinitary.testhome.TestHome
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
@@ -76,17 +74,11 @@ class CardQuestionsJourney : CardJourney() {
 
     private fun counts(words: String) = exists(hasTestTag("card-answers") and hasText(words, substring = true))
 
-    /** Waits on Compose's clock for a body node with these words to show, then taps it. */
+    /** Waits on Compose's clock for a body node with these words to show in the card's room and settle, then taps it. */
     private fun tapInView(words: Pattern, what: String) {
-        var shown: UiObject2? = null
-        waitFor("$what to show") {
-            shown = device.findObjects(By.text(words)).firstOrNull { node ->
-                val bounds = node.visibleBounds
-                !bounds.isEmpty && bounds.top >= 0 && bounds.bottom <= device.displayHeight
-            }
-            shown != null
-        }
-        shown!!.click()
+        waitFor("$what to show") { inView(words) }
+        compose.waitForIdle()
+        shown(words)!!.click()
     }
 
     private companion object {

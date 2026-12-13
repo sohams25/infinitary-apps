@@ -2,11 +2,13 @@ package com.getinfinitary.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -45,12 +47,13 @@ internal fun AnswersCount(reading: JsonElement, enabled: Boolean, step: (step: I
         toAnswer = maxOf(0, of - answered), defaults = reading["defaults"].numeric?.toInt() ?: 0,
     )
     val steps = reading["steps"].numeric?.toInt() ?: 0
+    // The choices' row breaks its lines at the count's whole width, so the choices move on before the count wraps.
     if (steps == 0) {
-        Text(words, style = PhoneFonts.mono, color = palette.secondary, modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).testTag("card-answers"))
+        Text(words, style = PhoneFonts.mono, color = palette.secondary, modifier = Modifier.width(IntrinsicSize.Max).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).testTag("card-answers"))
         return
     }
     val hint = PhoneMessages.`commandCardsUnansweredQuestion`()
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.width(IntrinsicSize.Max), verticalAlignment = Alignment.CenterVertically) {
         if (steps > 1) Arrow(PhoneIcons.chevronLeft, PhoneMessages.`uiCardPreviousQuestion`(), "card-question-previous", enabled) { step(-1, false) }
         Text(
             words, style = PhoneFonts.mono, color = palette.secondary,
