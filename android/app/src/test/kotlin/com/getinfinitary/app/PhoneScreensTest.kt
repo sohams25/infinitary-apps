@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -516,6 +518,26 @@ class PhoneScreensTest {
         compose.waitForIdle()
         compose.onNodeWithTag("task-record").assertDoesNotExist()
         compose.onNodeWithTag("task-${task["id"].text}").assertIsDisplayed()
+    }
+
+    /**
+     * Review finding: the list stays placed under a task's record, so a tap on a part of the record with no press of its
+     * own, such as the Crewmate tab's status line over the rows at the foot, must never open the row it covers.
+     */
+    @Test fun aTapOnARecordsStatusLineNeverOpensTheRowItCovers() {
+        val board = reading("several projects")["board"]!!
+        val task = board["tasks"].list.first { it["activity"].text == "running" && it["waitingCardId"].text == null }
+        val computer = StandInComputer(mapOf(PhoneRequest.`board`.raw to board, PhoneRequest.`detail`.raw to task))
+        inReach(computer)
+        compose.onNodeWithTag("tab-tasks").performClick()
+        compose.onNodeWithTag("task-${task["id"].text}").performClick()
+        compose.onNodeWithTag("record-tab-crewmate").performClick()
+        until { compose.onAllNodesWithTag("crew-status").fetchSemanticsNodes().isNotEmpty() }
+        val line = compose.onNodeWithTag("crew-status").fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(line.right + 40f, line.center.y)) }
+        compose.waitForIdle()
+        val read = computer.invokes.filter { it["channel"].text == PhoneRequest.`detail`.raw }.map { it["args"].list[0].text }.toSet()
+        assertEquals("Only the opened task's record was read", setOf(task["id"].text), read)
     }
 
     /**

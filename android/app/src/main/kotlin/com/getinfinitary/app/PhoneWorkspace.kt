@@ -479,7 +479,11 @@ private fun RecordOver(session: PhoneSession, id: String?, focus: ProjectFocus, 
         exit = slideOutHorizontally(slide) { it * sign },
     ) {
         last[0]?.let { open ->
-            Box(Modifier.fillMaxSize().followingBack(onBack = onClose)) { TaskRecord(session, open, focus, onClose) }
+            // The list stays placed beneath, and a touch on a part of the record with no press of its own, such as the
+            // Crewmate tab's status line, would otherwise reach the row under it.
+            Box(Modifier.fillMaxSize().followingBack(onBack = onClose).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                TaskRecord(session, open, focus, onClose)
+            }
         }
     }
 }
