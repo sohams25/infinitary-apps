@@ -100,7 +100,7 @@ class PhoneSessionTest {
             override fun create(): ApprovalKey = error("A read offers no key")
             override fun replace(damage: Damage): ApprovalKey = error("A read offers no key")
             override fun signer(key: ApprovalKey): java.security.Signature = error("A read signs nothing")
-        }, "Android")
+        }, "Android", StandardTestDispatcher(testScheduler))
         h.session.start()
         runCurrent()
         assertTrue(PhoneSecrets.CHANGE in computer.sent.first()["changes"].list.mapNotNull { it.text })

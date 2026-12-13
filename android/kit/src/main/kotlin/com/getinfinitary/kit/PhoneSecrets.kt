@@ -1,6 +1,7 @@
 package com.getinfinitary.kit
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -147,6 +148,8 @@ class PhoneSecrets(
     private val label: String,
     private val vault: ApprovalVault,
     private val scope: CoroutineScope,
+    /** Where the Keystore's calls run, as they wait on secure hardware; a test's own scheduler in tests, so its reads keep their order. */
+    private val vaulting: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _state = MutableStateFlow(PhoneSecretsState())
     val state: StateFlow<PhoneSecretsState> = _state.asStateFlow()
@@ -349,7 +352,7 @@ class PhoneSecrets(
     }
 
     /** The Keystore's calls wait on secure hardware, so they never run on the main thread. */
-    private suspend fun <T> vaulted(call: () -> T): T = withContext(Dispatchers.IO) { call() }
+    private suspend fun <T> vaulted(call: () -> T): T = withContext(vaulting) { call() }
 
     private fun words(error: Exception): String = (error as? PhoneError)?.message ?: PhoneMessages.`phoneApprovalNotKept`()
 

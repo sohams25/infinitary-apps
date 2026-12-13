@@ -85,8 +85,8 @@ class PhoneSession(
     var secrets: PhoneSecrets? = null; private set
 
     /** Lets this connection offer the phone's approval key and carry its decisions, with the key kept in [vault] under [label]. */
-    fun approveSecrets(vault: ApprovalVault, label: String) {
-        secrets = PhoneSecrets({ request, args -> if (request.changes) change(request, args) else read(request.raw, args) }, label, vault, scope)
+    fun approveSecrets(vault: ApprovalVault, label: String, vaulting: CoroutineDispatcher = Dispatchers.IO) {
+        secrets = PhoneSecrets({ request, args -> if (request.changes) change(request, args) else read(request.raw, args) }, label, vault, scope, vaulting)
     }
 
     private val _mac = MutableStateFlow(mac)
