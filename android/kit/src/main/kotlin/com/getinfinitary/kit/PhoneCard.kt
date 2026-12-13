@@ -35,6 +35,11 @@ class PhoneCard private constructor(val value: JsonObject) {
     /** Its author closed it while the captain had seen it (`ended`, `src/shared/cards.ts`). */
     val ended: Boolean get() = !value["ended"].isNull
     val minimized: Boolean get() = value["minimized"].flag
+    /** A card a panel shows, which carries its own presses and takes no throw (the iPhone's `panelEntryID`). */
+    val isPanel: Boolean get() = !value["panelCard"].isNull
+
+    /** A footer button's words as the card shows them, the iPhone's `label(of:)`. */
+    fun label(action: JsonElement): String? = action["label"].text?.let { PhoneWords.cardText(it, value["body"].text) }
 
     /** A copy with one field the intent layer folded in, never one the computer sent. */
     fun with(key: String, field: JsonElement): PhoneCard = PhoneCard(JsonObject(value + (key to field)))
