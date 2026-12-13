@@ -63,8 +63,9 @@ private fun KeptPane(shown: Boolean, fadesIn: Boolean, content: @Composable () -
 }
 
 /**
- * What Back closes follows the finger, as Android's own predictive back does: it shrinks, slides toward the edge and
- * dims with the gesture, and a cancelled gesture puts it back. `onBack` runs once the gesture commits.
+ * What Back closes follows the finger, as Android's own predictive back does: it shrinks and slides toward the edge with
+ * the gesture, and a cancelled gesture puts it back. It stays opaque, so the screen beneath shows only around it and
+ * never through its words. `onBack` runs once the gesture commits.
  */
 @Composable
 internal fun Modifier.followingBack(enabled: Boolean = true, onBack: () -> Unit): Modifier {
@@ -83,6 +84,5 @@ internal fun Modifier.followingBack(enabled: Boolean = true, onBack: () -> Unit)
         val scale = 1f - 0.08f * progress
         scaleX = scale; scaleY = scale
         translationX = sign * size.width * 0.1f * progress
-        alpha = 1f - 0.3f * progress
     }
 }
