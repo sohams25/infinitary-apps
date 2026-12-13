@@ -68,7 +68,7 @@ class SampleJourney {
     fun testSample() {
         // The first screen says the app needs Infinitary on a computer, and links where to get it.
         compose.onNodeWithText("This app works with Infinitary on your computer.").assertExists()
-        // Every control is a Tab stop: the link first, which Enter opens, then the two ways in, then the sample.
+        // Every control is a Tab stop: the link first, which Enter opens, then the three ways in, then the sample.
         val viewer = Viewing().also { viewing = it; instrumentation.addMonitor(it) }
         key(KeyEvent.KEYCODE_TAB)
         compose.onNodeWithTag("get-infinitary").assertIsFocused()
@@ -76,7 +76,7 @@ class SampleJourney {
         waitFor("the downloads link to open the browser") { viewer.address != null }
         // src/shared/sitePages.ts, DOWNLOADS_PAGE.
         assertEquals("https://getinfinitary.com/downloads/", viewer.address)
-        repeat(3) { key(KeyEvent.KEYCODE_TAB) }
+        repeat(4) { key(KeyEvent.KEYCODE_TAB) }
         compose.onNodeWithTag("open-sample").assertIsFocused()
         key(KeyEvent.KEYCODE_ENTER)
 

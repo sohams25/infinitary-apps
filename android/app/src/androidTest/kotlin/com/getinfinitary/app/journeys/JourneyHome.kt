@@ -30,7 +30,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import java.io.File
-import java.net.HttpURLConnection
+import java.net.Socket
 import java.net.URL
 import java.security.KeyStore
 
@@ -54,23 +54,38 @@ object JourneyHome {
     /** An address the test home named at 127.0.0.1, as the emulator reaches it. */
     fun reachable(address: String) = address.replace("127.0.0.1", HOST).replace("localhost", HOST)
 
-    /** One control command of the home at [at]; its answer as JSON. */
+    /**
+     * One control command of the home at [at]; its answer as JSON. It speaks HTTP over a plain socket: the journey runs in
+     * the app's process, whose network rules refuse cleartext HTTP, which the app itself never sends.
+     */
     fun call(command: String, at: String = control, method: String = "POST", body: String? = null): JSONObject {
-        val connection = URL("$at/$command").openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = method
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 180_000
-            if (body != null) {
-                connection.doOutput = true
-                connection.outputStream.use { it.write(body.toByteArray()) }
+        val url = URL("$at/$command")
+        val sent = body.orEmpty().toByteArray()
+        val reply = Socket(url.host, url.port).use { socket ->
+            socket.soTimeout = 180_000
+            socket.getOutputStream().apply {
+                write("$method ${url.path} HTTP/1.1\r\nHost: ${url.host}:${url.port}\r\nContent-Length: ${sent.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                write(sent)
+                flush()
             }
-            val code = connection.responseCode
-            val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            check(code in 200..299) { "The test home answered $command with $code: $text" }
-            return if (text.isBlank()) JSONObject() else JSONObject(text)
-        } finally {
-            connection.disconnect()
+            socket.getInputStream().readBytes().decodeToString()
+        }
+        val head = reply.substringBefore("\r\n\r\n")
+        val code = head.substringBefore("\r\n").split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+        val raw = reply.substringAfter("\r\n\r\n")
+        val text = if (head.contains("transfer-encoding: chunked", ignoreCase = true)) unchunked(raw) else raw
+        check(code in 200..299) { "The test home answered $command with $code: $text" }
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
+    }
+
+    private fun unchunked(raw: String): String = buildString {
+        var rest = raw
+        while (true) {
+            val size = rest.substringBefore("\r\n").trim().toIntOrNull(16) ?: break
+            if (size == 0) break
+            val after = rest.substringAfter("\r\n")
+            append(after.take(size))
+            rest = after.drop(size).removePrefix("\r\n")
         }
     }
 
