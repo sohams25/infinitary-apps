@@ -8,13 +8,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Until
+import androidx.test.uiautomator.UiObject2
 import com.getinfinitary.testhome.TestHome
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 /**
  * The answers stepper and the default count on a card (docs/keyboard.md, "Moving between a card's questions"; the
@@ -44,9 +45,8 @@ class CardQuestionsJourney : CardJourney() {
         waitInView(questions[2], "the previous arrow from no question")
         compose.onNodeWithTag("card-question-next").performScrollTo().performClick()
         waitInView(questions[0], "the next arrow from the last question")
-        // The option's label reads with its Recommended mark, so its words start with Tuesday.
-        val tuesday = device.wait(Until.findObject(By.textStartsWith("Tuesday")), WAIT_MS) ?: throw AssertionError("Tuesday never showed")
-        tuesday.click()
+        // The option's label reads with its Recommended mark; the reading above it also starts with Tuesday.
+        tapInView(TUESDAY, "the first question's recommended option")
         waitFor("one question answered") { counts("2 to answer") }
         compose.onNodeWithTag("card-answers").performScrollTo().performClick()
         waitInView(questions[1], "the count after the first question was answered")
@@ -75,4 +75,21 @@ class CardQuestionsJourney : CardJourney() {
     }
 
     private fun counts(words: String) = exists(hasTestTag("card-answers") and hasText(words, substring = true))
+
+    /** Waits on Compose's clock for a body node with these words to show, then taps it. */
+    private fun tapInView(words: Pattern, what: String) {
+        var shown: UiObject2? = null
+        waitFor("$what to show") {
+            shown = device.findObjects(By.text(words)).firstOrNull { node ->
+                val bounds = node.visibleBounds
+                !bounds.isEmpty && bounds.top >= 0 && bounds.bottom <= device.displayHeight
+            }
+            shown != null
+        }
+        shown!!.click()
+    }
+
+    private companion object {
+        val TUESDAY: Pattern = Pattern.compile("Tuesday( Recommended)?")
+    }
 }

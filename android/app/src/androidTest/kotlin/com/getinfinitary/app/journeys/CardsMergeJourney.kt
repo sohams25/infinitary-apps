@@ -39,13 +39,13 @@ class CardsMergeJourney : CardJourney() {
         }
         waitFor("the host's fact strip") { exists(hasTestTag("card-facts")) }
         waitFor("the captain's steps") { exists(hasText(fixture.getString("requiredLead"))) }
-        val required = compose.onNode(hasText(fixture.getString("requiredLead"))).performScrollTo().fetchSemanticsNode().positionInRoot.y
-        val crew = compose.onNode(hasText(fixture.getString("crewLead"))).performScrollTo().fetchSemanticsNode().positionInRoot.y
+        val required = compose.onNode(hasText(fixture.getString("requiredLead")), useUnmergedTree = true).performScrollTo().fetchSemanticsNode().positionInRoot.y
+        val crew = compose.onNode(hasText(fixture.getString("crewLead")), useUnmergedTree = true).performScrollTo().fetchSemanticsNode().positionInRoot.y
         assertTrue("The captain's steps come before the crew's", required < crew)
 
         compose.onNodeWithTag("card-risk").performScrollTo().performClick()
         waitFor("the risk sheet") { exists(hasTestTag("risk-blast")) }
-        compose.onNode(hasTestTag("risk-blast")).assertTextContains(fixture.getString("blast"), substring = true)
+        compose.onNode(hasTestTag("risk-blast"), useUnmergedTree = true).assertTextContains(fixture.getString("blast"), substring = true)
         key(KeyEvent.KEYCODE_ESCAPE)
         waitFor("the risk sheet to close") { !exists(hasTestTag("risk-blast")) }
 
