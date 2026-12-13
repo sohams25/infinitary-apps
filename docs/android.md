@@ -185,6 +185,29 @@ Settings opens from the bar's leading button: your computer with Leave and Forge
 A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
 Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
+Integrations shows once the computer has answered its connections, so a computer that refuses the read keeps it off the list.
+General shows the app's version and, where the computer answers its own update, the update's row ("Updating the computer").
+
+### Google in Settings
+
+Integrations holds Google's row, as the iPhone's does (`docs/ios.md`, "Google in Settings"): who is signed in, the computer's one next step for the person's own Google client (set up again, the Google Cloud pages that mark it for agents or turn services on, sign in again for Drive), and Sign in or out.
+The sign-in and Google's keys stay on the computer, which Settings reads through `inf:integrations:list` as it opens.
+`PhoneGoogle`, one per session, holds the stage: Google's notice (the words `PhoneGoogleWords` carries from the generated contract) comes first and nothing is asked of the computer until Accept, and with no client of the person's own kept, or one Google refused, the setup comes before it, handing the client file to the computer, which keeps its secret.
+Accepting asks `inf:integrations:sign-in`, which the computer answers only when the person finishes in the browser, so it never counts toward the connection's silence (`PhoneSession.changeAwaitingPerson`).
+The computer's page opens in the phone's browser, and the phone listens on its own loopback address at the port the page names (`PhoneSignInReturnListener`), hands what the browser asks of it to the computer once (`inf:integrations:sign-in-return`) and answers the browser with the computer's page.
+When the phone cannot listen, or the computer cannot be reached from the listener, the row asks for the address the browser ended on instead and passes it the same way; an address from another sign-in is refused and the sign-in keeps waiting.
+Back from Google Cloud, the app asks the computer to check Google again and reads the connections on the computer's follow-up schedule, so the row's refusal line clears by itself.
+A computer that does not take the return names the change it lacks instead of a Sign in button, and a phone that only reads can neither sign in nor arm the check.
+`PhoneGoogleTest` holds the row's reading of the computer's facts, the listener on a real loopback socket and the sign-in's stages, and the `google` journey drives the whole sign-in against the test home's stand-in Google.
+
+### Updating the computer
+
+Where the computer answers its own update (`inf:home-update:*`, named by its welcome or implied by the major that folded it in), Settings, General shows Infinitary on the computer: its version, and the update when one is offered.
+Update reads the computer again first, then asks to confirm, naming the running work that finishes before the restart and the jobs that stop; Update later lets an update that waits on running work go, as the computer's own notice does.
+The computer answers Update and Update later, with no arguments, even to a phone that only reads, so a phone and a computer on opposite sides of a release can still bring the computer up to date; any other change stays refused while reading.
+Under the message box a line shows while the versions differ, the update moves on by itself or it failed, and the phone reads the update every three seconds only then.
+A connection that ends while the update is saving or restarting is the restart: the line says Restarting, never Out of reach, and says the computer has not come back once `PhoneHomeUpdate.RESTART_PATIENCE_MS` has passed; coming back ends it and the update is read again.
+`PhoneHomeUpdateTest` and the session's update tests in `PhoneSessionTest` hold the steps, the confirmation, the read-only gate and the restart.
 
 ### Keyboard
 

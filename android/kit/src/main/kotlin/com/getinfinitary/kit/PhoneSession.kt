@@ -638,7 +638,7 @@ class PhoneSession(
         if (!homeGroupsCrew) _crewGrouping.value = "computer"
         _sceneGeneration.value += 1
         _homeTakesSignInReturn.value = folded || PhoneGoogleWords.signInReturn in changes
-        _homeUpdates.value = PhoneHomeUpdate.supported(frame["protocolVersion"].text, changes)
+        _homeUpdates.value = PhoneHomeUpdate.supported(major, changes)
         if (!_homeUpdates.value) _homeUpdate.value = null
         refreshHomeUpdateLine()
         setContact(PhoneReach.Reaching)
@@ -1189,7 +1189,6 @@ class PhoneSession(
         }
     }
 
-    /** A task's whole record, which also settles a start, finish or stop shown at the tap. */
     /** Reads the computer's own update again, when it answers one. */
     suspend fun readHomeUpdate() {
         if (!_homeUpdates.value) return
@@ -1249,6 +1248,7 @@ class PhoneSession(
         }
     }
 
+    /** A task's whole record, which also settles a start, finish or stop shown at the tap. */
     suspend fun readDetail(id: String): JsonElement =
         read(PhoneRequest.`detail`.raw, listOf(JsonPrimitive(id))).also { saw(PhoneSnapshot.Task(it)) }
 

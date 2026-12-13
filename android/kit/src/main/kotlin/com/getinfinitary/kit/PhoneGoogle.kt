@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -416,8 +417,8 @@ class PhoneGoogle(
 
     /** The computer's sign-in opened its page for its views. Only a sign-in this phone asked for shows it here. */
     private fun heard(page: PhoneSignInPage) {
-        val waiting = _state.value.stage as? Stage.Waiting
-        if (waiting == null || waiting.page != null) return
+        val asked = _state.value.stage as? Stage.Waiting
+        if (asked == null || asked.page != null) return
         _state.update { it.copy(stage = Stage.Waiting(page, false)) }
         scope.launch {
             val started = withContext(listening) {
@@ -434,12 +435,13 @@ class PhoneGoogle(
 
     /** Passes the browser's return to the computer and answers the page it said; one it cannot pass says why. */
     private suspend fun handBack(id: String, address: String): PhoneSignInAnswer = try {
-        val answer = session.change(PhoneRequest.`signInReturn`, listOf(returnArgument(id, address)))
+        // The listener answers on its own thread, and the session is used from its scope's alone.
+        val answer = scope.async { session.change(PhoneRequest.`signInReturn`, listOf(returnArgument(id, address))) }.await()
         PhoneSignInAnswer(answer["status"].whole ?: 502, answer["page"].text ?: "")
     } catch (error: CancellationException) {
         throw error
     } catch (error: PhoneError) {
-        PhoneSignInAnswer(502, "<!doctype html><meta charset=utf-8><p>${error.message.replace("&", "&amp;").replace("<", "&lt;")}</p>")
+        PhoneSignInAnswer(502, "<!doctype html><meta charset=utf-8>" + htmlParagraph(error.message))
     }
 
     private fun returnArgument(id: String, address: String) = PhoneJson.obj("id" to JsonPrimitive(id), "address" to JsonPrimitive(address))

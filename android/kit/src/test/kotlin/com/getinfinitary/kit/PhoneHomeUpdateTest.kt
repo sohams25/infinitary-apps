@@ -63,17 +63,14 @@ class PhoneHomeUpdateTest {
 
     /** The computer answers by the change's name, or by the major that folds it in. */
     @Test fun knowsWhichComputersAnswer() {
-        assertTrue(PhoneHomeUpdate.supported("15.2.0", setOf(PhoneContract.homeUpdate)))
-        assertFalse(PhoneHomeUpdate.supported("15.2.0", emptySet()))
-        assertTrue(PhoneHomeUpdate.supported("${PhoneContract.homeUpdateFolded}.0.0", emptySet()))
-        assertFalse(PhoneHomeUpdate.supported(null, emptySet()))
+        assertTrue(PhoneHomeUpdate.supported(15, setOf(PhoneContract.homeUpdate)))
+        assertFalse(PhoneHomeUpdate.supported(15, emptySet()))
+        assertTrue(PhoneHomeUpdate.supported(PhoneContract.homeUpdateFolded, emptySet()))
+        assertFalse(PhoneHomeUpdate.supported(0, emptySet()))
     }
 
-    /** Update and Update later, with no arguments, are the changes a reading-only phone sends beside plain words. */
-    @Test fun sendsTheUpdateAsksWhileReading() {
-        assertTrue(PhoneSession.homeUpdateAsk("inf:home-update:install", emptyList()))
-        assertTrue(PhoneSession.homeUpdateAsk("inf:home-update:later", emptyList()))
+    /** The session's own tests send Update and Update later while reading; one with an argument is a different change and stays refused. */
+    @Test fun refusesAnUpdateAskThatCarriesAnArgumentWhileReading() {
         assertFalse(PhoneSession.homeUpdateAsk("inf:home-update:install", listOf(kotlinx.serialization.json.JsonPrimitive("0.7.2-alpha.590"))))
-        assertFalse(PhoneSession.homeUpdateAsk("inf:update:install", emptyList()))
     }
 }

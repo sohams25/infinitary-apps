@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.getinfinitary.kit.PhoneGoogle
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneNotice
 import com.getinfinitary.kit.PhoneOwnThemes
@@ -150,6 +152,9 @@ fun PhoneWorkspace(
     // The reach line's and the focus row's height under the bar, which the new card's notice sits below.
     var underBar by remember { mutableStateOf(0.dp) }
     val haze = remember { HazeState() }
+    // One Google row per session, so a sign-in that waits on the browser outlives Settings closing.
+    val signInScope = rememberCoroutineScope()
+    val google = remember(session) { PhoneGoogle(session, signInScope) }
     // A card's sound clip pauses when the captain leaves the app, as on the iPhone; their next press plays it on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { CardSound.pause() }
     // The soft tap belongs to the window, not to Home: a computer coming back in reach ticks over Tasks as well.
@@ -364,7 +369,7 @@ fun PhoneWorkspace(
 
     when (sheet) {
         PhoneSheet.None -> {}
-        PhoneSheet.Settings -> SettingsSheet(home, session, appearance, frosted, onClose = { sheet = PhoneSheet.None })
+        PhoneSheet.Settings -> SettingsSheet(home, session, google, appearance, frosted, onClose = { sheet = PhoneSheet.None })
         PhoneSheet.Computer -> ComputerSheet(home, session, frosted, onClose = { sheet = PhoneSheet.None })
         PhoneSheet.Filter -> FilterSheet(session, focus, frosted, onClose = { sheet = PhoneSheet.None })
         PhoneSheet.Conversation -> ConversationSheet(session, focus, frosted, onClose = { sheet = PhoneSheet.None })

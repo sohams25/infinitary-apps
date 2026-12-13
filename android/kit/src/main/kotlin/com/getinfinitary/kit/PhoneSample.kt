@@ -172,7 +172,7 @@ class PhoneSampleHome(now: Long = System.currentTimeMillis(), private val wall: 
         fun card(id: String, author: String, task: String?, at: Long, title: String, body: String, actions: List<JsonObject>) =
             mutableMapOf<String, JsonElement>(
                 "id" to JsonPrimitive(id), "author" to JsonPrimitive(author), "createdAt" to JsonPrimitive(at),
-                "title" to JsonPrimitive(title), "body" to JsonPrimitive(paragraph(body)), "actions" to JsonArray(actions),
+                "title" to JsonPrimitive(title), "body" to JsonPrimitive(htmlParagraph(body)), "actions" to JsonArray(actions),
             ).also { if (task != null) it["taskId"] = JsonPrimitive(task) }
 
         fun sampleCards(now: Long) = listOf(
@@ -221,10 +221,11 @@ class PhoneSampleHome(now: Long = System.currentTimeMillis(), private val wall: 
                 line("task_event", "GDN-2", PhoneMessages.`phoneSampleLineSwap`(), now - 60 * MINUTE),
             ).sortedByDescending { it["at"].numeric ?: 0.0 })
         }
-
-        fun paragraph(words: String) = "<p>" + words.replace("&", "&amp;").replace("<", "&lt;") + "</p>"
     }
 }
+
+/** Words as one HTML paragraph, for a page the phone writes itself, never markup a computer sent. */
+internal fun htmlParagraph(words: String) = "<p>" + words.replace("&", "&amp;").replace("<", "&lt;") + "</p>"
 
 /**
  * The sample's connection: frames the session sends are answered by `PhoneSampleHome`, and its answers wait here for

@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,22 +67,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.getinfinitary.kit.PhoneLook as LookChoice
+import com.getinfinitary.kit.PhoneGoogle
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneOwnTheme
 import com.getinfinitary.kit.PhoneReach
 import com.getinfinitary.kit.PhoneSession
 
-private enum class SettingsPage { List, Computer, Appearance, Devices }
+private enum class SettingsPage { List, Computer, Appearance, Integrations, Devices }
 
 /**
  * Settings, the iPhone's `PhoneSettingsSheet` with what this phone does: Your computer (Leave and Forget), Appearance
  * (theme, text size, language) and the version. A page opens over the list and back, Escape or its Back returns to it.
  */
 @Composable
-fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppearance?, frosted: Boolean, onClose: () -> Unit) {
+fun SettingsSheet(home: PhoneHome, session: PhoneSession, google: PhoneGoogle, appearance: PhoneAppearance?, frosted: Boolean, onClose: () -> Unit) {
     val palette = LocalPalette.current
     val mac by session.mac.collectAsState()
     val reach by session.reach.collectAsState()
+    val connections by google.state.collectAsState()
+    val homeUpdates by session.homeUpdates.collectAsState()
+    // The computer's connections are read as Settings opens; one that refuses the read keeps Integrations off the list.
+    LaunchedEffect(reach) { if (reach == PhoneReach.InReach) google.refresh() }
     var page by rememberSaveable { mutableStateOf(SettingsPage.List) }
     val back = { page = SettingsPage.List }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -137,6 +143,15 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
                                         PhoneIcons.palette, "settings-appearance",
                                     ) { page = SettingsPage.Appearance }
                                 }
+                                if (connections.read) {
+                                    SettingsRow(
+                                        PhoneMessages.`phoneSettingsIntegrations`(),
+                                        PhoneMessages.`phoneSettingsGoogleSummary`(
+                                            `account` = connections.row?.let { it.account ?: PhoneMessages.`phoneSettingsGoogleSignedIn`() } ?: PhoneMessages.`phoneSettingsGoogleSignedOut`(),
+                                        ),
+                                        PhoneIcons.plug, "settings-integrations",
+                                    ) { page = SettingsPage.Integrations }
+                                }
                                 if (!session.isSample) SettingsRow(
                                     PhoneMessages.`phoneSettingsDevices`(), PhoneMessages.`phoneSettingsNotifications`(), PhoneIcons.bell, "settings-devices",
                                 ) { page = SettingsPage.Devices }
@@ -148,6 +163,8 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
                                     style = PhoneFonts.callout, color = palette.secondary,
                                     modifier = Modifier.padding(PhoneTheme.space3).testTag("settings-version"),
                                 )
+                                // Infinitary on the computer, its version and update, where the computer answers them.
+                                if (homeUpdates) Box(Modifier.padding(PhoneTheme.space3)) { HomeUpdateControls(session, row = true) }
                             }
                         }
                         SettingsPage.Computer -> {
@@ -161,6 +178,10 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
                         SettingsPage.Appearance -> if (appearance != null) {
                             Heading(PhoneMessages.`phoneSettingsAppearance`())
                             AppearancePage(appearance, mac.name)
+                        }
+                        SettingsPage.Integrations -> {
+                            Heading(PhoneMessages.`phoneSettingsIntegrations`())
+                            Group { Box(Modifier.padding(PhoneTheme.space3)) { GoogleSection(session, google) } }
                         }
                     }
                 }

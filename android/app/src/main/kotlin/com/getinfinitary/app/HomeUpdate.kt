@@ -54,7 +54,6 @@ fun HomeUpdateControls(session: PhoneSession, row: Boolean = false) {
     // computer up to date is the way back to changes.
     val polls = supported && inReach && (update?.underWay == true || access != "full")
 
-    LaunchedEffect(supported && inReach) { if (supported && inReach) runCatching { session.readHomeUpdate() } }
     LaunchedEffect(polls) {
         while (polls) {
             delay(POLL_MS)

@@ -84,9 +84,7 @@ data class PhoneHomeUpdate(
         }
 
         /** The computer answers these requests when its welcome names the change, or it speaks the major that folded it in. */
-        fun supported(protocolVersion: String?, changes: Set<String>): Boolean {
-            val major = protocolVersion?.substringBefore('.')?.toIntOrNull() ?: 0
-            return major >= PhoneContract.homeUpdateFolded || PhoneContract.homeUpdate in changes
-        }
+        fun supported(major: Int, changes: Set<String>): Boolean =
+            major >= PhoneContract.homeUpdateFolded || PhoneContract.homeUpdate in changes
     }
 }

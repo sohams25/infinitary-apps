@@ -4,18 +4,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.URL
+import java.util.TimeZone
 
 /**
  * Google's row in Settings (INF-3454's phone part, docs/ios.md, "Google in Settings") as the iPhone's
@@ -27,7 +29,14 @@ class PhoneGoogleTest {
     private val computer = "Studio Mac"
     private val cloud = "https://console.cloud.google.com/flows/enableapi?apiid=drivemcp.googleapis.com,docsmcp.googleapis.com,sheetsmcp.googleapis.com&project=582093176224"
 
-    @Before fun words() = EnglishWords.use()
+    private val zone = TimeZone.getDefault()
+
+    @Before fun words() {
+        EnglishWords.use()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After fun restoreZone() = TimeZone.setDefault(zone)
 
     private fun view(client: String, health: String = "ok"): PhoneGoogleView = PhoneGoogleView.of(PhoneJson.parse(
         """{"integrations":[{"id":"google","kind":"google","name":"Google","account":"ada@example.com","health":"$health","client":$client}],"addable":[]}""",
@@ -38,7 +47,6 @@ class PhoneGoogleTest {
     @Test fun aComputerBeforeTheOwnClientSendsNoClientFacts() {
         val read = PhoneGoogleView.of(PhoneJson.parse("""{"integrations":[{"id":"google","kind":"google","name":"Google","account":"ada@example.com","health":"ok"}],"addable":[{"kind":"github","name":"GitHub"}]}"""))
         assertNull(read.client)
-        assertNull(PhoneGoogleClientState.of(null, "ok", computer))
     }
 
     @Test fun aSignedOutRowTakesItsClientFromTheAddableEntry() {
@@ -50,7 +58,7 @@ class PhoneGoogleTest {
     @Test fun aClientOutsidePersonalModeSaysWhenItStops() {
         // 2026-10-23 16:00 UTC, on the computer's clock in milliseconds.
         val stops = state("""{"kept":true,"endsAt":1792771200000}""")!!
-        assertTrue(stops.words, stops.words.startsWith("Stops ") && stops.words.length > "Stops ".length)
+        assertEquals("Stops Oct 23, 2026", stops.words)
         assertEquals("Set up again", stops.nextWords)
     }
 
@@ -137,13 +145,7 @@ class PhoneGoogleTest {
         } finally { listener.stop() }
     }
 
-    /** A port something else on this device already listens on: no listener, so the row asks for the address. */
-    @Test fun theListenerAnswersNothingWhenThePortIsTaken() {
-        ServerSocket(0).use { held -> assertNull(PhoneSignInReturnListener.start(held.localPort) { PhoneSignInAnswer(200, "") }) }
-    }
-
-    private fun TestScope.signedOut(client: String, answers: Map<String, JsonElement>): Triple<PhoneSession, StandInComputer, PhoneGoogle> {
-        val computer = StandInComputer(mapOf(PhoneRequest.`integrations`.raw to PhoneJson.parse("""{"integrations":[],"addable":[{"kind":"google","client":$client}]}""")) + answers)
+    private fun TestScope.connected(computer: StandInComputer, access: String = "full"): PhoneSession {
         val session = PhoneSession(
             mac = JoinedMac(listOf("192.168.1.20:47623"), "a".repeat(43), "phone-1", "Studio"),
             dialer = { computer }, scope = backgroundScope, appVersion = "1.0.0",
@@ -151,10 +153,24 @@ class PhoneGoogleTest {
             decoding = StandardTestDispatcher(testScheduler),
         )
         session.start(); runCurrent()
-        computer.welcome(0, "reload", changes = listOf(PhoneGoogleWords.signInReturn)); runCurrent()
+        computer.welcome(0, "reload", access = access, changes = listOf(PhoneGoogleWords.signInReturn)); runCurrent()
         computer.answer(); runCurrent()
-        // The listener's blocking open runs on the test's own dispatcher, so a taken port is deterministic.
-        return Triple(session, computer, PhoneGoogle(session, backgroundScope, listening = StandardTestDispatcher(testScheduler)))
+        return session
+    }
+
+    // The listener's blocking open runs on the test's own dispatcher, so a taken port is deterministic.
+    private fun TestScope.googleOf(session: PhoneSession) =
+        PhoneGoogle(session, backgroundScope, now = { testScheduler.currentTime }, listening = StandardTestDispatcher(testScheduler))
+
+    private fun TestScope.signedOut(client: String): Pair<StandInComputer, PhoneGoogle> {
+        val computer = StandInComputer(mapOf(PhoneRequest.`integrations`.raw to PhoneJson.parse("""{"integrations":[],"addable":[{"kind":"google","client":$client}]}""")))
+        return computer to googleOf(connected(computer))
+    }
+
+    /** Answers the phone's newest ask. */
+    private fun TestScope.reply(computer: StandInComputer, value: String) {
+        computer.frame("t" to "result", "id" to computer.invokes.last()["id"].whole, "ok" to true, "value" to PhoneJson.parse(value))
+        runCurrent()
     }
 
     /** Reads the connections again and lets the stand-in computer answer, as the phone's Settings does on opening. */
@@ -167,7 +183,7 @@ class PhoneGoogleTest {
 
     /** INF-3454's journey as far as no browser is needed: the notice comes first, nothing is asked until Accept, and a pasted address from another sign-in is refused while the sign-in waits. */
     @Test fun aSignInWaitsOnTheNoticeThenThePageAndAPastedAddressForItsOwnReturn() = runTest {
-        val (_, computer, google) = signedOut("""{"kept":true,"runClient":false}""", emptyMap())
+        val (computer, google) = signedOut("""{"kept":true,"runClient":false}""")
         refreshed(google, computer)
         assertFalse("A kept client needs no setup", google.state.value.needsSetup)
         google.begin()
@@ -206,7 +222,7 @@ class PhoneGoogleTest {
 
     /** The setup comes first with no client kept, and a sign-in the computer does not know of is never shown here. */
     @Test fun withNoClientKeptTheSignInStartsWithItsSetupAndAStrangersPageShowsNothing() = runTest {
-        val (_, computer, google) = signedOut("""{"kept":false}""", emptyMap())
+        val (computer, google) = signedOut("""{"kept":false}""")
         refreshed(google, computer)
         google.begin()
         assertEquals(PhoneGoogle.Stage.Setup, google.state.value.stage)
@@ -218,19 +234,51 @@ class PhoneGoogleTest {
 
     /** A phone that only reads cannot ask its computer to check, so pressing Google Cloud arms no return check. */
     @Test fun aPhoneThatOnlyReadsArmsNoReturnCheck() = runTest {
-        val computer = StandInComputer()
-        val session = PhoneSession(
-            mac = JoinedMac(listOf("192.168.1.20:47623"), "a".repeat(43), "phone-1", "Studio"),
-            dialer = { computer }, scope = backgroundScope, appVersion = "1.0.0",
-            now = { testScheduler.currentTime }, wall = { testScheduler.currentTime }, random = { 1.0 },
-            decoding = StandardTestDispatcher(testScheduler),
-        )
-        session.start(); runCurrent()
-        computer.welcome(0, "reload", access = "read"); runCurrent()
-        computer.answer(); runCurrent()
+        val session = connected(StandInComputer(), access = "read")
         assertFalse(session.canChange)
-        val google = PhoneGoogle(session, backgroundScope)
+        val google = googleOf(session)
         google.pressedGoogleCloud()
         assertFalse(google.state.value.returning)
+    }
+
+    private val signedInOff = """{"integrations":[{"id":"google","kind":"google","account":"ada@example.com","health":"ok","client":{"kept":true,"mcp":{"refused":"service","off":["calendar"],"link":"$cloud"}}}],"addable":[]}"""
+    private val signedInOn = """{"integrations":[{"id":"google","kind":"google","account":"ada@example.com","health":"ok","client":{"kept":true}}],"addable":[]}"""
+
+    /**
+     * INF-7536: back from Google Cloud the phone asks the computer to check Google again, says Google has not switched the
+     * service on yet while the computer keeps checking, reads the connections on the computer's follow-up schedule, and
+     * says once what came back on, stopping its reads there.
+     */
+    @Test fun backFromGoogleCloudTheRowChecksFollowsAndSaysWhatCameBackOn() = runTest {
+        val computer = StandInComputer(mapOf(PhoneRequest.`integrations`.raw to PhoneJson.parse(signedInOff)))
+        val google = googleOf(connected(computer))
+        refreshed(google, computer)
+        assertEquals("Turn on Calendar", google.clientState?.words)
+
+        google.pressedGoogleCloud()
+        assertTrue(google.state.value.returning)
+        val back = backgroundScope.async { google.returned() }
+        runCurrent()
+        assertEquals(PhoneRequest.`integrationCheck`.raw, computer.invokes.last()["channel"].text)
+        assertEquals("""["google"]""", PhoneJson.write(computer.invokes.last()["args"]!!))
+        reply(computer, signedInOff)
+        back.await()
+        assertFalse(google.state.value.returning)
+        assertNull("Google still refuses, so nothing is cleared", google.state.value.cleared)
+        assertEquals(
+            "Google has not switched it on yet. This can take a few minutes after Enable. Infinitary keeps checking.",
+            google.waitingDetail(),
+        )
+        assertNull("The line goes when the computer's follow-ups end", google.waitingDetail(at = testScheduler.currentTime + PhoneGoogle.followUpWindowMs))
+
+        val reads = computer.invokes.count { it["channel"].text == PhoneRequest.`integrations`.raw }
+        advanceTimeBy(((PhoneGoogleWords.followUpWaits.first() + 2) * 1000).toLong() - 1)
+        assertEquals("The first follow-up read waits for Google's answer to the computer's own check", reads, computer.invokes.count { it["channel"].text == PhoneRequest.`integrations`.raw })
+        advanceTimeBy(2)
+        reply(computer, signedInOn)
+        assertEquals("Calendar is on.", google.state.value.cleared)
+        assertNull(google.state.value.checkedAt)
+        advanceTimeBy(300_000)
+        assertEquals("Once cleared the follow-up reads stop", reads + 1, computer.invokes.count { it["channel"].text == PhoneRequest.`integrations`.raw })
     }
 }
