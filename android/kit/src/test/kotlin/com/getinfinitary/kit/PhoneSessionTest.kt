@@ -305,7 +305,8 @@ class PhoneSessionTest {
         backgroundScope.launch { h.session.taps.collect { taps += 1 } }
         runCurrent()
 
-        fun send(words: String, ok: Boolean) {
+        // The computer refuses a frame outright, or takes it and answers `{ok: false, text}` (`inf:task:run`'s response).
+        fun send(words: String, answer: Map<String, Any?>) {
             backgroundScope.launch {
                 runCatching {
                     h.session.change(PhoneIntent.Kind.Send(words, null), PhoneRequest.`converse`, listOf(JsonPrimitive(words)), taps = true)
@@ -313,14 +314,15 @@ class PhoneSessionTest {
             }
             runCurrent()
             assertEquals("No tap before the computer answers", 0, taps)
-            val id = computer.invokes.last()["id"].whole
-            if (ok) computer.frame("t" to "result", "id" to id, "ok" to true, "value" to null)
-            else computer.frame("t" to "result", "id" to id, "ok" to false, "error" to mapOf("message" to "Not now."))
+            computer.frame(*(mapOf("t" to "result", "id" to computer.invokes.last()["id"].whole) + answer).toList().toTypedArray())
             runCurrent()
         }
-        send("Count the buoys.", ok = false)
-        assertEquals("A refused message plays no tap", 0, taps)
-        send("Count the buoys.", ok = true)
+        send("Count the buoys.", mapOf("ok" to false, "error" to mapOf("message" to "Not now.")))
+        assertEquals("A refused frame plays no tap", 0, taps)
+        send("Count the buoys.", mapOf("ok" to true, "value" to mapOf("ok" to false, "text" to "This task changed.")))
+        assertEquals("An answer of ok false plays no tap", 0, taps)
+        assertEquals("This task changed.", h.session.changeNotice.value?.words)
+        send("Count the buoys.", mapOf("ok" to true, "value" to mapOf("ok" to true)))
         assertEquals("An accepted message plays one tap", 1, taps)
     }
 

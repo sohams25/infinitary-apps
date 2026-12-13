@@ -32,8 +32,9 @@ internal val LocalHomeShown = compositionLocalOf { true }
 /**
  * Tabs that stay composed once opened, so a switch brings each back as it was left: Tasks' scroll and search, Activity's
  * place and Home's card pages, which a switch would otherwise build again. The tab shown fades in over `--dur-fade`,
- * except the first one, which is simply there; the others are not laid out at all, so they draw nothing, take no touch
- * and are no part of what a screen reader or a test reads.
+ * except the first one, which is simply there. The others are still measured, so Activity can follow its newest line
+ * and Tasks focus its search, but never placed: they draw nothing and take no touch, though a test's node finders still
+ * see them, as `assertIsDisplayed` does not.
  */
 @Composable
 internal fun KeptTabs(selected: PhoneTab, tabs: List<PhoneTab>, modifier: Modifier = Modifier, content: @Composable (PhoneTab) -> Unit) {

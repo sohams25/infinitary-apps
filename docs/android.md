@@ -108,7 +108,7 @@ The app counts its windows' starts and stops (`PhoneOnScreen`), since Android ca
 The bar's strip is Material 3's connected button group: Home, Tasks and Activity, each an icon with its name read aloud.
 On a compact window the strip switches the screen; on a wide one (`PhoneLayout.wide`) Home stays on the right and a sidebar on the left holds Tasks or Activity.
 A tab, once opened, stays as it was left while another shows (`KeptTabs`): Tasks keeps its scroll, search and folds, Activity its place, and Home its card pages, which are never built again for a switch; the tab coming in fades in over `--dur-fade`.
-A card on a hidden Home is not the front card: it is not marked seen and plays no sound.
+A card on a hidden Home is not the front card: it is not marked seen and plays no sound; and an empty stage leaves while Home is hidden, so its crew play no emotes nobody sees and take up their pan and zoom afresh.
 Tasks draws the kit's `PhoneTaskList` sections with their marks, words and wait lines, a search that also reads older closed work from the computer, and the tag row; Backlog and Done fold.
 An urgent, high or low open or active task adds the Mac's priority mark between the status mark and the key (`TaskPriorityMark`, read by `PhoneTaskList.priority` as the Mac's `taskPriorityMarkOf` reads it), and its word ends the row's spoken label.
 The board follows the computer's deltas (`PhoneBoard.applying`) and reads it whole again past a gap; closed rows are read only when Done is opened, a search runs or a closed task's key is pressed.
@@ -171,6 +171,7 @@ A GLES 3.0 pen ports the iPhone's GPU pen and its shaders, and an `android.graph
 The scene asks for its frame rate with `Surface.setFrameRate`, reports its work to an ADPF performance hint session on Android 12 and later, and reads the thermal headroom on Android 11 and later, or the thermal status on Android 10 and on a phone that gives no headroom forecast.
 Home shows the scene under the whole window while no card is on its stage, as the iPhone does; `SceneRenderer` owns the thread, `CrewSceneHost` keeps it for as long as Home lives, and `SceneRendererThreadTest` holds that a stalled main thread never stops it.
 The first second after the surface arrives is never judged late, while the pen builds its programs, and neither is the first frame after the scene rested.
+The scene groups the crew as the computer's Appearance says, as the iPhone's does (`docs/crew-orbits.md`, "Grouping by project"): the phone reads the choice on reach (`inf:settings:crew-grouping:get`) from a computer that lists `crew-grouping` and follows the preferences push, an older computer groups by computer, and each new connection seats the crew afresh.
 As on the iPhone, the first character a person sees after joining greets them, the scene a person's own presses uncover by emptying the stage fidgets once, and every shown character plays the emotes the computer's first mate plays.
 The level it settles at is kept in the app's preferences for the next start and handed to the computer's diagnostics where sharing is on (`docs/sharing.md`).
 

@@ -51,6 +51,9 @@ class StandInComputer(private val served: Map<String, JsonElement> = emptyMap())
                 // An empty board in the shape the computer answers: a board without its seq or projects fails the frame.
                 PhoneRequest.`board`.raw -> PhoneJson.obj("seq" to JsonPrimitive(0), "tasks" to JsonArray(emptyList()), "projects" to JsonArray(emptyList()))
                 PhoneRequest.`firstRun`.raw -> PhoneJson.obj("done" to JsonPrimitive(true))
+                // A message, a start, a stop or a steer is answered as the computer accepts one; null would read as refused.
+                PhoneRequest.`converse`.raw, PhoneRequest.`run`.raw, PhoneRequest.`steer`.raw, PhoneRequest.`interrupt`.raw ->
+                    PhoneJson.obj("ok" to JsonPrimitive(true))
                 else -> JsonNull
             }
             frame("t" to "result", "id" to read["id"].whole, "ok" to true, "value" to value)

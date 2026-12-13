@@ -909,20 +909,24 @@ class PhoneSession(
      * `taps` plays the soft tap once the computer accepted it, as the iPhone does for a footer choice or a reply.
      */
     suspend fun change(kind: PhoneIntent.Kind, channel: PhoneCardRequest, args: List<JsonElement>, restore: (() -> Unit)? = null, taps: Boolean = false): JsonElement =
-        shown(kind, channel.raw, args, restore, taps)
+        shown(kind, channel.raw, args, restore, taps) { value -> value["refusal"].text?.let { throw PhoneError.Refused(it) } }
 
-    /** A message, a start, a stop or a steer shown at the tap, as a card's change is; `taps` is as above. */
+    /**
+     * A message, a start, a stop or a steer shown at the tap, as a card's change is; `taps` is as above. The computer
+     * answers these `{ok, text}` inside a frame it took, so an `ok` of false is a refusal like a refused frame.
+     */
     suspend fun change(kind: PhoneIntent.Kind, channel: PhoneRequest, args: List<JsonElement>, restore: (() -> Unit)? = null, taps: Boolean = false): JsonElement =
-        shown(kind, channel.raw, args, restore, taps)
+        shown(kind, channel.raw, args, restore, taps) { value -> PhoneAnswer.read(value).accepted() }
 
     /** The soft tap for a change the phone read the computer's answer to itself, as the record's moves do. */
     fun tap() { _taps.tryEmit(Unit) }
 
-    private suspend fun shown(kind: PhoneIntent.Kind, channel: String, args: List<JsonElement>, restore: (() -> Unit)?, taps: Boolean): JsonElement {
+    private suspend fun shown(kind: PhoneIntent.Kind, channel: String, args: List<JsonElement>, restore: (() -> Unit)?, taps: Boolean, accepted: (JsonElement) -> Unit): JsonElement {
         val id = ledger.add(kind, wall())
         refold()
         try {
             val value = invoke(channel, changes = true, args)
+            accepted(value)
             ledger.accept(id)
             if (taps) _taps.tryEmit(Unit)
             refold()

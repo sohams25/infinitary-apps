@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -516,6 +518,39 @@ class PhoneScreensTest {
         compose.waitForIdle()
         compose.onNodeWithTag("task-record").assertDoesNotExist()
         compose.onNodeWithTag("task-${task["id"].text}").assertIsDisplayed()
+    }
+
+    /**
+     * Review finding: the list stays placed under a task's record, and Compose hands a touch the top layer leaves
+     * unhandled to the sibling below, so a tap on the record while it reads must never open the row it covers.
+     */
+    @Test fun aTapOnARecordNeverOpensTheRowItCovers() {
+        val board = reading("several projects")["board"]!!
+        val (opened, covered) = board["tasks"].list.filter { it["waitingCardId"].text == null && it["parentId"].text == null }
+            .map { it["id"].text!! }
+        val computer = StandInComputer(mapOf(PhoneRequest.`board`.raw to board))
+        inReach(computer)
+        compose.onNodeWithTag("tab-tasks").performClick()
+        val beneath = compose.onNodeWithTag("task-$covered").fetchSemanticsNode().boundsInRoot.center
+        compose.onNodeWithTag("task-$opened").performClick()
+        compose.onNodeWithTag("task-record").assertIsDisplayed()
+        compose.onRoot().performTouchInput { click(beneath) }
+        compose.waitForIdle()
+        assertTrue("The covered row's record was never read",
+            computer.invokes.none { it["channel"].text == PhoneRequest.`detail`.raw && it["args"].list[0].text == covered })
+    }
+
+    /**
+     * Review finding: Home stays composed under another tab, and a composed crew stage counts its crew as seen
+     * (`CharacterReactions.shown`), so emotes would play on a scene nobody sees; the stage leaves while Tasks shows.
+     */
+    @Test fun theCrewStageLeavesWhileAnotherTabShows() {
+        inReach(StandInComputer(), cards = JsonArray(emptyList()))
+        compose.onNodeWithTag("crew-scene").assertIsDisplayed()
+        compose.onNodeWithTag("tab-tasks").performClick()
+        compose.onNodeWithTag("crew-scene").assertDoesNotExist()
+        compose.onNodeWithTag("tab-home").performClick()
+        compose.onNodeWithTag("crew-scene").assertIsDisplayed()
     }
 
     /**
