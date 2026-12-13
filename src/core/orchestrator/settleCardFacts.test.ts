@@ -995,8 +995,15 @@ describe("a merge card's project files line", () => {
       followups: () => undefined,
     };
     const story = "<h3>Why</h3><p>The intake rule now names the outside request first.</p>";
-    const merge = { id: "merge", label: "Merge", effect: { kind: "merge" as const, after: "close" as const } };
-    const emitted = emittedSettleFacts({ title: "Reword the intake rule", body: story, actions: [merge] }, read);
+    const merge = {
+      id: "merge",
+      label: "Merge",
+      effect: { kind: "merge" as const, after: "close" as const },
+    };
+    const emitted = emittedSettleFacts(
+      { title: "Reword the intake rule", body: story, actions: [merge] },
+      read,
+    );
     const stranded = `<p class="inf-merge-closes" data-merge-closes>${MERGE_CLOSES_WORDS.closes}</p></div>`;
     let card = {
       ...emitted,

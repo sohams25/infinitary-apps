@@ -470,7 +470,9 @@ export function withoutMergeClosesLine(body: string): string {
  * closing tag behind it; a card stored then loses them on its next refresh.
  */
 export function withoutStrandedMergeLines(rest: string): string {
-  const lines = Object.values(MERGE_CLOSES_WORDS).map((words) => `${mergeClosesMarkup(words)}</div>`);
+  const lines = Object.values(MERGE_CLOSES_WORDS).map(
+    (words) => `${mergeClosesMarkup(words)}</div>`,
+  );
   let next = rest;
   for (;;) {
     const line = lines.find((each) => next.startsWith(each));
