@@ -156,16 +156,17 @@ fun rememberPhotoPicker(photos: MutableList<PhonePhoto>, sets: Boolean, failed: 
     val scope = rememberCoroutineScope()
     val reading = remember { mutableStateOf(false) }
     val say = rememberUpdatedState(problem)
-    val add: suspend (List<Uri>) -> Unit = { picked ->
+    // The picker outlives this composition, so it adds through the newest box and limits, never the first ones.
+    val add = rememberUpdatedState<suspend (List<Uri>) -> Unit> { picked ->
         reading.value = true
         try { say.value(addPickedPhotos(context.contentResolver, picked, { photos }, { photos.add(it) }, sets, failed)) } finally { reading.value = false }
     }
     val launcher = rememberLauncherForActivityResult(
         PhonePictureBudget.selectionLimit(photos.map { it.data.size }, sets)
             ?.let { ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, it)) } ?: ActivityResultContracts.PickMultipleVisualMedia(),
-    ) { picked -> if (picked.isNotEmpty()) scope.launch { add(picked) } }
+    ) { picked -> if (picked.isNotEmpty()) scope.launch { add.value(picked) } }
     return remember(launcher, reading) {
-        PhotoPicker({ launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { add(it) }, reading)
+        PhotoPicker({ launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { add.value(it) }, reading)
     }
 }
 
