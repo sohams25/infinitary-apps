@@ -329,7 +329,7 @@ class PhoneSecrets(
         val ready = try { vaulted { vault.signer(own) } } catch (found: DamagedApproval) {
             // The Keystore dropped the key: the person sets approvals up again, which is the one choice that replaces it.
             _state.update { it.copy(key = null, damage = found.damage) }
-            throw PhoneError.Refused(PhoneMessages.`phoneApprovalUnusable`())
+            throw PhoneError.Refused(PhoneMessages.`phoneApprovalDamaged`())
         }
         val authorized = confirm.confirm(ready, reason)
         // The signature itself waits on secure hardware, so it leaves the main thread the prompt returned on.

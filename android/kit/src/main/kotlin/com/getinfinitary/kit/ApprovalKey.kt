@@ -23,7 +23,7 @@ data class ApprovalKey(
             val spki = runCatching { Base64.getDecoder().decode(publicKey) }.getOrNull() ?: return null
             val digest = MessageDigest.getInstance("SHA-256").digest(spki)
             val value = digest.take(4).fold(0L) { total, byte -> (total shl 8) or (byte.toLong() and 0xFF) } % 100_000_000L
-            val digits = "%08d".format(value)
+            val digits = value.toString().padStart(8, '0')
             return "${digits.take(4)} ${digits.takeLast(4)}"
         }
     }

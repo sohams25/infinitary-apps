@@ -25,6 +25,7 @@ import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
+import java.util.Locale
 
 /**
  * Secrets approvals on the phone (docs/secrets.md, "Remote decisions"): what an approval signs and what the computer
@@ -53,8 +54,17 @@ class PhoneSecretsTest {
     }
 
     @Test
-    fun theCodeTheFixtureKeyShowsIsTheOneTheComputerShows() {
-        assertEquals(fixture["code"].text, ApprovalKey.codeOf(fixture["key"].text!!))
+    fun theCodeTheFixtureKeyShowsIsTheOneTheComputerShowsInEveryLanguage() {
+        val earlier = Locale.getDefault()
+        try {
+            // Arabic with its own digits, as an Arabic-language phone writes numbers: the code keeps the computer's 0-9.
+            for (language in listOf("en", "ar-u-nu-arab")) {
+                Locale.setDefault(Locale.forLanguageTag(language))
+                assertEquals(language, fixture["code"].text, ApprovalKey.codeOf(fixture["key"].text!!))
+            }
+        } finally {
+            Locale.setDefault(earlier)
+        }
     }
 
     /** A real P-256 key on the JVM in the Keystore's place; the phone's own vault needs Android's Keystore. */
@@ -76,7 +86,10 @@ class PhoneSecretsTest {
             if (!damaged || damage.device != device) throw PhoneError.Refused(PhoneMessages.`phoneApprovalChanged`())
             damaged = false; device = "NEW-DEVICE"; return fresh().also { pair = it }.let(::key)
         }
-        override fun signer(key: ApprovalKey): Signature = Signature.getInstance(SIGNATURE).apply { initSign(pair!!.private) }
+        override fun signer(key: ApprovalKey): Signature {
+            if (damaged) throw DamagedApproval(Damage(device))
+            return Signature.getInstance(SIGNATURE).apply { initSign(pair!!.private) }
+        }
     }
 
     /** The computer's side as `SecretsSettings.approvals`, `enroll` and `decide` answer it, over the fixture's challenge. */
@@ -202,6 +215,24 @@ class PhoneSecretsTest {
         } catch (error: PhoneError) {
             assertEquals(PhoneMessages.`phoneApprovalNotConfirmed`(), error.message)
         }
+        assertEquals(before, home.sent.size)
+    }
+
+    @Test
+    fun aKeyTheKeystoreDroppedBeforeAnAllowSendsNothingAndSaysToSetUpAgain() = runBlocking {
+        val home = Home()
+        val vault = JvmVault()
+        val phone = enrolled(home, vault)
+        vault.damaged = true
+        val before = home.sent.size
+        try {
+            phone.allow(phone.use("card-use")!!) { signature, _ -> signature }
+            fail("an Allow with a dropped key must not go")
+        } catch (error: PhoneError) {
+            // The words name the one control Settings then shows.
+            assertEquals(PhoneMessages.`phoneApprovalDamaged`(), error.message)
+        }
+        assertEquals(Standing.Damaged, phone.state.value.standing)
         assertEquals(before, home.sent.size)
     }
 
