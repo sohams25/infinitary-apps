@@ -56,6 +56,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +68,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.getinfinitary.kit.PhoneAnswer
 import com.getinfinitary.kit.PhoneBoard
@@ -94,11 +97,13 @@ private const val SEARCH_MOST = 200
  * project focus, with a search that also finds older closed work and a tag row. Backlog and Done fold; the rest always
  * show their rows. A row's press follows the Mac's order (`PhoneBoard.opening`): a card on Home, or the task's record.
  * A long press, or the context-menu key, offers Open record and Pin. Ctrl+Shift+F opens the search from anywhere.
+ * `topRows` hears the height of the rows above the list, the search's or its button's, which the new-card pill sits under.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TasksPane(session: PhoneSession, focus: ProjectFocus, findAsked: Int, openTask: (String) -> Unit, modifier: Modifier) {
+fun TasksPane(session: PhoneSession, focus: ProjectFocus, findAsked: Int, openTask: (String) -> Unit, modifier: Modifier, topRows: (Dp) -> Unit = {}) {
     val palette = LocalPalette.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val board by session.taskBoard.collectAsState()
     val cards by session.cards.collectAsState()
@@ -233,38 +238,40 @@ fun TasksPane(session: PhoneSession, focus: ProjectFocus, findAsked: Int, openTa
     }
 
     Column(modifier.testTag("tasks-pane")) {
-        if (searchOpen) {
-            SearchField(query, { query = it }, searchFocus, ::closeSearch)
-            if (list.tagChips.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PhoneTheme.space4, vertical = 4.dp)
-                        .testTag("tag-row"),
-                    horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
-                ) {
-                    for (chip in list.tagChips) {
-                        val pressed = chip.id == list.tag
-                        Row(
-                            Modifier.clip(CircleShape).background(if (pressed) palette.raised else Color.Transparent)
-                                .border(1.dp, palette.line, CircleShape)
-                                .clickable(role = Role.Tab) { tag = chip.id }.semantics { selected = pressed }
-                                .heightIn(min = 32.dp).padding(horizontal = PhoneTheme.space3, vertical = 6.dp).testTag("tag-chip-${chip.handle}"),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(chip.name, style = PhoneFonts.mono, color = if (pressed) palette.text else palette.secondary)
-                            chip.count?.let { Text(it.toString(), style = PhoneFonts.mono, color = palette.muted) }
+        Column(Modifier.fillMaxWidth().onSizeChanged { topRows(with(density) { it.height.toDp() }) }) {
+            if (searchOpen) {
+                SearchField(query, { query = it }, searchFocus, ::closeSearch)
+                if (list.tagChips.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PhoneTheme.space4, vertical = 4.dp)
+                            .testTag("tag-row"),
+                        horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
+                    ) {
+                        for (chip in list.tagChips) {
+                            val pressed = chip.id == list.tag
+                            Row(
+                                Modifier.clip(CircleShape).background(if (pressed) palette.raised else Color.Transparent)
+                                    .border(1.dp, palette.line, CircleShape)
+                                    .clickable(role = Role.Tab) { tag = chip.id }.semantics { selected = pressed }
+                                    .heightIn(min = 32.dp).padding(horizontal = PhoneTheme.space3, vertical = 6.dp).testTag("tag-chip-${chip.handle}"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(chip.name, style = PhoneFonts.mono, color = if (pressed) palette.text else palette.secondary)
+                                chip.count?.let { Text(it.toString(), style = PhoneFonts.mono, color = palette.muted) }
+                            }
                         }
                     }
                 }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(horizontal = PhoneTheme.space2), horizontalArrangement = Arrangement.End) {
+                    IconButton(
+                        onClick = { searchOpen = true },
+                        modifier = Modifier.size(44.dp).testTag("tasks-search-open").semantics { contentDescription = PhoneMessages.`phoneTasksFind`() },
+                    ) { Icon(PhoneIcons.search, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp)) }
+                }
             }
-        } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = PhoneTheme.space2), horizontalArrangement = Arrangement.End) {
-                IconButton(
-                    onClick = { searchOpen = true },
-                    modifier = Modifier.size(44.dp).testTag("tasks-search-open").semantics { contentDescription = PhoneMessages.`phoneTasksFind`() },
-                ) { Icon(PhoneIcons.search, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp)) }
-            }
+            problem?.let { Text(it, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.padding(horizontal = PhoneTheme.space4)) }
         }
-        problem?.let { Text(it, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.padding(horizontal = PhoneTheme.space4)) }
 
         if (list.isEmpty) {
             Box(Modifier.fillMaxWidth().padding(PhoneTheme.space5), contentAlignment = Alignment.Center) {

@@ -712,6 +712,42 @@ class PhoneScreensTest {
     }
 
     /**
+     * The new-card pill sits under Tasks' own top rows: with the search closed a long title leaves the search button
+     * reachable, and with it open the field, the words searched for and the tag row under it stay uncovered while the
+     * pill moves below them. One project with tags gives the search its tag row.
+     */
+    @Test fun aNewCardsNoticeLeavesTheTasksSearchUncovered() {
+        val read = projectFocus["cards"].list.filter { it["id"].text == "card-1" || it["id"].text == "card-fm" }
+        val arrived = JsonObject(projectFocus["cards"].list.single { it["id"].text == "card-5" }.jsonObject +
+            ("title" to JsonPrimitive("Relight the lamp on the far harbour wall before the evening tide")))
+        val board = projectFocus["board"]!!.jsonObject
+        val lamp = PhoneJson.obj("id" to JsonPrimitive("t-lamp"), "name" to JsonPrimitive("lamp"))
+        val projects = board["projects"].list.map { project ->
+            if (project["id"].text == "p-har") JsonObject(project.jsonObject + ("tags" to JsonArray(listOf(lamp)))) else project
+        }
+        val tagged = JsonObject(board + ("projects" to JsonArray(projects)))
+        val computer = StandInComputer(mapOf(PhoneRequest.`board`.raw to tagged, PhoneRequest.`notifications`.raw to JsonPrimitive(true)))
+        inReach(computer, cards = JsonArray(read))
+        compose.onNodeWithTag("tab-tasks").performClick()
+        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(read + arrived))
+        until { computer.answer(); compose.onAllNodesWithTag("phone-notice").fetchSemanticsNodes().isNotEmpty() }
+        fun pill() = compose.onNodeWithTag("phone-notice").fetchSemanticsNode().boundsInRoot
+        picture("tasks-new-card-notice-search-closed")
+        val button = compose.onNodeWithTag("tasks-search-open").fetchSemanticsNode().boundsInRoot
+        assertTrue("The pill sits under the search button's row", pill().top >= button.bottom)
+        compose.onNodeWithTag("tasks-search-open").performClick()
+
+        compose.onNodeWithTag("tasks-search").performTextInput("lamp")
+        until { computer.answer(); compose.onAllNodesWithTag("tasks-search").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tasks-search").assertTextContains("lamp")
+        // The close button is the field's tallest part, so its foot is where the field's box ends.
+        val field = listOf("tasks-search", "tasks-search-close").maxOf { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.bottom }
+        assertTrue("The pill moves under the open search field", pill().top >= field)
+        assertTrue("The pill moves under the search's tag row", pill().top >= compose.onNodeWithTag("tag-row").fetchSemanticsNode().boundsInRoot.bottom)
+        picture("tasks-new-card-notice-search-open")
+    }
+
+    /**
      * The scene lights the project in focus and dims the rest, as the iPhone's does (docs/android.md, "The project filter
      * ... lights that project's crew"); with All projects it lights everyone.
      */

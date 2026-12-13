@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-notice-under-tasks-search",
+      "reason": "Keeps the Android app's new-card notice under the Tasks search field and its search button; no Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}
