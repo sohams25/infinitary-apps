@@ -140,9 +140,6 @@ fun SettingsSheet(
                             Spacer(Modifier.width(PhoneTheme.space2))
                             Text(PhoneMessages.`phoneSettingsBack`(), style = PhoneFonts.callout, color = palette.accent)
                         }
-                        SettingsRow(
-                            PhoneMessages.`phoneSettingsDevices`(), deviceName(LocalContext.current), PhoneIcons.phone, "settings-devices",
-                        ) { page = SettingsPage.Devices }
                     }
                     when (shown) {
                         SettingsPage.List -> {
