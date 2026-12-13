@@ -6,12 +6,15 @@ import android.provider.Settings
 import com.getinfinitary.app.scene.CharacterReactions
 import com.getinfinitary.kit.JoinLink
 import com.getinfinitary.kit.JoinedMac
+import com.getinfinitary.kit.PhoneGlanceLink
 import com.getinfinitary.kit.PhoneError
+import com.getinfinitary.kit.PhoneGoogle
 import com.getinfinitary.kit.PhoneKeptMacs
 import com.getinfinitary.kit.PhoneKeptMacsFiles
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneOnScreen
 import com.getinfinitary.kit.PhoneSession
+import com.getinfinitary.kit.PhoneSettings
 import com.getinfinitary.kit.PhoneTrustedHomesFile
 import com.getinfinitary.kit.PinnedDialer
 import com.getinfinitary.kit.PinnedTransport
@@ -20,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,11 +79,15 @@ class PhoneHome(
     private val _problem = MutableStateFlow<String?>(null)
     /** Why the last join or link failed, in the words the joining screen shows. */
     val problem: StateFlow<String?> = _problem.asStateFlow()
+    private val _opening = MutableStateFlow<PhoneGlanceLink?>(null)
+    /** The place a widget's tap opens, until the workspace takes it (`taken`). */
+    val opening: StateFlow<PhoneGlanceLink?> = _opening.asStateFlow()
 
     /** Whether the person was asked about notifications: Settings then says Off, not Turn on, once they said no. */
     val notificationsAsked: Boolean get() = askedNotifications()
 
     private val sessions = mutableMapOf<String, PhoneSession>()
+    private val sessionSettings = mutableMapOf<PhoneSession, SessionSettings>()
     private val hearing = mutableMapOf<String, Job>()
     private var sample: PhoneSession? = null
     private var listening = false
@@ -101,7 +110,7 @@ class PhoneHome(
     private fun reconcile() {
         val shown = _kept.value.shown
         val wanted = (if (listening) _kept.value.all else listOfNotNull(shown)).map { it.pin }.toSet()
-        for (pin in sessions.keys - wanted) { sessions.remove(pin)?.stop(); hearing.remove(pin)?.cancel() }
+        for (pin in sessions.keys - wanted) { sessions.remove(pin)?.let(::stop); hearing.remove(pin)?.cancel() }
         val opened = _kept.value.all.filter { it.pin in wanted && it.pin !in sessions }.map { mac -> mac.pin.also { sessions[it] = open(mac) } }
         // A session already connected keeps its connection: only a new one, and the one shown, start.
         for ((pin, session) in sessions) {
@@ -131,6 +140,18 @@ class PhoneHome(
             }
         }
         return session
+    }
+
+    /**
+     * What Settings keeps for [session], made when Settings first asks and kept beside the session until it stops, as the
+     * iPhone's model keeps them: a window made again, by a rotation or a theme change, finds a sign-in still waiting on the
+     * browser with its listener open.
+     */
+    fun settings(session: PhoneSession): SessionSettings = sessionSettings.getOrPut(session) { SessionSettings(context, session, scope) }
+
+    private fun stop(session: PhoneSession) {
+        session.stop()
+        sessionSettings.remove(session)?.stop()
     }
 
     /**
@@ -193,7 +214,7 @@ class PhoneHome(
     /** Leaving returns to the first screen; the sample's answers and messages go with it. */
     fun leaveSample() {
         val session = sample ?: return
-        session.stop()
+        stop(session)
         sample = null
         reconcile()
     }
@@ -243,7 +264,7 @@ class PhoneHome(
     /** A computer joined: it shows, the one shown before stays kept, and a computer joined again takes the place of its old record. */
     suspend fun joined(mac: JoinedMac) {
         if (!change { it.joined(mac) }) { _problem.value = PhoneMessages.`phoneModelShowFailed`(); return }
-        sessions.remove(mac.pin)?.stop()
+        sessions.remove(mac.pin)?.let(::stop)
         hearing.remove(mac.pin)?.cancel()
         _adding.value = false
         removedLast = false
@@ -312,7 +333,7 @@ class PhoneHome(
 
     private suspend fun drop(mac: JoinedMac): Boolean {
         if (!change { it.forget(mac.pin) }) return false
-        sessions.remove(mac.pin)?.stop()
+        sessions.remove(mac.pin)?.let(::stop)
         hearing.remove(mac.pin)?.cancel()
         notices.clear(mac.pin)
         reconcile()
@@ -341,6 +362,26 @@ class PhoneHome(
         scope.launch { if (showing(pin)) sessions[pin]?.show(cardId) }
     }
 
+    /**
+     * A tap on the widget (docs/android.md, "The Home Screen widget"). A card or a working task shows its computer first,
+     * as a notification's tap does, and opens in the workspace; one of a computer no longer kept, the message box and
+     * anywhere else open Home. With no kept computer shown there is no workspace to open anything in.
+     */
+    fun tapped(link: PhoneGlanceLink): Job? {
+        if (sample != null || _kept.value.shown == null) return null
+        return scope.launch {
+            val place = when (link) {
+                is PhoneGlanceLink.Card -> link.takeIf { showing(it.computer) }
+                is PhoneGlanceLink.Task -> link.takeIf { showing(it.computer) }
+                else -> link
+            }
+            _opening.value = place ?: PhoneGlanceLink.Home
+        }
+    }
+
+    /** The workspace took the place `tapped` set. */
+    fun taken() { _opening.value = null }
+
     /** The name the computer lists this phone by: the phone's own name, or its model. */
     private fun deviceName(): String =
         Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }?.take(64)
@@ -348,5 +389,20 @@ class PhoneHome(
 
     companion object {
         const val ASKED_NOTIFICATIONS = "askedNotifications"
+    }
+}
+
+/** Google's row and the computer's own Settings pages for one session (`PhoneHome.settings`). */
+class SessionSettings(context: Context, session: PhoneSession, home: CoroutineScope) {
+    private val scope = CoroutineScope(home.coroutineContext + SupervisorJob(home.coroutineContext[Job]))
+    private val script = PhoneSettingsScript(context)
+    val google = PhoneGoogle(session, scope)
+    val pages = PhoneSettings(session, script)
+
+    /** The session stopped: the sign-in's listener lets go of its port, its follow-ups stop, and the script's WebView goes. */
+    fun stop() {
+        google.stop()
+        scope.cancel()
+        script.close()
     }
 }

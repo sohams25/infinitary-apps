@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -111,6 +113,12 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
         }
     }
 
+    val field = remember { FocusRequester() }
+    var typing by draft.typing
+    LaunchedEffect(typing) {
+        if (typing) { runCatching { field.requestFocus() }; typing = false }
+    }
+
     val canChange = changesOff == null
     // A read-only computer that hears messages takes plain words alone, so photos held from before hold Send until they
     // are removed rather than being dropped unsent; one that does not hear messages takes nothing from this box.
@@ -172,7 +180,7 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
                         value = text, onValueChange = { text = it; problem = null },
                         textStyle = PhoneFonts.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
                         maxLines = 6,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag("message-input").onPreviewKeyEvent { event ->
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).focusRequester(field).testTag("message-input").onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)) {
                                 send(); true
                             } else false
@@ -192,6 +200,8 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
             else -> changesOff
         }
         line?.let { Text(it, style = PhoneFonts.caption, color = if (problem != null) palette.warning else palette.secondary, modifier = Modifier.testTag("message-line")) }
+        // Between versions, or while it moves, the computer's own update, with Update.
+        HomeUpdateControls(session)
     }
 }
 
@@ -262,6 +272,9 @@ private fun Round(round: PhoneLastRound, tag: String, modifier: Modifier, workin
  */
 class MessageDraft(val text: MutableState<String>) {
     val photos = mutableStateListOf<PhonePhoto>()
+
+    /** A tap on the widget's message box asks the box to take focus and open the keyboard, once it shows. */
+    val typing = mutableStateOf(false)
 }
 
 @Composable

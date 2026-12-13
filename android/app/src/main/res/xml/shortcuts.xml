@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's long-press shortcuts: the iPhone's three Shortcuts actions (docs/android.md, "Shortcuts"). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="message"
+        android:icon="@drawable/ic_shortcut_message"
+        android:shortcutShortLabel="@string/phoneShortcutMessageTitle"
+        android:shortcutLongLabel="@string/phoneShortcutMessageTitle">
+        <intent
+            android:action="com.getinfinitary.app.MESSAGE"
+            android:targetPackage="com.getinfinitary.app"
+            android:targetClass="com.getinfinitary.app.ShortcutActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="check"
+        android:icon="@drawable/ic_shortcut_check"
+        android:shortcutShortLabel="@string/phoneShortcutCheckTitle"
+        android:shortcutLongLabel="@string/phoneShortcutCheckTitle">
+        <intent
+            android:action="com.getinfinitary.app.CHECK"
+            android:targetPackage="com.getinfinitary.app"
+            android:targetClass="com.getinfinitary.app.ShortcutActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open"
+        android:icon="@drawable/ic_shortcut_open"
+        android:shortcutShortLabel="@string/phoneShortcutOpenTitle"
+        android:shortcutLongLabel="@string/phoneShortcutOpenTitle">
+        <intent
+            android:action="com.getinfinitary.app.OPEN"
+            android:targetPackage="com.getinfinitary.app"
+            android:targetClass="com.getinfinitary.app.ShortcutActivity" />
+    </shortcut>
+</shortcuts>

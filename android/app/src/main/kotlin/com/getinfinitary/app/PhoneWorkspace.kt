@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.getinfinitary.kit.PhoneGlanceLink
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneNotice
 import com.getinfinitary.kit.PhoneOwnThemes
@@ -204,6 +205,18 @@ fun PhoneWorkspace(
     // A card shown from a row or a line, or from the computer, is on Home: a compact window turns to it.
     val shownCard by session.shownCard.collectAsState()
     LaunchedEffect(shownCard) { if (shownCard != null) tab = PhoneTab.Home }
+    // A tap on the widget: a card opens on Home as a notification's tap opens it, a working task's record in Tasks, the
+    // message box ready to type on Home.
+    val opening by home.opening.collectAsState()
+    LaunchedEffect(opening) {
+        when (val link = opening ?: return@LaunchedEffect) {
+            is PhoneGlanceLink.Card -> { focus.letThrough(link.id); session.show(link.id) }
+            is PhoneGlanceLink.Task -> { tab = PhoneTab.Tasks; rail = PhoneTab.Tasks; record = link.id }
+            PhoneGlanceLink.Message -> { tab = PhoneTab.Home; draft.typing.value = true }
+            PhoneGlanceLink.Home -> tab = PhoneTab.Home
+        }
+        home.taken()
+    }
     fun find() {
         record = null
         tab = PhoneTab.Tasks; rail = PhoneTab.Tasks

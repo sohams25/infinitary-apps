@@ -177,6 +177,12 @@ abstract class JoinedJourney {
         waitFor("the Your computer page to show $computer") { exists(hasTestTag("computer-row") and hasAnyDescendant(hasText(computer))) }
     }
 
+    /**
+     * The phone's own Back key, which goes to the window that has focus: press it only after a press inside the window it
+     * should go back in, such as a Settings page's own row.
+     */
+    protected fun back() { device.pressBack(); compose.waitForIdle() }
+
     protected fun tap(tag: String) {
         waitFor("$tag to show") { exists(hasTestTag(tag)) }
         compose.onNodeWithTag(tag, useUnmergedTree = true).apply { runCatching { performScrollTo() } }.performClick()

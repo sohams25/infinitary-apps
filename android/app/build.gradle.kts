@@ -111,6 +111,7 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.haze)
     implementation(libs.haze.blur)
+    implementation(libs.glance.appwidget)
     // Installs the Baseline Profile on phones whose store did not, so the scene and Home start compiled.
     implementation(libs.profileinstaller)
     baselineProfile(project(":benchmark"))
@@ -123,6 +124,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.glance.appwidget.testing)
     // The empty activity Robolectric draws a picture's composable in.
     debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.test.runner)

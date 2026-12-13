@@ -179,12 +179,98 @@ On a computer that lets the phone only read, the box sends plain words to a home
 Pressing the rounds opens the Conversation sheet: Everything reads the computer's pages of 30 rounds oldest first, with day and time marks, and Cards lists the cards waiting on the captain and those they answered.
 A computer from before the Conversation answers no read, so the last turn stands in and the sheet says so.
 
+### The Home Screen widget
+
+The widget shows, at a glance, what Home shows: how many tasks wait on the captain and the newest of their cards, and how many crew work now and which (`docs/ios.md`, "The Home Screen widget").
+It is built in Jetpack Glance and comes in a small, a medium and a large size, drawn in the phone's own look.
+It draws a record the app writes; it holds no connection and changes nothing, so every tap opens the app.
+The widget and the shortcuts below are ported from the community Android app by Leonardo Diego (upstream pull request #421).
+
+The record (`PhoneGlance`, in the kit, version 1) holds only what Home already shows: the computer shown, by pin and name; when its facts were true; the waiting and working totals of `PhoneProjectFocus.pills`, every project on that computer whatever the phone's project focus, so they match the Filter's All projects; how many cards of Home's stage still wait, from which the widget counts "+N more", with minimized, answered and author-ended cards left out; up to four of those cards in Home's order, each with its id, task, key, title, what it asks and its project; up to three tasks of crew working now, the ones the working total counts (`PhoneProjectFocus.light`), the most recently written first; and the app's colors in each base.
+Times are in milliseconds, as the computer's are.
+`GlanceStore` keeps the record in `glance.json` in the app's no-backup folder, since it holds card titles; a record that cannot be read, or is of another version, draws as none.
+
+`GlanceWriter`, which `PhoneApp` starts with the process, watches the screen: while a joined computer shows and its board is read (never the sample, which writes nothing), each change of what the record holds writes it and draws the widget again (`GlanceWidget().updateAll`), and the app leaving the screen writes it once more.
+Each write is stamped with the last time the computer was heard, never later than the write, so facts kept while the computer is out of reach never read as true just now.
+Leaving or forgetting the computer, showing none at launch and the computer removing the phone write a record that names no computer, and the widget then says to open Infinitary and join a computer.
+On its own Android draws the widget again about every 30 minutes (`updatePeriodMillis`, the least it allows), and its time follows the app's rule: the time of day, with the month and day in front when it is not today (`PhoneFormats.since`).
+
+Each tap opens an `infinitary://open` link that carries ids only (`PhoneGlanceLink`), which `MainActivity` reads beside `infinitary://join`: `card/<id>?computer=<pin>` opens that card on Home as a new-card notice's tap does, letting it through the project focus; `task/<id>?computer=<pin>` opens that working task's record in Tasks; `message` opens Home with the message box focused and the keyboard open; and `home` opens Home.
+A card or task link of a computer other than the one shown opens Home instead.
+The small widget is one tap target, its first waiting card or Home; the medium and large widgets link each row, and the large one carries the message box, which only opens Home ready to type.
+With no card waiting, the widget shows the first mate in its settled pose, still, with an ember dot for each working task beside it, up to six.
+Glance has no canvas, so the app draws that pose as a picture (`firstMate`), the iPhone's tesseract and its dots.
+
+The widget differs from the iPhone's where Android does:
+
+- The iPhone's second slot, written from the computer's pushes while the app is closed, has no Android form yet: the widget shows what the app last wrote, and says when its facts were true, until the app is open again.
+- Glance draws the system's sans serif and monospace faces, not Space Grotesk and JetBrains Mono, and has no styled spans, so a card's key leads its title in one line.
+- Card titles are never marked private; the widget is for the Home screen only (`widgetCategory`), so they are not drawn on a lock screen.
+- Android's widget picker shows no sample card before the phone joins a computer.
+
+`PhoneGlanceTest` covers the record's shape and version, its limits, what it holds of a recorded board and in what order, and the links; `GlanceWriterTest` covers what the app writes and when, `GlanceWidgetTest` what each size draws and where each tap leads, and `GlanceOpeningTest` where a link of another computer goes.
+
+### Shortcuts
+
+Android offers the three actions as launcher shortcuts, which the app's icon shows on a long press: Message your first mate, Check what's waiting and Open a waiting card (`shortcuts.xml`; `docs/ios.md`, "Shortcuts").
+None answers a card, merges or changes work.
+Each is `ShortcutActivity`, a small dialog over whatever the person was doing, so the app itself does not open, except for Open a waiting card, which opens Infinitary on the card.
+The dialog counts as one of the app's windows (`PhoneOnScreen`), so the phone's own connection starts for it when the app is not in front and stays the short while a trip away keeps it.
+The iPhone's Siri phrases, its Shortcuts parameters and its Face ID or passcode ask have no Android form: a launcher shortcut runs from the unlocked phone.
+
+- Message your first mate takes one text and sends it over the phone's own pinned connection, waiting up to 15 seconds (`PhoneShortcut.SEND_LIMIT_MS`) for the computer to be in reach and to answer.
+  It says Sent only after the computer accepted; when the computer stays out of reach, or the send fails before it leaves, it says nothing was sent; when the answer is lost after the message left, or comes after the limit, it says the message may not have arrived and to check before sending again.
+  It never queues or retries, and it runs in the session's own scope, so past the limit the session still settles what it showed.
+- Check what's waiting says how many tasks wait and work on the computer shown, names the waiting cards the record keeps and counts the rest.
+  It tries the computer for up to 8 seconds (`PhoneShortcut.CHECK_LIMIT_MS`) until every first read has answered and no catch-up is being read (`PhoneSession.readsCurrent`), then answers from those fresh facts; otherwise it answers from the record, saying the computer is out of reach and the time its facts were true.
+- Open a waiting card opens Infinitary on the only waiting card in the record, or on one picked from the record's cards, through the widget's card link; with no card waiting it opens Home and says so.
+
+With no computer joined, or only the sample, each action says to open Infinitary and join a computer, as the widget does.
+`PhoneShortcutTest` covers what Check what's waiting says, live and from the record, and what each end of a send says, against a stand-in computer: a send the computer accepts arriving once, a lost answer saying to check and never sending again, and a send while the computer is out of reach giving up at the limit with nothing arriving afterwards.
+
 ### Settings
 
 Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, and the app's version.
 A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
 Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
+Integrations shows once the computer has answered its connections, so a computer that refuses the read keeps it off the list.
+General shows the app's version and, where the computer answers its own update, the update's row ("Updating the computer").
+
+### Settings pages in the computer's words
+
+Projects, Intelligence, Runbooks, Usage and Automation in Settings are the computer's own pages, as on the iPhone (`docs/ios.md`, "Settings pages in the computer's words"), listed between Appearance and Integrations in the iPhone's order.
+`PhoneSettings` asks what the computer's own Settings asks, through the same `PhoneRequest` entries, and hands the answers as they came to `SettingsWords.generated.js`, the script `scripts/generate-phone-settings.ts` bundles from the computer's own row rules and words; the kit decodes each page it answers into the iPhone's page shapes (`PhoneSettingsWords.kt`).
+`PhoneSettingsScript` runs that script in a WebView that loads no page and reaches no network, made with the first page asked and destroyed when the session ends, and sets its language to the catalog language the app's resources speak, matched by language and script, so Taiwan's Chinese reads `zh-Hant`.
+Settings reads every page as it opens and lists a page only once all five were asked; a page the computer refuses stays off the list, a page the script cannot build keeps the one it last drew, and out of reach each keeps its last reading.
+The open page reads again when the computer comes into reach and once a burst of the computer's Settings news settles (`PhoneSession.settingsRevision`); Intelligence also reads every ten seconds, Automation every thirty, and Usage as the work moves on.
+The phone names `automation-several-times` and `project-file-rules` in its hello, since the script draws rules with further times and rules from a project's files, and asks a rule's dates from its own next run where the computer lists `automation-preview-rule`.
+What a page changes goes through the computer's own actions: a runbook's switch, Pause, Resume, Apply, Pause all, a draft's Turn on after the computer's review, and a project's standing choices (`inf:repos:configure`); on a phone the computer lets only read, every switch and button is off, and signing in, making, changing and deleting stay on the computer.
+A rule, its review and a project open over their section, and Back, Escape and the system's back close one page at a time; every row, pill, switch and button is reached with Tab and pressed with Enter or Space, and the arrow keys step a focused set of pills.
+The pages carry the iPhone's accessibility ids as test tags (`settings-projects`, `usage-period`, `runbook-<id>`, `automation-rule-<id>`, `review-turn-on`, `settings-page-name` and the rest), and the `settings-pages` journey (`SettingsPagesJourney`) drives each page against a test home started with Settings data, as `PhoneJourney+SettingsPages.swift` does.
+`PhoneSettingsTest` holds the reads, inputs and changes against a stand-in computer, `PhoneSettingsScriptTest` the language and answers the script is handed and gives, and `ComputerPagesTest` Back's one page at a time.
+
+### Google in Settings
+
+Integrations holds Google's row, as the iPhone's does (`docs/ios.md`, "Google in Settings"): who is signed in, the computer's one next step for the person's own Google client (set up again, the Google Cloud pages that mark it for agents or turn services on, sign in again for Drive), and Sign in or out.
+The sign-in and Google's keys stay on the computer, which Settings reads through `inf:integrations:list` as it opens.
+Google's row and the Settings pages above are ported from the community Android app by Leonardo Diego (upstream pull request #421).
+`PhoneGoogle`, kept beside its session until the session ends (`PhoneHome.settings`), so a window made again by a rotation or a theme change finds a waiting sign-in still listening, holds the stage: Google's notice (the words `PhoneGoogleWords` carries from the generated contract) comes first and nothing is asked of the computer until Accept, and with no client of the person's own kept, or one Google refused, the setup comes before it, handing the client file to the computer, which keeps its secret.
+Accepting asks `inf:integrations:sign-in`, which the computer answers only when the person finishes in the browser, so it never counts toward the connection's silence (`PhoneSession.changeAwaitingPerson`).
+The computer's page opens in the phone's browser, and the phone listens on its own loopback address at the port the page names (`PhoneSignInReturnListener`), hands what the browser asks of it to the computer once (`inf:integrations:sign-in-return`) and answers the browser with the computer's page.
+When the phone cannot listen, or the computer cannot be reached from the listener, the row asks for the address the browser ended on instead and passes it the same way; an address from another sign-in is refused and the sign-in keeps waiting.
+Back from Google Cloud, the app asks the computer to check Google again and reads the connections on the computer's follow-up schedule, so the row's refusal line clears by itself.
+A computer that does not take the return names the change it lacks instead of a Sign in button, and a phone that only reads can neither sign in nor arm the check.
+`PhoneGoogleTest` holds the row's reading of the computer's facts, the listener on a real loopback socket and the sign-in's stages, and the `google` journey (`GoogleJourney`) drives the whole sign-in against the test home's stand-in Google, returning the browser to the phone's own listener, where the iPhone's simulator pastes the address.
+
+### Updating the computer
+
+Where the computer answers its own update (`inf:home-update:*`, named by its welcome or implied by the major that folded it in), Settings, General shows Infinitary on the computer: its version, and the update when one is offered.
+Update reads the computer again first, then asks to confirm, naming the running work that finishes before the restart and the jobs that stop; Update later lets an update that waits on running work go, as the computer's own notice does.
+The computer answers Update and Update later, with no arguments, even to a phone that only reads, so a phone and a computer on opposite sides of a release can still bring the computer up to date; any other change stays refused while reading.
+Under the message box a line shows while the versions differ, the update moves on by itself or it failed, and the phone reads the update every three seconds only then.
+A connection that ends while the update is saving or restarting is the restart: the line says Restarting, never Out of reach, and says the computer has not come back once `PhoneHomeUpdate.RESTART_PATIENCE_MS` has passed; coming back ends it and the update is read again.
+`PhoneHomeUpdateTest` and the session's update tests in `PhoneSessionTest` hold the steps, the confirmation, the read-only gate and the restart.
 
 ### Keyboard
 
@@ -199,6 +285,7 @@ Text size follows the system font scale into cards through `text-scale`, and the
 | Ctrl+C in the Crewmate tab | Stop |
 | Context-menu key on a row | Open record, Pin and the row's moves |
 | Arrow keys on the theme tiles | Pick a theme |
+| Left and right arrows on a Settings page's choices | Step the choice |
 | Escape | Close the record or the sheet on top |
 
 The Meta key works in place of Ctrl, except for Stop, and every control is reached with Tab and pressed with Enter or Space.
@@ -323,7 +410,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney` and `PushJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney` and `SettingsPagesJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |
@@ -370,8 +457,8 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `keyboard-ways-out` | `testKeyboardWaysOut` | Phase 1 |
 | `body-field` | `testCardBodyFieldKeyboard` | Phase 1 |
 | `card-questions` | `testCardQuestionSteps` | Phase 1 |
-| `google` | `testGoogleSignInAndOut` | Phase 2 |
-| `settings-pages` | `testSettingsPages` | Phase 3 |
+| `google` | `testGoogleSignInAndOut` | `GoogleJourney` |
+| `settings-pages` | `testSettingsPages` | `SettingsPagesJourney` |
 | `languages` | `testLanguages` | Phase 1 |
 | `sample` | `testSample` | `SampleJourney` |
 | `panels-files` | `testPanelFiles` | Phase 2 |
@@ -389,4 +476,4 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `talk-compose` | `testComposeAndSend` | Phase 1 |
 | `rest` | `testCharacterAndPastChoices` | Phase 1 |
 
-The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests in Phase 3, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.
+The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests, `PhoneGlanceTest`, `GlanceWriterTest`, `GlanceWidgetTest` and `PhoneShortcutTest`, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.
