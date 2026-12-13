@@ -74,9 +74,10 @@ It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`):
 
 Macrobenchmark refuses emulators unless told otherwise, so the module passes `androidx.benchmark.suppressErrors=EMULATOR`.
 
-`android/benchmark/frame-budgets.json` gives each frame journey a budget for how late its frames may run, `frameOverrunMs` at the 90th and 99th percentile.
+`android/benchmark/frame-budgets.json` gives each frame journey a budget for how late its frames may run, `frameOverrunMs` at the 90th and 95th percentile.
+A journey records a few dozen frames, so its 99th percentile is its slowest frame or two, which a single pause of the emulator moves several times over between runs of the same build; the budgets stop at the 95th.
 `:benchmark:checkFrameBudgets` runs after `connectedBenchmarkReleaseAndroidTest` and fails the run when a journey's recorded percentile passes its budget, naming the journey, the percentile and both numbers.
-The budgets were measured on an emulator of the `pixel_7` device profile on Android 15, with about half again as much room, so they catch a regression on that emulator and say nothing of a phone's own frame budget; a change that moves a journey on purpose measures it again and edits its budget in the same change.
+The budgets were measured on an emulator of the `pixel_7` device profile on Android 15, each from the slowest of several runs with about half again as much room, so they catch a regression on that emulator and say nothing of a phone's own frame budget; a change that moves a journey on purpose measures it again and edits its budget in the same change.
 
 `./gradlew :app:generateBaselineProfile` with the same two arguments runs `BaselineProfileGenerator` on the connected emulator and writes `android/app/src/main/generated/baselineProfiles/baseline-prof.txt`, which the release build compiles in through `profileinstaller`.
 The app merges the profile into `src/main`, since the repository ignores every `release/` folder.
