@@ -125,7 +125,7 @@ The row is a ring (`CardRow`, `CardRowModel`; the iPhone's `PhoneCards`): past t
 While the row is still, a card beside the shown one is its plain edge, as tall as the shown card, so a screen reader or a search finds one card; a swipe's start builds the cards beside it as real panes, and once the row rests they are plain edges again.
 A sideways swipe anywhere on the shown card, outside its body's own controls, moves the row with the finger.
 The first 10 dp decide: travel at least 1.5 times as far sideways as up or down swipes, and anything else is the card's scroller's; a finger that rests half a second before it moves selects text, and two fingers never swipe.
-`PhoneSwipeRecognizer` decides it from the touch's own samples (`PhoneTouchTrail`), so a swipe the app hears late, all at once after a busy moment, still moves the row as far as the finger went, and `Modifier.phoneSwipe` is the recognizer as a modifier, which Swipe to decide builds its throw on.
+`PhoneSwipeRecognizer` decides it from the touch's own samples (`PhoneTouchTrail`), so a swipe the app hears late, all at once after a busy moment, still moves the row as far as the finger went, and `Modifier.phoneSwipe` puts the recognizer on a view.
 Every card leans about its own foot: the one the finger took up to 3 degrees at the slide-on point and every other card two thirds as far.
 Letting go past 35 percent of the card's width, or faster than 500 dp a second, slides to the next card, and anything less glides back.
 The count changes the moment the finger lifts and the row glides the rest of the way on a spring with no bounce that starts at the finger's speed and settles over the page time (`PhoneCardRowGlide`); a late frame slows the glide for that frame and never makes it jump.

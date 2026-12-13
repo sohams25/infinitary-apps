@@ -72,7 +72,7 @@ class SampleJourney : SampleHomeJourney() {
         compose.onNodeWithTag("open-sample").assertIsFocused()
         key(KeyEvent.KEYCODE_ENTER)
 
-        val photo = hasTestTag("card-sample-photo")
+        val photo = hasTestTag(photoCard)
         waitFor("the sample's photo card") { exists(photo) }
         compose.onNodeWithText("This is a sample with made-up work.").assertExists()
         compose.onNodeWithTag("leave-sample").assertExists()
