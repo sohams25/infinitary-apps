@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.sp
 /** The palette of the appearance on screen, from the generated theme; never Material's Dynamic Color. */
 val LocalPalette = staticCompositionLocalOf { PhonePalette.Dark }
 val LocalDark = staticCompositionLocalOf { true }
+/** Whether Home draws its cards as the deck Swipe to decide throws (Settings, Appearance), rather than as the paging row. */
+val LocalSwipeToDecide = staticCompositionLocalOf { false }
 /** What a card's page takes as `colorTheme` under the look on screen: a built-in theme's id, own tokens, or null. */
 val LocalColorTheme = staticCompositionLocalOf<JsonElement> { JsonNull }
 

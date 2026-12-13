@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -81,6 +82,9 @@ import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneReach
 import com.getinfinitary.kit.PhoneSession
+import com.getinfinitary.kit.PhoneSwipeCardState
+import com.getinfinitary.kit.PhoneSwipeDecision
+import com.getinfinitary.kit.PhoneSwipeTapDirection
 import com.getinfinitary.kit.flag
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.list
@@ -110,11 +114,15 @@ fun HomeScreen(home: PhoneHome, session: PhoneSession) = PhoneWorkspace(home, se
  * workspace reads to keep the frost only while every one fits the GPU's largest texture (`PhoneGpu`).
  */
 @Composable
-internal fun HomeStage(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, scene: CrewSceneHost, focus: String?, modifier: Modifier) {
+internal fun HomeStage(
+    session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging,
+    swipeToDecide: Boolean, shared: SwipeReason, scene: CrewSceneHost, focus: String?, modifier: Modifier,
+) {
     // An empty stage is the crew's: the scene draws under the whole window and this frame lines it up (`CrewStage`).
     // While composed the stage counts the crew as seen (`CharacterReactions.shown`), so a Home kept under another tab drops it.
-    if (stage.isEmpty()) { if (LocalHomeShown.current) CrewStage(session, scene, focus, modifier.fillMaxWidth()) }
-    else CardRow(session, stage, bodies, paging, modifier)
+    val crew: @Composable (Modifier) -> Unit = { frame -> if (LocalHomeShown.current) CrewStage(session, scene, focus, frame.fillMaxWidth()) }
+    if (stage.isEmpty()) crew(modifier)
+    else CardRow(session, stage, bodies, paging, swipeToDecide, shared, crew, modifier)
 }
 
 /** The stage's rule: cards awaiting their author leave it unless sent back, and cards put aside wait on their task's row. */
@@ -203,7 +211,7 @@ internal fun since(context: Context, at: Long): String {
  * thread. A choice, a reply and putting the card aside show at the tap; a refusal takes them back with the computer's words.
  */
 @Composable
-internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>) {
+internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>, deck: DeckBridge? = null) {
     val palette = LocalPalette.current
     val dark = LocalDark.current
     val colorTheme = LocalColorTheme.current
@@ -261,47 +269,86 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
         )
     }
 
-    fun choose(action: JsonElement) {
-        val id = action["id"].text ?: return
-        if (action["default"].flag && card.waitsOnAnswers(reading)) {
-            session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); return
+    /** The send a throw, a menu pick or a tap on this footer button makes; null when the card says why it cannot go yet. */
+    fun prepare(target: SwipeTarget): PreparedSend? = when (target) {
+        is SwipeTarget.Action -> {
+            val id = target.action["id"].text
+            if (id == null) null
+            else if (target.action["default"].flag && card.waitsOnAnswers(reading)) {
+                session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); null
+            } else PreparedSend(
+                card.id, target.label, PhoneIntent.Kind.Choose(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`act`,
+                listOf(JsonPrimitive(card.id), JsonPrimitive(id), JsonPrimitive("chrome"), PhoneJson.obj("answers" to JsonArray(answers())), submission()),
+                words = reply, clearsDraft = true,
+            )
         }
+        is SwipeTarget.NoteDone -> {
+            val args = mutableListOf<JsonElement>(JsonPrimitive(card.id), submission())
+            if (reply.isNotEmpty()) args += PhoneJson.obj("answers" to JsonArray(listOf(PhoneJson.obj(
+                "name" to JsonPrimitive(PhoneCardWords.anythingElse), "values" to JsonArray(emptyList()),
+                "changed" to JsonPrimitive(true), "written" to JsonPrimitive(reply),
+            ))))
+            PreparedSend(card.id, target.label, PhoneIntent.Kind.Close(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`noteDone`, args, reply, clearsDraft = true)
+        }
+        is SwipeTarget.PutAside -> PreparedSend(
+            card.id, target.label, PhoneIntent.Kind.PutAside(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`minimize`,
+            listOf(JsonPrimitive(card.id), JsonPrimitive(true)), words = "", clearsDraft = false,
+        )
+    }
+
+    /**
+     * Sends a tap's press the way the session shows it at once. With Swipe to decide on, the shown card flies off the deck
+     * first, and a flight that Undo, a chevron, the menu or a close took over sends nothing; the tap's press goes on the
+     * session's own scope, since the card leaves this page at the tap.
+     */
+    fun dispatch(prepared: PreparedSend, fly: PhoneSwipeTapDirection?) {
         busy = true
-        val words = reply
-        CharacterReactions.pressed(card.id)
-        val args = listOf(JsonPrimitive(card.id), JsonPrimitive(id), JsonPrimitive("chrome"),
-            PhoneJson.obj("answers" to JsonArray(answers())), submission())
         session.launch {
             try {
-                if (PhoneCard.isCritique(action)) session.pressInPlace(PhoneCardRequest.`act`, args, card.id, taps = true)
-                else session.change(
-                    PhoneIntent.Kind.Choose(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`act`, args,
-                    restore = { drafts.type(card.id, words) }, taps = true,
-                )
-                drafts.type(card.id, "")
-            } catch (_: Exception) {
-            } finally { busy = false }
+                val flyOff = deck?.tapFlyOff
+                val flew = if (fly != null && flyOff != null) withContext(Dispatchers.Main) { flyOff(card.id, fly) } else true
+                if (flew) {
+                    CharacterReactions.pressed(card.id)
+                    try {
+                        change(prepared.intent, prepared.channel, prepared.args,
+                            restore = if (prepared.clearsDraft) { { drafts.type(card.id, prepared.words) } } else null, taps = true)
+                        if (prepared.clearsDraft) drafts.type(card.id, "")
+                    } catch (_: Exception) {
+                        // The session took the card back and said why.
+                    }
+                }
+            } finally {
+                withContext(Dispatchers.Main) { busy = false; deck?.tapSettled?.invoke(card.id) }
+            }
         }
+    }
+
+    fun choose(action: JsonElement) {
+        deck?.flushBeforeTap?.invoke()
+        // A choice that happens on the computer is never sent from here, a tap or a menu pick.
+        if (PhoneSwipeDecision.onMac(action, card)) { session.say(PhoneMessages.`phoneCardsDoThisOn`(`computer` = session.mac.value.name), card.id); return }
+        val id = action["id"].text ?: return
+        if (PhoneCard.isCritique(action)) {
+            // A plan's Critique answers nothing: it goes with no choice intent, so the card stays up and the computer redraws it in place.
+            if (action["default"].flag && card.waitsOnAnswers(reading)) { session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); return }
+            busy = true
+            val args = listOf(JsonPrimitive(card.id), JsonPrimitive(id), JsonPrimitive("chrome"), PhoneJson.obj("answers" to JsonArray(answers())), submission())
+            CharacterReactions.pressed(card.id)
+            session.launch {
+                try { pressInPlace(PhoneCardRequest.`act`, args, card.id, taps = true); drafts.type(card.id, "") }
+                catch (_: Exception) {} finally { busy = false }
+            }
+            return
+        }
+        val prepared = prepare(SwipeTarget.Action(action, card.label(action) ?: PhoneMessages.`phoneCardsChooseFallback`())) ?: return
+        dispatch(prepared, PhoneSwipeDecision.tapDirection(action, card))
     }
 
     /** A live note's one button, Done or Got it: words in the reply go with it, as on the iPhone. */
     fun noteDone() {
-        busy = true
-        val words = reply
-        val args = mutableListOf<JsonElement>(JsonPrimitive(card.id), submission())
-        if (words.isNotEmpty()) args += PhoneJson.obj("answers" to JsonArray(listOf(PhoneJson.obj(
-            "name" to JsonPrimitive(PhoneCardWords.anythingElse), "values" to JsonArray(emptyList()),
-            "changed" to JsonPrimitive(true), "written" to JsonPrimitive(words),
-        ))))
-        CharacterReactions.pressed(card.id)
-        session.launch {
-            try {
-                session.change(PhoneIntent.Kind.Close(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`noteDone`, args,
-                    restore = { drafts.type(card.id, words) }, taps = true)
-                drafts.type(card.id, "")
-            } catch (_: Exception) {
-            } finally { busy = false }
-        }
+        deck?.flushBeforeTap?.invoke()
+        val label = card.value["noteDone"]["label"].text ?: PhoneMessages.`phoneCardsChooseFallback`()
+        prepare(SwipeTarget.NoteDone(label))?.let { dispatch(it, PhoneSwipeTapDirection.TowardMain) }
     }
 
     fun send() {
@@ -322,25 +369,26 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
     }
 
     fun putAside() {
-        CharacterReactions.pressed(card.id)
-        session.launch {
-            runCatching {
-                session.change(
-                    PhoneIntent.Kind.PutAside(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`minimize`,
-                    listOf(JsonPrimitive(card.id), JsonPrimitive(true)),
-                )
-            }
-        }
+        deck?.flushBeforeTap?.invoke()
+        prepare(SwipeTarget.PutAside(card.value["corner"]["label"].text ?: PhoneMessages.`cardLeaveAside`()))?.let { dispatch(it, PhoneSwipeTapDirection.Downward) }
     }
 
-    val shape = RoundedCornerShape(PhoneTheme.cardRadius)
-    val shadow = PhoneTheme.cardShadows(dark).firstOrNull()
-    Column(
-        Modifier.fillMaxSize().padding(vertical = PhoneTheme.space2)
-            .shadow(shadow?.blur?.div(2) ?: 8.dp, shape, ambientColor = shadow?.color ?: palette.background, spotColor = shadow?.color ?: palette.background)
-            .clip(shape).background(palette.raised).border(1.dp, palette.line, shape)
-            .verticalScroll(rememberScrollState()).testTag("card-${card.id}"),
-    ) {
+    // The deck reads this page's live state, gets the exact send a tap would make, and steps to the unanswered question.
+    val scroll = rememberScrollState()
+    if (deck != null) SideEffect {
+        deck.cardId = card.id
+        deck.readState = {
+            PhoneSwipeCardState(
+                canChange = session.canChange, changing = busy, revealed = drawn,
+                requiredUnanswered = card.waitsOnAnswers(reading),
+            )
+        }
+        deck.stepToUnanswered = { scope.launch { scroll.animateScrollTo(0) } }
+        deck.prepareSend = ::prepare
+        deck.runDirectAction = ::choose
+    }
+
+    Column(Modifier.fillMaxSize().cardSurface(dark, palette).verticalScroll(scroll).testTag("card-${card.id}")) {
         Box(Modifier.fillMaxWidth().height(PhoneTheme.cardEdgeHeight(dark)).background(PhoneTheme.cardEdge(dark)))
         Row(Modifier.fillMaxWidth().padding(start = PhoneTheme.space4, end = PhoneTheme.space2, top = PhoneTheme.space3), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 6.dp)) {
@@ -406,6 +454,15 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
             place?.let { drawnBody.get()?.handBack(it) }
         }
     }
+}
+
+/** The Mac's raised surface a card, or the edge of one beneath the shown card, is drawn on. */
+internal fun Modifier.cardSurface(dark: Boolean, palette: PhonePalette): Modifier {
+    val shape = RoundedCornerShape(PhoneTheme.cardRadius)
+    val shadow = PhoneTheme.cardShadows(dark).firstOrNull()
+    return padding(vertical = PhoneTheme.space2)
+        .shadow(shadow?.blur?.div(2) ?: 8.dp, shape, ambientColor = shadow?.color ?: palette.background, spotColor = shadow?.color ?: palette.background)
+        .clip(shape).background(palette.raised).border(1.dp, palette.line, shape)
 }
 
 /**

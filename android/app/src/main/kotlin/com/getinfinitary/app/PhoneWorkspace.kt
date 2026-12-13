@@ -63,6 +63,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -165,6 +166,9 @@ fun PhoneWorkspace(
     }
     val bodies = remember { mutableStateMapOf<String, Int>() }
     val paging = remember { CardPaging() }
+    // Swipe to decide is this phone's own switch; a held throw's reason shows in the tab strip's place while it resists.
+    val swipeToDecide = appearance?.swipeToDecide?.collectAsState()?.value ?: false
+    val reason = remember { SwipeReason() }
     val largest by produceState(PhoneGpu.PROMISED_TEXTURE) { value = withContext(Dispatchers.Default) { PhoneGpu.largestTexture } }
     DisposableEffect(scene) { onDispose { scene.release() } }
     // The captain's glass answer: frost while the scene keeps Full or Light, the solid panel at Lean.
@@ -239,6 +243,8 @@ fun PhoneWorkspace(
                     record = null
                     true
                 }
+                // Undo while a thrown choice is held; a text field keeps its own, so with the keyboard up it is the field's.
+                command && !event.isShiftPressed && event.key == Key.Z && paging.undo?.invoke() == true -> true
                 command && event.isShiftPressed && event.key == Key.F -> { find(); true }
                 command && event.isShiftPressed && event.key == Key.P && focus.offered -> { sheet = PhoneSheet.Filter; true }
                 // The Mac's paging chords: a sheet is its own window, so it keeps them from the cards behind it.
@@ -263,7 +269,7 @@ fun PhoneWorkspace(
         val recordShown = record != null && (wide || tab != PhoneTab.Home)
         // An empty stage on a shown Home draws the crew scene under the whole window, as on the iPhone; a card on stage,
         // or another tab on a compact window, takes its place. A wide window's sidebar keeps its own panel over it.
-        val sceneShown = stage.isEmpty() && shown == PhoneTab.Home
+        val sceneShown = (stage.isEmpty() || stage.all { it.id in reason.hidden }) && shown == PhoneTab.Home
         fun over(key: String, radius: androidx.compose.ui.unit.Dp) = if (sceneShown) OverScene(scene, key, radius) else null
         if (sceneShown) SceneSurface(scene.renderer, Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().background(palette.background))
@@ -314,12 +320,12 @@ fun PhoneWorkspace(
                             RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
                         }
                     }
-                    HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
+                    HomeColumn(session, draft, stage, bodies, paging, swipeToDecide, reason, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
                 }
             } else Box(Modifier.weight(1f).fillMaxWidth()) {
                 KeptTabs(shown, PhoneTab.entries) { tab ->
                     if (tab == PhoneTab.Home) CompositionLocalProvider(LocalHomeShown provides (shown == PhoneTab.Home)) {
-                        HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.fillMaxSize())
+                        HomeColumn(session, draft, stage, bodies, paging, swipeToDecide, reason, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.fillMaxSize())
                     } else list(tab)
                 }
                 RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
@@ -339,10 +345,12 @@ fun PhoneWorkspace(
                 Icon(PhoneIcons.settings, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (!wide) TabStrip(tab, haze, frosted, over("tabs", 24.dp)) { picked ->
+                // A held throw's reason pill fades in over the strip, which fades under it.
+                if (!wide) TabStrip(tab, haze, frosted, over("tabs", 24.dp), Modifier.alpha(1f - reason.opacity.toFloat())) { picked ->
                     tab = picked
                     if (picked != PhoneTab.Home) rail = picked
                 }
+                reason.shown?.let { SwipeReasonPill(it, reason.opacity) }
             }
             if (focus.offered) {
                 IconButton(
@@ -437,6 +445,8 @@ private fun HomeColumn(
     stage: List<com.getinfinitary.kit.PhoneCard>,
     bodies: MutableMap<String, Int>,
     paging: CardPaging,
+    swipeToDecide: Boolean,
+    reason: SwipeReason,
     scene: CrewSceneHost,
     focus: String?,
     haze: HazeState,
@@ -446,7 +456,7 @@ private fun HomeColumn(
     modifier: Modifier,
 ) {
     Column(modifier.fillMaxHeight().imePadding()) {
-        HomeStage(session, stage, bodies, paging, scene, focus, Modifier.weight(1f))
+        HomeStage(session, stage, bodies, paging, swipeToDecide, reason, scene, focus, Modifier.weight(1f))
         MessageBox(session, draft, haze, frosted, over, openConversation)
     }
 }
@@ -457,10 +467,10 @@ private fun HomeColumn(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TabStrip(selected: PhoneTab, haze: HazeState, frosted: Boolean, over: OverScene?, pick: (PhoneTab) -> Unit) {
+private fun TabStrip(selected: PhoneTab, haze: HazeState, frosted: Boolean, over: OverScene?, modifier: Modifier, pick: (PhoneTab) -> Unit) {
     val palette = LocalPalette.current
     Row(
-        Modifier.floating(haze, RoundedCornerShape(24.dp), palette, frosted, over).padding(4.dp).testTag("phone-tabs")
+        modifier.floating(haze, RoundedCornerShape(24.dp), palette, frosted, over).padding(4.dp).testTag("phone-tabs")
             .semantics { contentDescription = PhoneMessages.`phoneWorkspaceTabs`() },
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {

@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -78,11 +79,13 @@ internal class CardPaging {
     var previous: (() -> Unit)? = null
     var next: (() -> Unit)? = null
     var fresh: (() -> Unit)? = null
+    /** Ctrl or Meta with Z presses Undo while a thrown choice is held; it answers whether the key was taken. */
+    var undo: (() -> Boolean)? = null
 
-    fun clear() { previous = null; next = null; fresh = null }
+    fun clear() { previous = null; next = null; fresh = null; undo = null }
 }
 
-private class Placed { var coordinates: LayoutCoordinates? = null }
+internal class Placed { var coordinates: LayoutCoordinates? = null }
 
 /** The stage as it stood when the row last drew, which the stack's departure and arrival rules read the change against. */
 private class PreviousStage(var ids: List<String>, var held: Set<String>)
@@ -96,9 +99,20 @@ private class PreviousStage(var ids: List<String>, var held: Set<String>)
  * A card keeps its body only while it is shown or, where the phone's memory class allows, one of its neighbours; the row
  * composes the neighbours whose edges show either way, so the cap is held here, not by the cards.
  */
+@Composable
+internal fun CardRow(
+    session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging,
+    swipeToDecide: Boolean, shared: SwipeReason, crew: @Composable (Modifier) -> Unit, modifier: Modifier,
+) {
+    // The card the person or the stack's rule keeps shown, which switching Swipe to decide on or off keeps.
+    val chosen = rememberSaveable { mutableStateOf<String?>(null) }
+    if (swipeToDecide) CardDeck(session, stage, paging, shared, chosen, bodies, crew, modifier)
+    else CardRing(session, stage, bodies, paging, chosen, modifier)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, modifier: Modifier) {
+private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, chosen: MutableState<String?>, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val typing = WindowInsets.isImeVisible
@@ -106,7 +120,6 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
     val everyCard by session.cards.collectAsState()
     val held = everyCard.map { it.id }.toSet() - ids.toSet()
     val previous = remember { PreviousStage(ids, held) }
-    val chosen = rememberSaveable { mutableStateOf<String?>(null) }
     // The card the stack's rule keeps shown: a marked arrival comes forward unless a text box holds the keyboard, then it
     // waits as new; and when the shown card leaves, the unread card first, else the card after it, as on the Mac.
     val resolved = remember(ids, chosen.value, typing) {
@@ -246,7 +259,7 @@ private fun CardPager(model: CardRowModel, stack: List<PhoneCard>, fresh: Int, o
 
 /** A chevron: never greyed with two cards or more, and dotted while a new card lies that way. */
 @Composable
-private fun Chevron(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, dot: Boolean, onClick: () -> Unit) {
+internal fun Chevron(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, dot: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
     IconButton(onClick, Modifier.testTag(tag).semantics { contentDescription = label }) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -258,7 +271,7 @@ private fun Chevron(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 
 /** Under Reduce Motion the row stays still: the shown card dims and a chevron brightens as the finger moves, and a page turn fades in. */
 @Composable
-private fun rememberReduceMotion(): Boolean {
+internal fun rememberReduceMotion(): Boolean {
     val context = LocalContext.current
     fun off() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     var reduce by remember { mutableStateOf(off()) }
