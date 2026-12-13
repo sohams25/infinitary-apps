@@ -8,7 +8,6 @@ import android.text.format.DateUtils
 import android.view.WindowManager
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
@@ -21,7 +20,6 @@ import com.getinfinitary.kit.PhoneCardNotes
 import com.getinfinitary.kit.PhoneCardThread
 import com.getinfinitary.kit.PhoneChoiceCarry
 import com.getinfinitary.kit.PhoneLimits
-import com.getinfinitary.kit.PhonePictureBudget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -59,7 +57,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
