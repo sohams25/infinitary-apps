@@ -2,7 +2,7 @@ package com.getinfinitary.testhome
 
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
-import java.net.HttpURLConnection
+import java.net.Socket
 import java.net.URL
 
 /**
@@ -32,13 +32,48 @@ object TestHome {
      */
     fun postOnce(name: String) { if (posted.add(name)) post(name) }
 
+    /**
+     * One control command, spoken as HTTP over a plain socket: a journey runs in the app's process, whose network rules
+     * refuse cleartext HTTP, which the app itself never sends.
+     */
     private fun send(method: String, name: String, body: String?): String {
-        val connection = URL("${control.trimEnd('/')}/$name").openConnection() as HttpURLConnection
-        connection.requestMethod = method
-        if (body != null) {
-            connection.doOutput = true
-            connection.outputStream.use { it.write(body.toByteArray()) }
+        val url = URL("${control.trimEnd('/')}/$name")
+        val sent = body.orEmpty().toByteArray()
+        val reply = Socket(url.host, url.port).use { socket ->
+            socket.soTimeout = 180_000
+            socket.getOutputStream().apply {
+                write("$method ${url.path} HTTP/1.1\r\nHost: ${url.host}:${url.port}\r\nContent-Length: ${sent.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                write(sent)
+                flush()
+            }
+            socket.getInputStream().readBytes()
         }
-        return connection.inputStream.bufferedReader().use { it.readText() }.also { connection.disconnect() }
+        val split = reply.indexOf(BREAK).takeIf { it >= 0 } ?: error("The test home's answer to $name had no head")
+        val head = reply.copyOfRange(0, split).decodeToString()
+        val raw = reply.copyOfRange(split + BREAK.size, reply.size)
+        val code = head.substringBefore("\r\n").split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+        // A chunk's size counts bytes, so the body is taken apart before it is read as text.
+        val text = (if (head.contains("transfer-encoding: chunked", ignoreCase = true)) unchunked(raw) else raw).decodeToString()
+        check(code in 200..299) { "The test home answered $name with $code: $text" }
+        return text
+    }
+
+    private val BREAK = "\r\n\r\n".toByteArray()
+
+    private fun ByteArray.indexOf(part: ByteArray, from: Int = 0): Int =
+        (from..size - part.size).firstOrNull { at -> part.indices.all { this[at + it] == part[it] } } ?: -1
+
+    private fun unchunked(raw: ByteArray): ByteArray {
+        val line = "\r\n".toByteArray()
+        val body = java.io.ByteArrayOutputStream()
+        var at = 0
+        while (true) {
+            val end = raw.indexOf(line, at).takeIf { it >= 0 } ?: break
+            val size = raw.copyOfRange(at, end).decodeToString().substringBefore(';').trim().toIntOrNull(16) ?: break
+            if (size == 0) break
+            body.write(raw, end + line.size, size)
+            at = end + line.size + size + line.size
+        }
+        return body.toByteArray()
     }
 }
