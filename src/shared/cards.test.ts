@@ -311,6 +311,21 @@ describe("splitSettleFacts", () => {
     });
   });
 
+  // A strip whose merge reaches the project's settings file holds the files
+  // line's own `div`; cutting at its `</div>` left the merge line in the body.
+  it("lifts a strip holding the project files line whole", () => {
+    const author = "<h3>Why</h3><p>The intake rule names the outside request first.</p>";
+    const withFiles =
+      strip.slice(0, -"</div>".length) +
+      '<div class="inf-foot-files" data-project-files><p>Merging changes the project\'s settings file.</p></div>' +
+      `<p class="inf-merge-closes" data-merge-closes>${MERGE_CLOSES_WORDS.closes}</p></div>`;
+    expect(splitSettleFacts(`${author}${withFiles}${followups}`)).toEqual({
+      body: `${author}${followups}`,
+      facts: withFiles,
+      at: author.length,
+    });
+  });
+
   it("leaves a body with no strip alone", () => {
     expect(splitSettleFacts("<p>Ready to merge.</p>")).toBeUndefined();
   });

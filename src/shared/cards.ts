@@ -464,6 +464,22 @@ export function withoutMergeClosesLine(body: string): string {
 }
 
 /**
+ * `rest`, the body after a card's strip, without the merge lines stranded at
+ * its start. While the strip's cut stopped at the project files line's own
+ * `</div>`, each refresh of the strip left the old strip's merge line and
+ * closing tag behind it; a card stored then loses them on its next refresh.
+ */
+export function withoutStrandedMergeLines(rest: string): string {
+  const lines = Object.values(MERGE_CLOSES_WORDS).map((words) => `${mergeClosesMarkup(words)}</div>`);
+  let next = rest;
+  for (;;) {
+    const line = lines.find((each) => next.startsWith(each));
+    if (!line) return next;
+    next = next.slice(line.length);
+  }
+}
+
+/**
  * A card's strip with its merge line as the last part, which the stage
  * draws beside the buttons (`splitMergeClosesLine`);
  * a merge card with no task facts gets a strip holding only the line.
