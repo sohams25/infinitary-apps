@@ -6,10 +6,12 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -47,9 +49,9 @@ abstract class CardJourney {
     protected fun exists(matcher: SemanticsMatcher): Boolean =
         compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    protected fun waitFor(what: String, condition: () -> Boolean) {
+    protected fun waitFor(what: String, millis: Long = WAIT_MS, condition: () -> Boolean) {
         try {
-            compose.waitUntil(WAIT_MS, condition)
+            compose.waitUntil(millis, condition)
         } catch (error: ComposeTimeoutException) {
             throw AssertionError("Waited for $what", error)
         }
@@ -66,9 +68,21 @@ abstract class CardJourney {
     protected fun inView(words: String): Boolean = inView(Pattern.compile(Pattern.quote(words)))
 
     /** The first body node with these words inside the front card's room. */
-    protected fun shown(words: Pattern): UiObject2? {
-        val room = cardRoom() ?: return null
-        return device.findObjects(By.text(words)).firstOrNull { node -> node.visibleBounds.let { !it.isEmpty && room.contains(it) } }
+    protected fun shown(words: Pattern): UiObject2? = shownAll(words).firstOrNull()
+
+    /** Every body node with these words inside the front card's room, top first. */
+    protected fun shownAll(words: Pattern): List<UiObject2> {
+        val room = cardRoom() ?: return emptyList()
+        // A web page names a control by its text or its description, whichever its markup gave.
+        return (device.findObjects(By.text(words)) + device.findObjects(By.desc(words)))
+            .filter { node -> node.visibleBounds.let { !it.isEmpty && room.contains(it) } }.sortedBy { it.visibleBounds.top }
+    }
+
+    /** One finger's drag up the front card's room, which moves the card's content up by about a third of the room. */
+    protected fun scrollCardDown() {
+        val room = cardRoom() ?: throw AssertionError("No card scroller on screen")
+        device.swipe(room.centerX(), room.bottom - room.height() / 6, room.centerX(), room.top + room.height() / 2, SWIPE_STEPS)
+        compose.waitForIdle()
     }
 
     /** The scroller of the card in front, on the screen: the card whose scroller shows the most of itself. */
@@ -92,6 +106,31 @@ abstract class CardJourney {
         compose.waitForIdle()
     }
 
+    /** Brings the card with this title to the front through the count's menu, which lists every card by its title. */
+    protected fun showCard(title: String) {
+        if (exists(hasTestTag("card-title") and hasText(title))) return
+        compose.onNodeWithTag("card-count").performClick()
+        compose.onNode(MENU_ENTRY and hasText(title), useUnmergedTree = false).performClick()
+        waitFor("the card \"$title\" to show") { exists(hasTestTag("card-title") and hasText(title)) }
+        compose.waitForIdle()
+    }
+
+    /** Waits for a body node of these words in the front card's room, then taps it once the card's scroll has settled. */
+    protected fun tapBody(words: String, what: String = words) {
+        waitInView(words, what)
+        shown(Pattern.compile(Pattern.quote(words)))!!.click()
+        compose.waitForIdle()
+    }
+
+    /** Scrolls the card to bring body words into its room, then waits for them; a body is taller than the room. */
+    protected fun scrollToBody(words: String) {
+        repeat(MAX_SCROLLS) {
+            if (inView(words)) return
+            scrollCardDown()
+        }
+        waitInView(words, "scrolling to it")
+    }
+
     /** One key pressed on a hardware keyboard, through the system's input path to the focused window. */
     protected fun key(code: Int, meta: Int = 0) {
         val now = SystemClock.uptimeMillis()
@@ -102,6 +141,10 @@ abstract class CardJourney {
 
     protected companion object {
         const val WAIT_MS = 20_000L
+        const val MAX_SCROLLS = 8
+        const val SWIPE_STEPS = 20
+        /** A row of the count's menu, one per card, tagged with the card's id. */
+        val MENU_ENTRY = SemanticsMatcher("a row of the card menu") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("card-menu-") == true }
         private val CARD_SCROLLER = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasTestTag("card-body"))
     }
 }

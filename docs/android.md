@@ -483,8 +483,8 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-merge` | `testMergeCard` | `CardsMergeJourney` |
 | `cards-files` | `testCardFiles` | Phase 2 |
 | `task-files` | `testTaskFiles` | Phase 2 |
-| `cards-form` | `testCardForm` | Phase 1 |
-| `cards-media` | `testCardMediaAndBody` | Phase 1 |
+| `cards-form` | `testCardForm` | `CardsFormJourney` |
+| `cards-media` | `testCardMediaAndBody` | `CardsMediaJourney` |
 | `address` | `testJoinByAddress` | `AddressJourney` |
 | `pick` | `testMenuPickSurvivesAWorkspaceRedraw` | Phase 1 |
 | `cards-revise` | `testRevisionKeepsTheThreadShowing` | Phase 1 |
@@ -500,12 +500,12 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-swipe` | `testCardsSwipeToDecide` | Phase 3 |
 | `cards-place` | `testThreadKeepsItsPlace` | Phase 1 |
 | `cards-notes` | `testCardNotes` | Phase 1 |
-| `cards-diagram` | `testCardDiagramCover` | Phase 1 |
+| `cards-diagram` | `testCardDiagramCover` | `CardsDiagramJourney` |
 | `cards-secret` | `testSecretAskKeptFromPhone` | Phase 2 |
 | `cards-secret-bring` | `testSecretBringFromPhone` | Phase 2 |
 | `cards-drafts` | `testCardDrafts` | Phase 1 |
-| `cards-run` | `testRunCard` | Phase 1 |
-| `cards-reads` | `testCardLiveReads` | Phase 1 |
+| `cards-run` | `testRunCard` | `CardsRunJourney` |
+| `cards-reads` | `testCardLiveReads` | `CardsReadsJourney` |
 | `keyboard-pinned` | `testKeyboardOverPinnedCard` | Phase 1 |
 | `keyboard-scrolling` | `testKeyboardOverScrollingCard` | Phase 1 |
 | `keyboard-ways-out` | `testKeyboardWaysOut` | Phase 1 |
@@ -530,6 +530,6 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `talk-compose` | `testComposeAndSend` | Phase 1 |
 | `rest` | `testCharacterAndPastChoices` | Phase 1 |
 
-A journey that joins a test home (`CardJourney`'s parts: `CardQuestionsJourney` and `CardsMergeJourney`) is run locally against one (`docs/android-build.md`, "Test homes") and is not covered in CI: the fork's GitHub Actions are off, and the Android check starts no test home, so there it skips.
+A journey that joins a test home (`CardJourney`'s parts: `CardQuestionsJourney`, `CardsMergeJourney`, `CardsFormJourney`, `CardsMediaJourney`, `CardsReadsJourney`, `CardsRunJourney` and `CardsDiagramJourney`) is run locally against one (`docs/android-build.md`, "Test homes") and is not covered in CI: the fork's GitHub Actions are off, and the Android check starts no test home, so there it skips.
 
 The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests, `PhoneGlanceTest`, `GlanceWriterTest`, `GlanceWidgetTest` and `PhoneShortcutTest`, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.
