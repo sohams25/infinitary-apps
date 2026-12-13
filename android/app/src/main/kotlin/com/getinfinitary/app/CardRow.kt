@@ -78,6 +78,8 @@ internal class CardPaging {
     var previous: (() -> Unit)? = null
     var next: (() -> Unit)? = null
     var fresh: (() -> Unit)? = null
+    /** The keys of the card in front, which only that card sets, so a key never reaches a card behind another. */
+    var front: CardKeys? = null
 
     fun clear() { previous = null; next = null; fresh = null }
 }
@@ -194,7 +196,7 @@ internal fun CardRow(
                     ) {
                         CardPage(
                             session, card, shown = isShown && atRest,
-                            keepsBody = isShown || neighbours || card.id in model.built, bodies, openTask,
+                            keepsBody = isShown || neighbours || card.id in model.built, bodies, paging, openTask,
                         )
                     }
                 }

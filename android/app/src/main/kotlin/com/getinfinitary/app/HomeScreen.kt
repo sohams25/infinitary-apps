@@ -130,7 +130,7 @@ internal fun HomeStage(
     val standing = pasts.firstOrNull { it.id == past }
     when {
         standing != null -> Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 576.dp).fillMaxSize()) { CardPage(session, standing, shown = true, keepsBody = true, bodies, openTask) { past = null } }
+            Box(Modifier.widthIn(max = 576.dp).fillMaxSize()) { CardPage(session, standing, shown = true, keepsBody = true, bodies, paging, openTask) { past = null } }
         }
         // An empty stage is the crew's: the scene draws under the whole window and this frame lines it up (`CrewStage`).
         // While composed the stage counts the crew as seen (`CharacterReactions.shown`), so a Home kept under another tab drops it.
@@ -228,7 +228,8 @@ internal fun since(context: Context, at: Long): String {
  */
 @Composable
 internal fun CardPage(
-    session: PhoneSession, card: PhoneCard, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>, openTask: ((String) -> Unit)?,
+    session: PhoneSession, card: PhoneCard, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>, paging: CardPaging,
+    openTask: ((String) -> Unit)?,
     hidePast: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
@@ -415,14 +416,11 @@ internal fun CardPage(
     val steps = if (card.isPast) 0 else reading["steps"].numeric?.toInt() ?: 0
     val stepNow by rememberUpdatedState(steps)
     val leaveNow by rememberUpdatedState(::leave)
-    DisposableEffect(shown, card.id) {
+    DisposableEffect(shown, card.id, paging) {
         if (!shown) return@DisposableEffect onDispose {}
-        val commands = CardKeys.Commands(
-            step = { direction -> stepNow > 0 && stepQuestion(direction, false, true) },
-            putAside = { leaveNow() },
-        )
-        CardKeys.front = commands
-        onDispose { if (CardKeys.front === commands) CardKeys.front = null }
+        val keys = CardKeys(step = { direction -> stepNow > 0 && stepQuestion(direction, false, true) }, putAside = { leaveNow() })
+        paging.front = keys
+        onDispose { if (paging.front === keys) paging.front = null }
     }
 
     val shape = RoundedCornerShape(PhoneTheme.cardRadius)

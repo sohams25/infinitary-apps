@@ -247,8 +247,8 @@ fun PhoneWorkspace(
                 command && event.isShiftPressed && !event.isAltPressed && event.key == Key.RightBracket && paging.next != null -> { paging.next?.invoke(); true }
                 // The card in front steps through its questions and puts itself aside (docs/keyboard.md); a card with no
                 // question to step to leaves the key alone.
-                command && event.key == Key.J -> CardKeys.front?.step?.invoke(if (event.isShiftPressed) -1 else 1) == true
-                command && event.isShiftPressed && event.key == Key.M -> CardKeys.front?.putAside?.invoke() == true
+                command && event.key == Key.J -> paging.front?.step(if (event.isShiftPressed) -1 else 1) == true
+                command && event.isShiftPressed && event.key == Key.M -> paging.front?.putAside() == true
                 command && event.key == Key.Comma -> { sheet = PhoneSheet.Settings; true }
                 command && event.key == Key.I -> { sheet = PhoneSheet.Computer; true }
                 // Escape closes what is on top: a record; a sheet closes itself. With nothing open it does nothing,

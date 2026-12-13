@@ -73,12 +73,7 @@ private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
 }
 
 /**
- * What the front card does for a hardware keyboard, which the workspace's key handler runs: step through its questions
- * with Ctrl+J and Ctrl+Shift+J, and put itself aside with Ctrl+Shift+M (docs/keyboard.md). Only the card in front sets it,
- * so a key never reaches a card behind another.
+ * What the front card does for a hardware keyboard, which the workspace's key handler runs through `CardPaging.front`:
+ * step through its questions with Ctrl+J and Ctrl+Shift+J, and put itself aside with Ctrl+Shift+M (docs/keyboard.md).
  */
-internal object CardKeys {
-    class Commands(val step: (Int) -> Boolean, val putAside: () -> Boolean)
-
-    @Volatile var front: Commands? = null
-}
+internal class CardKeys(val step: (Int) -> Boolean, val putAside: () -> Boolean)
