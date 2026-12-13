@@ -42,6 +42,12 @@ class CardsPlaceJourney : CardJourney() {
         val count = fixture.getInt("count")
         waitFor("the card") { exists(hasTestTag("card-title") and hasText(title)) }
         waitFor("the latest line") { exists(hasTestTag("thread-cue")) }
+        // The iPhone's Command-backslash is Ctrl+\ here: it turns the card to its back and again to its face. It is pressed
+        // first, while the workspace holds the keyboard's focus, which a field that later leaves the screen would take with it.
+        key(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON)
+        waitFor("the back after Ctrl+\\") { exists(hasTestTag("thread-count")) }
+        key(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON)
+        waitFor("the face after Ctrl+\\ again") { exists(hasTestTag("card-title")) && !exists(hasTestTag("thread-count")) }
         compose.onNodeWithTag("thread-cue").performClick()
         waitFor("the card's back") { exists(hasTestTag("thread-count")) }
         assertFalse("The thread opened above its foot", exists(hasTestTag("thread-jump")))
@@ -82,11 +88,5 @@ class CardsPlaceJourney : CardJourney() {
         TestHome.post("place-card-more")
         waitFor("the latest line to count the new lines") { exists(hasTestTag("thread-cue") and hasStateDescription("2 new")) }
         assertTrue("A line that landed turned the card", exists(hasTestTag("card-title")) && !exists(hasTestTag("thread-count")))
-
-        // The iPhone's Command-backslash is Ctrl+\ here: it turns the card to its back and again to its face.
-        key(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON)
-        waitFor("the back after Ctrl+\\") { exists(hasTestTag("thread-count")) }
-        key(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON)
-        waitFor("the face after Ctrl+\\ again") { exists(hasTestTag("card-title")) && !exists(hasTestTag("thread-count")) }
     }
 }
