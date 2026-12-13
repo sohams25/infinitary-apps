@@ -71,7 +71,7 @@ class CardsDraftsJourney : CardFieldJourney() {
         TestHome.post("offline")
         waitFor("the phone to see the computer out of reach") { exists(hasTestTag("reach-line")) }
         words("Thursday").click()
-        waitChecked("Thursday", "a pick made out of reach")
+        waitPressed("Thursday", "a pick made out of reach")
         val away = JSONObject(TestHome.get("draft-state")).getJSONObject("draft").getJSONArray("answers")
         val day = (0 until away.length()).map(away::getJSONObject).single { it.getString("name") == "day" }.getJSONArray("values")
         assertEquals("The computer heard a pick made out of its reach", "tuesday", day.getString(0))
@@ -84,22 +84,20 @@ class CardsDraftsJourney : CardFieldJourney() {
     }
 
     /**
-     * Waits until the body shows the choice named `words` picked. The accessibility tree puts the checked state on the radio
-     * button, which carries the label as its text, or on the label's own node or its parent, so each is read. A failed wait
-     * leaves the tree and a picture beside the journey's other files, since only they say which node held the state.
+     * Waits until the press on the choice named `words` has landed on its radio button. The web view's accessibility tree
+     * reports every radio as unchecked, so a pick shows only by the focus the press gives its radio. A failed wait leaves
+     * the tree and a picture beside the journey's other files.
      */
-    private fun waitChecked(words: String, what: String) {
+    private fun waitPressed(words: String, what: String) {
         val shown = Pattern.compile("\\s*${Pattern.quote(words)}\\s*")
         try {
-            waitFor("$words picked after $what") {
-                (device.findObjects(By.text(shown)) + device.findObjects(By.desc(shown))).any { node ->
-                    node.isChecked || node.parent?.isChecked == true || node.children.any { it.isChecked }
-                }
+            waitFor("$words pressed after $what") {
+                (device.findObjects(By.text(shown)) + device.findObjects(By.desc(shown))).any { it.isFocused }
             }
         } catch (error: AssertionError) {
             val dir = instrumentation.targetContext.getExternalFilesDir(null)!!
-            device.dumpWindowHierarchy(File(dir, "not-picked.xml"))
-            device.takeScreenshot(File(dir, "not-picked.png"))
+            device.dumpWindowHierarchy(File(dir, "not-pressed.xml"))
+            device.takeScreenshot(File(dir, "not-pressed.png"))
             throw error
         }
     }
