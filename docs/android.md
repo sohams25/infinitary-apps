@@ -249,7 +249,7 @@ With no computer joined, or only the sample, each action says to open Infinitary
 ### Settings
 
 Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, Devices, and the app's version.
-Devices names this phone and shows its Secrets approvals ("Secrets approvals").
+Devices shows whether notifications are on and names this phone with its Secrets approvals ("Secrets approvals").
 A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
 Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
