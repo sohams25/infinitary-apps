@@ -164,7 +164,7 @@ internal fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                 .phoneSwipe(
                     // Typing a reply keeps the card where it is until the keyboard closes.
                     allowed = { !typing },
-                    claimed = { at -> placed.coordinates?.localToWindow(at)?.let { CardBody.claimedAt(it.x, it.y) } == true },
+                    claimed = { at -> val card = model.shown?.id; card != null && placed.coordinates?.localToWindow(at)?.let { CardBody.claimedAt(card, it.x, it.y) } == true },
                     began = model::began, moved = model::swiped, ended = model::released,
                 ),
         ) {

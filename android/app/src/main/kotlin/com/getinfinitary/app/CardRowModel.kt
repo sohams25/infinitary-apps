@@ -57,8 +57,9 @@ internal class CardRowModel(
     private val reduceMotion: () -> Boolean,
 ) {
     val row = CardRowState()
-    /** The card the row is built around while it glides on to the card the count already names. */
+    /** The card the row is built around while it glides on to the card the count already names, `target`. */
     private var base by mutableStateOf<String?>(null)
+    private var target: String? = null
     /** The way the glide from `base` heads, so a turn round the ring counts one card, not the whole row. */
     private var baseHeading = 1
     /** With two cards the row's other card sits on one side only: 1 after the shown card, -1 before it; null leaves it in the stack's. */
@@ -80,8 +81,13 @@ internal class CardRowModel(
     private val step get() = row.width + CARD_GAP
     private val room get() = cards.size > 1
 
-    /** Shows a card with the row still, as a pick from the count's menu or the stack's own rule does. */
-    fun show(id: String) = select(id)
+    /** Shows a card with the row still, as a pick from the count's menu, "N new" or a Tasks row does; a glide or swipe under way stops. */
+    fun show(id: String) {
+        select(id)
+        if (!moving) return
+        job?.cancel(); swipedFrom = null
+        stopped(); row.settle()
+    }
 
     /** A finger takes the row, where the count already points. */
     fun began() {
@@ -140,7 +146,7 @@ internal class CardRowModel(
             job = scope.launch { fadeIn(); stopped() }
             return
         }
-        base = shown?.id; baseHeading = heading; select(next)
+        base = shown?.id; target = next; baseHeading = heading; select(next)
         glide(-delta * step, speed)
     }
 
@@ -161,8 +167,10 @@ internal class CardRowModel(
     /** The row is built again around the card the count names, every card staying where it stands on the screen. */
     private fun rebase() {
         val from = base ?: return
-        val steps = PhoneCardRing.steps(cards.indexOfFirst { it.id == from }.coerceAtLeast(0), index, cards.size, baseHeading)
         base = null
+        // A card the stack's rule picked meanwhile is not where the glide was heading: the row stands still around it.
+        if (selected() != target) { row.offset = 0.0; return }
+        val steps = PhoneCardRing.steps(cards.indexOfFirst { it.id == from }.coerceAtLeast(0), index, cards.size, baseHeading)
         // With two cards the one the glide left sits on the side it came from.
         if (cards.size == 2 && steps != 0) ringSide = -baseHeading
         row.offset += steps * step

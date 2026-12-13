@@ -30,10 +30,16 @@ abstract class SampleHomeJourney {
 
     protected fun openSample() {
         compose.onNodeWithTag("open-sample").performClick()
-        waitFor("the sample's photo card") { exists(hasTestTag(photoCard)) }
+        waitFor("the sample's photo card") { shows(photoCard) }
     }
 
     protected fun isFocused() = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Focused, true)
+
+    /**
+     * Whether the screen shows a node, on the merged tree a person and a screen reader meet: a card beside the shown one
+     * keeps its own nodes under its edge in the unmerged tree, where `exists` would find them.
+     */
+    protected fun shows(tag: String): Boolean = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
     protected fun exists(matcher: SemanticsMatcher): Boolean =
         compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()

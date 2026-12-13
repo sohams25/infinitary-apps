@@ -3,6 +3,7 @@ package com.getinfinitary.kit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 
 /**
  * INF-3110, INF-3460 and INF-4541 on the iPhone, the captain's plan for the card row: the row rests where a release past
@@ -43,7 +44,8 @@ class PhoneCardRowTest {
     /** A drag let go 12 dp across that turned back at 950 dp a second starts no faster than the spring allows, so it glides back with no bounce. */
     @Test fun aFastReleaseNearItsTargetStartsNoFasterThanTheSpringAllows() {
         val glide = PhoneCardRowGlide(-12.0, 0.0, 950.0, -0.3, settle)
-        assertEquals(glide.rate, glide.start, 0.0)
+        // The spring's rate is a turn per settle time.
+        assertEquals(2 * PI / settle, glide.start, 1e-9)
     }
 
     @Test fun aReleaseSlidesOnPastAThirdOfTheWidthOrAtAFlick() {

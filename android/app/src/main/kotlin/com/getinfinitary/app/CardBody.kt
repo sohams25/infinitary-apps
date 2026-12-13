@@ -320,11 +320,15 @@ class CardBody(
         /** The bodies that report claims, on the main thread alone. */
         private val seen = Collections.newSetFromMap(WeakHashMap<CardBody, Boolean>())
 
-        /** Whether a touch at `x`, `y` in the window lands on a sideways control of a body (the iPhone's `CardClaims`, INF-3110). */
-        fun claimedAt(x: Float, y: Float): Boolean = seen.any { body ->
+        /**
+         * Whether a touch at `x`, `y` in the window lands on a sideways control of `card`'s body (the iPhone's `CardClaims`,
+         * INF-3110). A body's own scripts can reach the report, so a box counts only inside that body's own view.
+         */
+        fun claimedAt(card: String, x: Float, y: Float): Boolean = seen.any { body ->
             val at = IntArray(2).also(body::getLocationInWindow)
+            val inside = x >= at[0] && x < at[0] + body.width && y >= at[1] && y < at[1] + body.height
             val unit = body.resources.displayMetrics.density
-            body.isShown && body.claims.holds(((x - at[0]) / unit).toDouble(), ((y - at[1]) / unit).toDouble())
+            body.card.id == card && body.isShown && inside && body.claims.holds(((x - at[0]) / unit).toDouble(), ((y - at[1]) / unit).toDouble())
         }
 
         /**
