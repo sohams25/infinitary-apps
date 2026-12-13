@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-card-body-dark-scheme",
+      "reason": "In the dark theme the Android app now draws each card's body on the card's own surface instead of on a black box, as the iPhone does; no Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}
