@@ -291,6 +291,68 @@ class PhoneSessionTest {
     }
 
     /**
+     * The iPhone ticks for a sent message and a steer from the record as it does for a card's choice (INF-589 item 12):
+     * once the computer accepted it, never at the tap and never for a refusal.
+     */
+    @Test fun anAcceptedMessageTapsOnceAndARefusedOneTapsNone() = runTest {
+        val h = harness()
+        val computer = h.computer()
+        h.session.start()
+        runCurrent()
+        h.welcome(computer, 0, "reload")
+        h.answer(computer)
+        var taps = 0
+        backgroundScope.launch { h.session.taps.collect { taps += 1 } }
+        runCurrent()
+
+        // The computer refuses a frame outright, or takes it and answers `{ok: false, text}` (`inf:task:run`'s response).
+        fun send(words: String, answer: Map<String, Any?>) {
+            backgroundScope.launch {
+                runCatching {
+                    h.session.change(PhoneIntent.Kind.Send(words, null), PhoneRequest.`converse`, listOf(JsonPrimitive(words)), taps = true)
+                }
+            }
+            runCurrent()
+            assertEquals("No tap before the computer answers", 0, taps)
+            computer.frame(*(mapOf("t" to "result", "id" to computer.invokes.last()["id"].whole) + answer).toList().toTypedArray())
+            runCurrent()
+        }
+        send("Count the buoys.", mapOf("ok" to false, "error" to mapOf("message" to "Not now.")))
+        assertEquals("A refused frame plays no tap", 0, taps)
+        send("Count the buoys.", mapOf("ok" to true, "value" to mapOf("ok" to false, "text" to "This task changed.")))
+        assertEquals("An answer of ok false plays no tap", 0, taps)
+        assertEquals("This task changed.", h.session.changeNotice.value?.words)
+        send("Count the buoys.", mapOf("ok" to true, "value" to mapOf("ok" to true)))
+        assertEquals("An accepted message plays one tap", 1, taps)
+    }
+
+    /**
+     * The crew scene groups the crew as the computer's Appearance says, as the iPhone's does (`PhoneCrewScene`): the
+     * grouping is read once the phone is in reach and follows each look push; a computer without `crew-grouping`
+     * groups by computer.
+     */
+    @Test fun theCrewGroupingFollowsTheComputersLook() = runTest {
+        val h = harness()
+        val computer = Computer(mapOf(PhoneRequest.`crewGrouping`.raw to PhoneJson.obj("grouping" to JsonPrimitive("project"))))
+        h.computers += computer; h.dials += { computer }
+        h.session.start()
+        runCurrent()
+        assertTrue("The hello lists crew-grouping, so the computer's look carries it",
+            computer.sent.first()["changes"].list.any { it.text == PhoneContract.crewGrouping })
+        computer.welcome(0, "reload", changes = listOf(PhoneContract.crewGrouping)); runCurrent()
+        h.answer(computer)
+        h.answer(computer)
+        assertEquals("project", h.session.crewGrouping.value)
+
+        computer.frame("t" to "push", "seq" to 1, "channel" to "inf:shell:preferences", "payload" to mapOf("appearance" to mapOf("theme" to "dark")))
+        runCurrent()
+        assertEquals("A look without a grouping groups by computer", "computer", h.session.crewGrouping.value)
+        computer.frame("t" to "push", "seq" to 2, "channel" to "inf:shell:preferences", "payload" to mapOf("appearance" to mapOf("crewGrouping" to "project")))
+        runCurrent()
+        assertEquals("project", h.session.crewGrouping.value)
+    }
+
+    /**
      * The desktop takes `inf:cards:seen-update` as card, lifecycle and update (src/shared/channels/cards.ts); the live
      * proof showed it refusing any other shape. A sighting it refuses leaves the card new and says nothing, as on the
      * iPhone.

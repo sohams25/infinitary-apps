@@ -1,7 +1,15 @@
 package com.getinfinitary.app
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -40,7 +48,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +63,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -91,7 +97,6 @@ import com.getinfinitary.app.scene.SceneRenderer
 import com.getinfinitary.app.scene.SceneSurface
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -147,6 +152,13 @@ fun PhoneWorkspace(
     val haze = remember { HazeState() }
     // A card's sound clip pauses when the captain leaves the app, as on the iPhone; their next press plays it on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { CardSound.pause() }
+    // The soft tap belongs to the window, not to Home: a computer coming back in reach ticks over Tasks as well.
+    val view = LocalView.current
+    LaunchedEffect(session) {
+        session.taps.collect {
+            view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+    }
     val bodies = remember { mutableStateMapOf<String, Int>() }
     val largest by produceState(PhoneGpu.PROMISED_TEXTURE) { value = withContext(Dispatchers.Default) { PhoneGpu.largestTexture } }
     DisposableEffect(scene) { onDispose { scene.release() } }
@@ -237,13 +249,10 @@ fun PhoneWorkspace(
         LaunchedEffect(tab, record, recordShown) { if (!recordShown) runCatching { keys.requestFocus() } }
 
         @Composable
-        fun side(which: PhoneTab, modifier: Modifier) {
-            val open = record
-            if (open != null && (wide || which == PhoneTab.Tasks || which == PhoneTab.Activity)) {
-                RecordPane(session, open, focus, onClose = { record = null }, modifier)
-            } else when (which) {
-                PhoneTab.Tasks -> TasksPane(session, focus, findAsked, ::openTask, modifier)
-                PhoneTab.Activity -> ActivityPane(session, focus, frosted, ::openTask, modifier)
+        fun list(which: PhoneTab) {
+            when (which) {
+                PhoneTab.Tasks -> TasksPane(session, focus, findAsked, ::openTask, Modifier.fillMaxSize())
+                PhoneTab.Activity -> ActivityPane(session, focus, frosted, ::openTask, Modifier.fillMaxSize())
                 PhoneTab.Home -> {}
             }
         }
@@ -279,13 +288,20 @@ fun PhoneWorkspace(
                                 }
                             }
                         }
-                        side(rail, Modifier.weight(1f).fillMaxWidth())
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            KeptTabs(rail, listOf(PhoneTab.Tasks, PhoneTab.Activity)) { list(it) }
+                            RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
+                        }
                     }
                     HomeColumn(session, draft, stage, bodies, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
                 }
-            } else when (shown) {
-                PhoneTab.Home -> HomeColumn(session, draft, stage, bodies, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.weight(1f))
-                else -> side(shown, Modifier.weight(1f).fillMaxWidth())
+            } else Box(Modifier.weight(1f).fillMaxWidth()) {
+                KeptTabs(shown, PhoneTab.entries) { tab ->
+                    if (tab == PhoneTab.Home) CompositionLocalProvider(LocalHomeShown provides (shown == PhoneTab.Home)) {
+                        HomeColumn(session, draft, stage, bodies, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, Modifier.fillMaxSize())
+                    } else list(tab)
+                }
+                RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
             }
         }
 
@@ -446,29 +462,28 @@ private fun TabStrip(selected: PhoneTab, haze: HazeState, frosted: Boolean, over
 }
 
 /**
- * A task's record over the list it was opened from. Predictive back draws the record following the gesture and closes
- * it once the gesture commits; a cancelled gesture puts it back.
+ * A task's record over the list it was opened from: it slides in from the trailing edge over `--dur-med` on
+ * `--ease-out` and slides out the same way. Predictive back draws it following the gesture and closes it once the
+ * gesture commits; a cancelled gesture puts it back.
  */
 @Composable
-private fun RecordPane(session: PhoneSession, id: String, focus: ProjectFocus, onClose: () -> Unit, modifier: Modifier) {
-    var progress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler { gestures ->
-        try {
-            gestures.collect { progress = it.progress }
-            onClose()
-        } catch (cancelled: CancellationException) {
-            progress = 0f
-            throw cancelled
-        }
-    }
-    Box(
-        modifier.graphicsLayer {
-            val scale = 1f - 0.08f * progress
-            scaleX = scale; scaleY = scale
-            translationX = size.width * 0.1f * progress
-            alpha = 1f - 0.3f * progress
-        },
+private fun RecordOver(session: PhoneSession, id: String?, focus: ProjectFocus, onClose: () -> Unit) {
+    // The record keeps its page while it slides out, after its id is gone.
+    val last = remember { arrayOf(id) }
+    if (id != null) last[0] = id
+    val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val slide = tween<IntOffset>(PhoneTheme.surfaceMillis, easing = PhoneTheme.surfaceMove)
+    AnimatedVisibility(
+        visible = id != null,
+        enter = slideInHorizontally(slide) { it * sign },
+        exit = slideOutHorizontally(slide) { it * sign },
     ) {
-        TaskRecord(session, id, focus, onClose)
+        last[0]?.let { open ->
+            // The list stays placed beneath, and a touch on a part of the record with no press of its own, such as the
+            // Crewmate tab's status line, would otherwise reach the row under it.
+            Box(Modifier.fillMaxSize().followingBack(onBack = onClose).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                TaskRecord(session, open, focus, onClose)
+            }
+        }
     }
 }

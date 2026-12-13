@@ -39,3 +39,39 @@ dependencies {
     implementation(libs.uiautomator)
     implementation(libs.benchmark.macro.junit4)
 }
+
+// The frame journeys' budgets, `frame-budgets.json`: each names a journey and its `frameOverrunMs` percentiles, how far
+// past its deadline a frame may run. A run over any budget fails, naming the journey, the percentile and both numbers.
+// The budgets hold on the emulator they were measured on and catch regressions there, never a phone's own frame budget
+// (docs/android-build.md, "Frame timing").
+val checkFrameBudgets = tasks.register("checkFrameBudgets") {
+    description = "Fails when a frame journey's recorded percentiles pass its budget in frame-budgets.json."
+    val results = layout.buildDirectory.dir("outputs/connected_android_test_additional_output")
+    val budgetFile = layout.projectDirectory.file("frame-budgets.json")
+    inputs.file(budgetFile)
+    doLast {
+        val json = groovy.json.JsonSlurper()
+        @Suppress("UNCHECKED_CAST")
+        val budgets = json.parse(budgetFile.asFile) as Map<String, Map<String, Number>>
+        val files = results.get().asFileTree.matching { include("**/*-benchmarkData.json") }.files
+        check(files.isNotEmpty()) { "No benchmark results under ${results.get().asFile}" }
+        val over = mutableListOf<String>()
+        for (file in files) {
+            @Suppress("UNCHECKED_CAST")
+            val journeys = (json.parse(file) as Map<String, Any?>)["benchmarks"] as List<Map<String, Any?>>
+            for (journey in journeys) {
+                val name = journey["name"] as String
+                val budget = budgets[name] ?: continue
+                @Suppress("UNCHECKED_CAST")
+                val sampled = journey["sampledMetrics"] as Map<String, Map<String, Number>>
+                for ((key, limit) in budget) {
+                    val (metric, percentile) = key.split('.')
+                    val value = sampled[metric]?.get(percentile)?.toDouble() ?: error("$name recorded no $key")
+                    if (value > limit.toDouble()) over += "$name: $key is $value ms, over its budget of $limit ms"
+                }
+            }
+        }
+        check(over.isEmpty()) { over.joinToString("\n") }
+    }
+}
+tasks.matching { it.name == "connectedBenchmarkReleaseAndroidTest" }.configureEach { finalizedBy(checkFrameBudgets) }

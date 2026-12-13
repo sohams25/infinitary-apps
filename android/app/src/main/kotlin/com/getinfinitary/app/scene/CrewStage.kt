@@ -55,7 +55,9 @@ fun CrewStage(session: PhoneSession, host: CrewSceneHost, focus: String?, modifi
     val busy by session.firstmateBusy.collectAsState()
     val cache = remember(host) { PhoneSceneRoster.Cache() }
     val read = remember(board) { SceneBoard.of(board) }
-    val roster = cache.read(read, computers, mac.name, reach == PhoneReach.InReach, generation = 0, revision = System.identityHashCode(board), focus = focus)
+    val grouping by session.crewGrouping.collectAsState()
+    val generation by session.sceneGeneration.collectAsState()
+    val roster = cache.read(read, computers, mac.name, reach == PhoneReach.InReach, generation, revision = System.identityHashCode(board), grouping, focus)
     val pan = remember(host) { PanReading() }
     var scale by remember(host) { mutableStateOf(1.0) }
     var size by remember { mutableStateOf(PenSize(0.0, 0.0)) }

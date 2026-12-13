@@ -6,7 +6,15 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +55,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,60 +82,78 @@ fun SettingsSheet(home: PhoneHome, session: PhoneSession, appearance: PhoneAppea
     val reach by session.reach.collectAsState()
     var page by rememberSaveable { mutableStateOf(SettingsPage.List) }
     val back = { page = SettingsPage.List }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     PhoneSheet(frosted, onClose = { if (page == SettingsPage.List) onClose() else back() }, tall = true) {
-        BackHandler(enabled = page != SettingsPage.List, onBack = back)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PhoneTheme.space4)
                 .padding(bottom = PhoneTheme.space5).testTag("settings-sheet"),
             verticalArrangement = Arrangement.spacedBy(PhoneTheme.space3),
         ) {
-            if (page != SettingsPage.List) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(PhoneTheme.controlRadius)).clickable(role = Role.Button, onClick = back)
-                        .padding(vertical = PhoneTheme.space2).testTag("settings-back"),
-                    verticalAlignment = Alignment.CenterVertically,
+            AnimatedContent(
+                page,
+                transitionSpec = {
+                    // A page opens from the trailing edge, and Back brings the list in from the leading one.
+                    val toward = if (targetState == SettingsPage.List) -1 else 1
+                    val sign = if (rtl) -toward else toward
+                    val move = tween<IntOffset>(PhoneTheme.surfaceMillis, easing = PhoneTheme.surfaceMove)
+                    (slideInHorizontally(move) { it * sign / 4 } + fadeIn(tween(PhoneTheme.fadeMillis))) togetherWith
+                        (slideOutHorizontally(move) { -it * sign / 4 } + fadeOut(tween(PhoneTheme.fadeMillis)))
+                },
+                label = "settings-page",
+            ) { shown ->
+                Column(
+                    Modifier.fillMaxWidth().followingBack(enabled = shown != SettingsPage.List, onBack = back),
+                    verticalArrangement = Arrangement.spacedBy(PhoneTheme.space3),
                 ) {
-                    Icon(PhoneIcons.chevronLeft, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(PhoneTheme.space2))
-                    Text(PhoneMessages.`phoneSettingsBack`(), style = PhoneFonts.callout, color = palette.accent)
-                }
-            }
-            when (page) {
-                SettingsPage.List -> {
-                    Heading(PhoneMessages.`phoneCommonSettings`())
-                    val look = appearance?.look?.collectAsState()?.value ?: LookChoice.Device
-                    val ownThemes = appearance?.ownThemes?.collectAsState()?.value.orEmpty()
-                    Group {
-                        SettingsRow(
-                            PhoneMessages.`phoneComputerTitle`(),
-                            PhoneMessages.`phoneSettingsComputerSummary`(`computer` = mac.name, `reach` = if (session.isSample) PhoneMessages.`phoneSampleReach`() else reachWords(reach)),
-                            PhoneIcons.computer, "settings-computer",
-                        ) { page = SettingsPage.Computer }
-                        if (appearance != null) {
-                            SettingsRow(
-                                PhoneMessages.`phoneSettingsAppearance`(),
-                                PhoneMessages.`phoneSettingsThemeSummary`(`theme` = lookWords(look, ownThemes)),
-                                PhoneIcons.palette, "settings-appearance",
-                            ) { page = SettingsPage.Appearance }
+                    if (shown != SettingsPage.List) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(PhoneTheme.controlRadius)).clickable(role = Role.Button, onClick = back)
+                                .padding(vertical = PhoneTheme.space2).testTag("settings-back"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(PhoneIcons.chevronLeft, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(PhoneTheme.space2))
+                            Text(PhoneMessages.`phoneSettingsBack`(), style = PhoneFonts.callout, color = palette.accent)
                         }
                     }
-                    Heading(PhoneMessages.`phoneSettingsGeneral`())
-                    Group {
-                        Text(
-                            PhoneMessages.`phoneSettingsVersion`(`version` = appVersion(LocalContext.current)),
-                            style = PhoneFonts.callout, color = palette.secondary,
-                            modifier = Modifier.padding(PhoneTheme.space3).testTag("settings-version"),
-                        )
+                    when (shown) {
+                        SettingsPage.List -> {
+                            Heading(PhoneMessages.`phoneCommonSettings`())
+                            val look = appearance?.look?.collectAsState()?.value ?: LookChoice.Device
+                            val ownThemes = appearance?.ownThemes?.collectAsState()?.value.orEmpty()
+                            Group {
+                                SettingsRow(
+                                    PhoneMessages.`phoneComputerTitle`(),
+                                    PhoneMessages.`phoneSettingsComputerSummary`(`computer` = mac.name, `reach` = if (session.isSample) PhoneMessages.`phoneSampleReach`() else reachWords(reach)),
+                                    PhoneIcons.computer, "settings-computer",
+                                ) { page = SettingsPage.Computer }
+                                if (appearance != null) {
+                                    SettingsRow(
+                                        PhoneMessages.`phoneSettingsAppearance`(),
+                                        PhoneMessages.`phoneSettingsThemeSummary`(`theme` = lookWords(look, ownThemes)),
+                                        PhoneIcons.palette, "settings-appearance",
+                                    ) { page = SettingsPage.Appearance }
+                                }
+                            }
+                            Heading(PhoneMessages.`phoneSettingsGeneral`())
+                            Group {
+                                Text(
+                                    PhoneMessages.`phoneSettingsVersion`(`version` = appVersion(LocalContext.current)),
+                                    style = PhoneFonts.callout, color = palette.secondary,
+                                    modifier = Modifier.padding(PhoneTheme.space3).testTag("settings-version"),
+                                )
+                            }
+                        }
+                        SettingsPage.Computer -> {
+                            Heading(PhoneMessages.`phoneComputerTitle`())
+                            ComputerPanel(home, session)
+                        }
+                        SettingsPage.Appearance -> if (appearance != null) {
+                            Heading(PhoneMessages.`phoneSettingsAppearance`())
+                            AppearancePage(appearance, mac.name)
+                        }
                     }
-                }
-                SettingsPage.Computer -> {
-                    Heading(PhoneMessages.`phoneComputerTitle`())
-                    ComputerPanel(home, session)
-                }
-                SettingsPage.Appearance -> if (appearance != null) {
-                    Heading(PhoneMessages.`phoneSettingsAppearance`())
-                    AppearancePage(appearance, mac.name)
                 }
             }
         }

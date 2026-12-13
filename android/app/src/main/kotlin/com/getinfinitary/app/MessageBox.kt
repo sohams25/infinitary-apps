@@ -135,7 +135,7 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
                     text = if (text.isEmpty()) words else words + "\n" + text
                     val kept = PhonePictureBudget.kept(pictures + photos, sets) { it.data.size }
                     photos.clear(); photos.addAll(kept)
-                })
+                }, taps = true)
             } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (_: Exception) {
                 // The session says why in the change notice; the restore above put the message back.
                 sending = null

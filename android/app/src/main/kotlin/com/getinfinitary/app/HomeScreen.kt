@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Build
 import android.text.format.DateFormat
 import android.text.format.DateUtils
-import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
@@ -118,14 +116,10 @@ fun HomeScreen(home: PhoneHome, session: PhoneSession) = PhoneWorkspace(home, se
  */
 @Composable
 fun HomeStage(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, scene: CrewSceneHost, focus: String?, modifier: Modifier) {
-    val view = LocalView.current
-    LaunchedEffect(session) {
-        session.taps.collect {
-            view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-        }
-    }
     // An empty stage is the crew's: the scene draws under the whole window and this frame lines it up (`CrewStage`).
-    if (stage.isEmpty()) CrewStage(session, scene, focus, modifier.fillMaxWidth()) else CardRow(session, stage, bodies, modifier)
+    // While composed the stage counts the crew as seen (`CharacterReactions.shown`), so a Home kept under another tab drops it.
+    if (stage.isEmpty()) { if (LocalHomeShown.current) CrewStage(session, scene, focus, modifier.fillMaxWidth()) }
+    else CardRow(session, stage, bodies, modifier)
 }
 
 /** The stage's rule: cards awaiting their author leave it unless sent back, and cards put aside wait on their task's row. */
@@ -243,7 +237,7 @@ private fun CardRow(session: PhoneSession, stage: List<PhoneCard>, bodies: Mutab
         ) { index ->
             val card = stage[index]
             key(card.id) {
-                CardPage(session, card, shown = pager.currentPage == index, keepsBody = abs(pager.currentPage - index) <= neighbours, bodies)
+                CardPage(session, card, shown = pager.currentPage == index && LocalHomeShown.current, keepsBody = abs(pager.currentPage - index) <= neighbours, bodies)
             }
         }
         if (stage.size > 1) {
