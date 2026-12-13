@@ -1,3 +1,4 @@
+// Ported from the community Android app by Leonardo Diego (upstream pull request #421, MIT License).
 package com.getinfinitary.kit
 
 import com.trilead.ssh2.Connection

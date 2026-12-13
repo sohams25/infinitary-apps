@@ -88,7 +88,8 @@ class PhoneAddressJoiner(
         running = scope.launch {
             var placed = false
             try {
-                placeKey(join.address, withContext(io) { homes.read().key(join.address) }, key(), password)
+                val (trusted, signer) = signIn(join.address)
+                placeKey(join.address, trusted, signer, password)
                 placed = true
             } catch (error: CancellationException) { throw error } catch (error: Exception) {
                 if (mine == attempt) _current.value = join.copy(step = PhoneAddressStep.KeyRefused(true), problem = problemOf(error, join.address))
@@ -110,7 +111,8 @@ class PhoneAddressJoiner(
         val mine = ++attempt
         running = scope.launch {
             try {
-                val link = askLink(join.address, withContext(io) { homes.read().key(join.address) }, key())
+                val (trusted, signer) = signIn(join.address)
+                val link = askLink(join.address, trusted, signer)
                 if (mine != attempt) return@launch
                 // A failure to join with the link is the join's own, as a scanned code's is: the sheet stays and says it.
                 val joined = joinWith(link)
@@ -124,7 +126,8 @@ class PhoneAddressJoiner(
                     PhoneSshError.Kind.UnknownHost -> _current.value = join.copy(step = PhoneAddressStep.Trust(failure.key!!))
                     PhoneSshError.Kind.KeyRefused -> {
                         _current.value = join.copy(step = PhoneAddressStep.KeyRefused(failure.takesPassword))
-                        _keyLine.value = runCatching { key().line }.getOrNull()
+                        val line = runCatching { withContext(io) { key().line } }.getOrNull()
+                        if (mine == attempt) _keyLine.value = line
                     }
                     else -> _current.value = join.copy(step = PhoneAddressStep.Stopped, problem = problemOf(error, join.address))
                 }
@@ -133,6 +136,10 @@ class PhoneAddressJoiner(
             }
         }
     }
+
+    /** The key trusted for this address and the phone's own key, read off the main thread: the first use makes the Keystore key. */
+    private suspend fun signIn(address: PhoneSshAddress): Pair<PhoneHostKey?, PhoneSshSigner> =
+        withContext(io) { homes.read().key(address) to key() }
 
     private fun problemOf(error: Exception, address: PhoneSshAddress): Exception =
         if (error is PhoneSshError || error is PhoneError) error else PhoneSshError(PhoneSshError.Kind.Failed, address.host)

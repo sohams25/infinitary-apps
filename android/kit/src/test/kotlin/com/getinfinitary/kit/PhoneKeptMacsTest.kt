@@ -45,11 +45,11 @@ class PhoneKeptMacsTest {
     }
 
     @Test
-    fun theShownComputerTakesItsNewRecordAndNoOtherIsChanged() {
+    fun aComputerThatAnswersElsewhereKeepsItsNewRecordShownOrNot() {
         val moved = listOf("100.82.4.30:47120", "192.168.1.12:47120")
         val kept = PhoneKeptMacs(studio).joined(office)
-        assertEquals(office.copy(addresses = moved), kept.updated(office.copy(addresses = moved)).shown)
-        assertEquals(kept, kept.updated(studio.copy(addresses = moved)))
+        assertEquals(PhoneKeptMacs(office.copy(addresses = moved), listOf(studio)), kept.updated(office.copy(addresses = moved)))
+        assertEquals(PhoneKeptMacs(office, listOf(studio.copy(addresses = moved))), kept.updated(studio.copy(addresses = moved)))
         assertEquals(kept, kept.updated(lab))
     }
 

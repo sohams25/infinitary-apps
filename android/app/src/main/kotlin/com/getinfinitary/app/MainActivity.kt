@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         home.front()
+        // Notifications turned on or off in Android's own settings while the app was away start or stop the listening here.
+        keepListening()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 

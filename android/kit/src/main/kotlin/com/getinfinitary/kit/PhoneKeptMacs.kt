@@ -32,8 +32,15 @@ data class PhoneKeptMacs(val shown: JoinedMac? = null, val others: List<JoinedMa
         return PhoneKeptMacs(next, listOfNotNull(shown) + others.filter { it.pin != pin })
     }
 
-    /** The shown computer's newer record, such as its new addresses; any other record is left as it is. */
-    fun updated(mac: JoinedMac): PhoneKeptMacs = if (shown?.pin == mac.pin) copy(shown = mac) else this
+    /**
+     * A kept computer's newer record, such as its new addresses, shown or not: on Android every kept computer keeps a
+     * session while the notification service runs, so another computer can move too. A pin not kept changes nothing.
+     */
+    fun updated(mac: JoinedMac): PhoneKeptMacs = when {
+        shown?.pin == mac.pin -> copy(shown = mac)
+        others.any { it.pin == mac.pin } -> copy(others = others.map { if (it.pin == mac.pin) mac else it })
+        else -> this
+    }
 
     /** Forgets the computer with this pin, shown or not; forgetting the shown one shows the one shown most recently next. */
     fun forget(pin: String): PhoneKeptMacs =

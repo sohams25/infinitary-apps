@@ -164,7 +164,8 @@ class SampleJourney {
 
         // The sample kept no computer and made no key: a relaunch shows the first screen.
         val context = instrumentation.targetContext
-        assertFalse("No joined computer is kept", File(context.noBackupFilesDir, "joined.json").exists())
+        assertFalse("No computer is kept", File(context.noBackupFilesDir, "kept.json").exists())
+        assertFalse("No computer's fingerprint is kept", File(context.noBackupFilesDir, "trusted-homes.json").exists())
         val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse("No phone key is made", keys.containsAlias(PhoneKeys.ALIAS))
     }

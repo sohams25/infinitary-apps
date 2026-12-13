@@ -19,6 +19,22 @@ The same run draws each screen's pictures into `android/app/build/outputs/robora
 `./gradlew :app:connectedDebugAndroidTest` runs the emulator journeys on a running emulator or a connected phone.
 `./gradlew :app:fetchJourneyInputs` builds and downloads every file those journeys read with no device, which the Android check's fill on `main` runs after a passing build so its Gradle cache holds them (`docs/testing.md`, "The Android check on request").
 
+## Journeys that join a test home
+
+`HomesJourney`, `AddressJourney` and `PushJourney` join a disposable test home, so they need a computer: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one, and its control address goes to the journeys as the instrumentation argument `control`; a journey without it skips itself.
+The emulator reaches the computer's own loopback at 10.0.2.2, so the journeys reach the control address, a second home started mid-journey and the home's SSH server there, with no `adb reverse` (`JourneyHome`).
+`AddressJourney` signs in to the home's own `sshd` (`tests/helpers/sshServer.ts`), which needs the system's OpenSSH server, `/usr/sbin/sshd`, on the computer that runs the home.
+The Android check's emulator jobs start no test home yet, so these three parts skip there and run by hand:
+
+```sh
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.getinfinitary.app.journeys.HomesJourney,com.getinfinitary.app.journeys.AddressJourney,com.getinfinitary.app.journeys.PushJourney \
+  -Pandroid.testInstrumentationRunnerArguments.control=http://127.0.0.1:<port>
+```
+
+Each journey forgets every computer, the saved fingerprints and both Keystore keys when it ends, so the next journey in the same run, such as the sample's, starts as a fresh install does.
+A link joins once, so each Gradle run takes a fresh test home.
+
 ## Generated files
 
 The same generators that write the iPhone app's files write the Android app's beside them, from the same sources, so the two phones never keep a second copy of the contract, the words or the theme.

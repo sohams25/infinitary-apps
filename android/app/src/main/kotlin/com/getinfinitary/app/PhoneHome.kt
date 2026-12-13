@@ -76,6 +76,8 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
     private var sample: PhoneSession? = null
     private var listening = false
     private var removedLast = false
+    /** The pin of the computer a Leave is asking to forget this phone, until the Leave ends. */
+    private var leaving: String? = null
     private val onScreen = PhoneOnScreen { shownSession()?.takeUnless { listening } }
 
     init {
@@ -260,17 +262,25 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
         }
     }
 
-    /** Leave tells the computer to forget this phone first; Forget, while it is out of reach, forgets it here alone. */
+    /**
+     * Leave tells the computer shown to forget this phone first, then forgets that computer here; Forget, while it is out of
+     * reach, forgets it here alone. Both act on the computer the confirmation named, never the one shown after it.
+     */
     fun leave(onRefused: (String) -> Unit) {
-        val session = shownSession() ?: return
+        val mac = _kept.value.shown ?: return
+        val session = sessions[mac.pin] ?: return
+        leaving = mac.pin
         scope.launch {
             try {
                 session.leave()
-                forget(onRefused)
+                // The computer usually answers a Leave by removing this phone, which removed() already took as this Leave.
+                if (_kept.value.all.any { it.pin == mac.pin } && !drop(mac)) onRefused(PhoneMessages.`phoneModelForgetTryLeave`())
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 onRefused(error.message ?: PhoneMessages.`phoneJoinUnavailable`())
+            } finally {
+                if (leaving == mac.pin) leaving = null
             }
         }
     }
@@ -292,6 +302,8 @@ class PhoneHome(private val context: Context, private val scope: CoroutineScope,
 
     /** A computer took this phone off its list: that computer alone is forgotten, and the one shown next says so. */
     private fun removed(mac: JoinedMac) {
+        // The removal a Leave asked for is that Leave: no removed screen, and nothing for the next computer to say.
+        if (leaving == mac.pin) { drop(mac); return }
         val wasShown = _kept.value.shown?.pin == mac.pin
         removedLast = _kept.value.all.size == 1
         if (!drop(mac)) { removedLast = false; shownSession()?.say(PhoneMessages.`phoneModelForgetRetry`()); return }

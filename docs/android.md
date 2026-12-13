@@ -64,7 +64,7 @@ A phone joins a computer four ways, each ending in the same join link: scanning 
 The join keeps the iPhone's order: a pinned `GET /connection` that must answer 426, then one `POST /pair` that is never retried, so a pairing the computer may already have taken is never sent twice.
 Every request rides TLS 1.3 through OkHttp with the app's own trust manager, which accepts only the computer key pinned in the link, and its own key manager, which presents the phone's certificate.
 The phone's P-256 key is made once in Android Keystore, in StrongBox where the phone has it and its trusted environment otherwise, and the phone names its system `android` when it joins.
-The joined computer is saved in the app's no-backup folder, so a backup or a move to a new phone never carries it along.
+The computers it joined are saved in the app's no-backup folder, so a backup or a move to a new phone never carries one along ("Several computers").
 
 ### Several computers
 
@@ -75,13 +75,15 @@ Home's computer panel lists the other computers, each with a mark: Answers now, 
 `lookAtComputers` asks each address of each computer with the pinned `GET /connection` and marks a computer answering as soon as any of its addresses does; the panel looks again when it opens and when the phone's network changes, and a look switches nothing.
 A tap on a computer shows it, and the phone never switches by itself, whatever a computer's reach.
 **Add another computer** shows the first screen's four ways in, and the one for an address, over the computer shown, which stays kept and connected; a join, Cancel or Back returns.
-Forgetting the computer shown shows the one shown most recently next, and forgetting the last shows the removed screen; a computer that takes this phone off its list is forgotten alone, and the computer shown next says so.
+Leave and Forget act on the computer their confirmation named: forgetting the computer shown shows the one shown most recently next, and forgetting the last shows the first screen.
+A computer that takes this phone off its list on its own is forgotten alone, and the computer shown next says so, or the removed screen shows when it was the last.
 Each computer has a session of its own, and `PhoneHome` keeps one for every kept computer while the notification service runs ("Card notifications"), otherwise one for the computer shown.
 
 ### Joining by its address
 
 The first screen's fifth way in joins a computer with Remote Login or an SSH server on, by its address and an account, with no code to scan, as the iPhone's does (`docs/ios.md`, "Joining by its address").
 The sheet lists the computers announcing `_ssh._tcp` on the network and a **Look on this network** that, once the person confirms, tries port 22 of the other addresses of the phone's own private network and lists those that answer with an SSH banner (`PhoneSshNearby`).
+The sign-in, the sheet and the notification service below are ported from the community Android app by Leonardo Diego (upstream pull request #421).
 The phone signs in with its own P-256 key, made once in Android Keystore apart from the key of its pinned connection, which signs through sshlib's `SignatureProxy` so the private key never leaves the Keystore.
 The computer's SSH key is asked first and sent nothing until the person says yes: the first sign-in stops at an unknown key and shows its `SHA256:` fingerprint with **Trust** and **Not this one**; a yes is kept by `host:port` in `trusted-homes.json` in the no-backup folder, and a later key that differs from the one trusted stops the join with no way to trust over it (`PhoneHostCheck`).
 A computer that refuses the phone's key asks for the account's password once; the password only places the phone's key in the account's `authorized_keys`, then the phone signs in with the key, and it is kept nowhere.
@@ -340,7 +342,7 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `task-files` | `testTaskFiles` | Phase 2 |
 | `cards-form` | `testCardForm` | Phase 1 |
 | `cards-media` | `testCardMediaAndBody` | Phase 1 |
-| `address` | `testJoinByAddress` | Phase 2 |
+| `address` | `testJoinByAddress` | `AddressJourney` |
 | `pick` | `testMenuPickSurvivesAWorkspaceRedraw` | Phase 1 |
 | `cards-revise` | `testRevisionKeepsTheThreadShowing` | Phase 1 |
 | `cards-top-bar` | `testCardTopBar` | Phase 1 |
@@ -375,8 +377,8 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `fold` | `testLayoutFollowsTheFold` | Phase 3 |
 | `take-over` | `testTakeOverFromThePhone` | Phase 2 |
 | `move-reach` | `testMoveReachFromThePhone` | Phase 2 |
-| `push` | `testCardPushes` | Phase 2 |
-| `homes` | `testSeveralComputers` | Phase 2 |
+| `push` | `testCardPushes` | `PushJourney` |
+| `homes` | `testSeveralComputers` | `HomesJourney` |
 | `weak-link` | `PhoneWeakLinkTests` (kit tests) | Phase 1, as JVM kit tests |
 | `sent-rows` | `testSentPicturesAndFiles` | Phase 2 |
 | `tailscale` | `testTailscaleInApp` | Phase 2 |

@@ -1,3 +1,4 @@
+// Ported from the community Android app by Leonardo Diego (upstream pull request #421, MIT License).
 package com.getinfinitary.app
 
 import android.security.keystore.KeyGenParameterSpec
@@ -39,7 +40,7 @@ class PhoneSshKey private constructor(private val privateKey: PrivateKey, privat
     }
 
     companion object {
-        private const val ALIAS = "infinitary-phone-ssh"
+        const val ALIAS = "infinitary-phone-ssh"
 
         fun loadOrCreate(): PhoneSshKey = try {
             val store = KeyStore.getInstance(PhoneKeys.STORE).apply { load(null) }
