@@ -309,13 +309,17 @@ class CardsSwipeJourney : JoinedJourney() {
         device.executeShellCommand("settings put global animator_duration_scale 0")
         try {
             showCard(direct); waitForBody()
-            compose.onNodeWithTag("card-deck").performTouchInput {
+            // The deck draws only with the switch on; with it off the same swipe pages the ring.
+        val surface = if (shows("card-deck")) "card-deck" else "card-row"
+        compose.onNodeWithTag(surface).performTouchInput {
                 down(Offset(width * 0.15f, height * 0.5f))
                 moveTo(Offset(width * 0.55f, height * 0.5f))
             }
             waitFor("the chip that carries the choice") { shows("swipe-chip") }
             picture("swipe-reduce-motion")
-            compose.onNodeWithTag("card-deck").performTouchInput { up() }
+            // The deck draws only with the switch on; with it off the same swipe pages the ring.
+        val surface = if (shows("card-deck")) "card-deck" else "card-row"
+        compose.onNodeWithTag(surface).performTouchInput { up() }
         } finally {
             device.executeShellCommand("settings put global animator_duration_scale 1")
         }
@@ -351,7 +355,9 @@ class CardsSwipeJourney : JoinedJourney() {
 
     /** Drags the shown card past the decide line toward the right or the left, the way a finger throws it. */
     private fun throwCard(right: Boolean) {
-        compose.onNodeWithTag("card-deck").performTouchInput {
+        // The deck draws only with the switch on; with it off the same swipe pages the ring.
+        val surface = if (shows("card-deck")) "card-deck" else "card-row"
+        compose.onNodeWithTag(surface).performTouchInput {
             val y = height * 0.5f
             if (right) swipe(Offset(width * 0.15f, y), Offset(width * 0.9f, y), durationMillis = 300)
             else swipe(Offset(width * 0.85f, y), Offset(width * 0.1f, y), durationMillis = 300)
