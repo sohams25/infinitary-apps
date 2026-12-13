@@ -32,6 +32,8 @@ class PhoneCard private constructor(val value: JsonObject) {
     val currentUpdateSeen: Boolean get() = value["currentUpdateSeen"].flag
     val actions: List<JsonElement> get() = value["actions"].list
     val isPast: Boolean get() = !value["ending"].isNull
+    /** Its author closed it while the captain had seen it (`ended`, `src/shared/cards.ts`). */
+    val ended: Boolean get() = !value["ended"].isNull
     val minimized: Boolean get() = value["minimized"].flag
 
     /** A copy with one field the intent layer folded in, never one the computer sent. */

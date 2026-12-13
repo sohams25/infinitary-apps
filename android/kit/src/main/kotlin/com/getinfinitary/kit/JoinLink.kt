@@ -26,6 +26,13 @@ data class JoinLink(
 
     fun trying(first: String): JoinLink = copy(first = first)
 
+    /** The typed host (an IPv6 literal in brackets) at the port the link names, as a route. */
+    fun typedAddress(host: String): String {
+        val address = "$host:${addresses[0].substringAfterLast(':')}"
+        url(address, PhoneContract.pairPath)
+        return address
+    }
+
     companion object {
         private val keyShape = Regex("^[A-Za-z0-9_-]{43}$")
         private val addressShape = Regex("^(?:\\[[0-9a-fA-F:.]+\\]|[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}):[0-9]{1,5}$")

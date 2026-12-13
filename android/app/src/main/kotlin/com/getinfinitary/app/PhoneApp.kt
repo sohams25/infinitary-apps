@@ -3,6 +3,7 @@ package com.getinfinitary.app
 import android.app.Application
 import com.getinfinitary.kit.PhoneFormats
 import com.getinfinitary.kit.PhoneWords
+import com.getinfinitary.kit.PhoneSaved
 import kotlinx.coroutines.MainScope
 
 /**
@@ -14,12 +15,17 @@ class PhoneApp : Application() {
         private set
     lateinit var appearance: PhoneAppearance
         private set
+    lateinit var saved: PhoneSaved
+        private set
 
     override fun onCreate() {
         super.onCreate()
         PhoneWords.source = ResourceWords(resources, packageName)
         PhoneFormats.skeletons = { skeleton, locale -> android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton) }
-        appearance = PhoneAppearance(PreferencesSaved(this))
-        home = PhoneHome(this, MainScope(), packageManager.getPackageInfo(packageName, 0).versionName)
+        saved = PreferencesSaved(this)
+        appearance = PhoneAppearance(saved)
+        home = PhoneHome(this, MainScope(), packageManager.getPackageInfo(packageName, 0).versionName) {
+            saved.read(PhoneHome.ASKED_NOTIFICATIONS) != null
+        }
     }
 }

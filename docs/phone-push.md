@@ -1,7 +1,7 @@
 # Card pushes to a phone
 
 How a paired iPhone or iPad hears a card while Infinitary is closed there: the computer seals each card for that phone alone and posts it to Infinitary's relay, which wakes the phone through Apple's push service.
-An Android phone is woken the same way through Google's Firebase Cloud Messaging (FCM) ("An Android phone" below).
+The computer and the relay can wake an Android phone the same way through Google's Firebase Cloud Messaging (FCM) ("An Android phone" below), but the Android app registers for no push: it keeps its own connection to each computer while it is in the background (`docs/android.md`, "Card notifications").
 Only Apple's push service wakes a closed iPhone app, and Apple takes a push for Infinitary only from whoever holds Infinitary's push key, which never ships inside the desktop app.
 So the relay holds the key and forwards bytes it cannot read; only the phone's own key opens them.
 This page is the computer's half and the shapes the phone and the relay build on (`src/shared/phonePush.ts`); the phone's half is `docs/ios.md`, "Card pushes".
@@ -179,6 +179,7 @@ A registration the phone hands, null, Remove and Leave each forget a kept key, a
 ## An Android phone
 
 An Android phone is woken through Google's Firebase Cloud Messaging, by the same relay, with the same seal, the same answers and the same letters (contract change `phone-push-fcm`).
+The Android app hands no FCM registration today (`docs/android.md`, "Card notifications"); this is the computer's and the relay's half, kept for a phone that hands one.
 What differs:
 
 - Its registration names `service: "fcm"`, its FCM registration token and `environment: "production"`; the computer refuses one with any other environment or a token outside FCM's form.

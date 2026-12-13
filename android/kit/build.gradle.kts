@@ -21,6 +21,8 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
+    // The sign-in's own types, such as the key's SignatureProxy, are part of the kit's interface.
+    api(libs.sshlib)
     testFixturesImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

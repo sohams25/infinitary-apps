@@ -68,15 +68,17 @@ class SampleJourney {
     fun testSample() {
         // The first screen says the app needs Infinitary on a computer, and links where to get it.
         compose.onNodeWithText("This app works with Infinitary on your computer.").assertExists()
-        // Every control is a Tab stop: the link first, which Enter opens, then the two ways in, then the sample.
+        // Every control is a Tab stop: the link first, which Enter opens, then the three ways in, then the sample.
         val viewer = Viewing().also { viewing = it; instrumentation.addMonitor(it) }
+        // A key goes to the window that has focus, and is lost until the app's window has it.
+        waitFor("the app's window to take keys") { compose.activity.hasWindowFocus() }
         key(KeyEvent.KEYCODE_TAB)
         compose.onNodeWithTag("get-infinitary").assertIsFocused()
         key(KeyEvent.KEYCODE_ENTER)
         waitFor("the downloads link to open the browser") { viewer.address != null }
         // src/shared/sitePages.ts, DOWNLOADS_PAGE.
         assertEquals("https://getinfinitary.com/downloads/", viewer.address)
-        repeat(3) { key(KeyEvent.KEYCODE_TAB) }
+        repeat(4) { key(KeyEvent.KEYCODE_TAB) }
         compose.onNodeWithTag("open-sample").assertIsFocused()
         key(KeyEvent.KEYCODE_ENTER)
 
@@ -164,7 +166,8 @@ class SampleJourney {
 
         // The sample kept no computer and made no key: a relaunch shows the first screen.
         val context = instrumentation.targetContext
-        assertFalse("No joined computer is kept", File(context.noBackupFilesDir, "joined.json").exists())
+        assertFalse("No computer is kept", File(context.noBackupFilesDir, "kept.json").exists())
+        assertFalse("No computer's fingerprint is kept", File(context.noBackupFilesDir, "trusted-homes.json").exists())
         val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse("No phone key is made", keys.containsAlias(PhoneKeys.ALIAS))
     }

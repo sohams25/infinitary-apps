@@ -12,11 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 data class NearbyComputer(val name: String, val address: String)
 
 /**
- * Computers that announce Infinitary (`_infinitary._tcp`) on this network, found through Android's network service
- * discovery while the joining screen shows. An announcement says where to try, never who to trust: picking one opens the
- * scanner, and only the pin in the computer's code says which computer answered.
+ * Computers that announce a service on this network, found through Android's network service discovery while a joining
+ * screen shows: Infinitary (`_infinitary._tcp`) on the first screen, and Remote Login (`_ssh._tcp`) in Join by its address.
+ * An announcement says where to try, never who to trust: picking an Infinitary one opens the scanner, and only the pin in
+ * the computer's code says which computer answered.
  */
-class NearbyComputers(context: Context) {
+class NearbyComputers(context: Context, private val service: String = "_infinitary._tcp.") {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val _found = MutableStateFlow<List<NearbyComputer>>(emptyList())
     val found: StateFlow<List<NearbyComputer>> = _found.asStateFlow()
@@ -50,7 +51,7 @@ class NearbyComputers(context: Context) {
             }
         }
         listener = next
-        runCatching { nsd.discoverServices(SERVICE, NsdManager.PROTOCOL_DNS_SD, next) }.onFailure { _refused.value = true; listener = null }
+        runCatching { nsd.discoverServices(service, NsdManager.PROTOCOL_DNS_SD, next) }.onFailure { _refused.value = true; listener = null }
     }
 
     @Synchronized private fun resolveNext(owner: NsdManager.DiscoveryListener) {
@@ -84,7 +85,6 @@ class NearbyComputers(context: Context) {
     }
 
     private companion object {
-        const val SERVICE = "_infinitary._tcp."
         const val LIMIT = 16
     }
 }

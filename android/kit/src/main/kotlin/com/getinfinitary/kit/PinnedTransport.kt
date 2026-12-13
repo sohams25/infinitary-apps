@@ -110,8 +110,7 @@ class PinnedTransport(private val pin: String, private val phone: PhoneIdentity,
     suspend fun pair(link: JoinLink, name: String, routes: List<String> = link.routes): JoinedMac {
         for (address in routes) {
             try {
-                val status = execute(Request.Builder().url(JoinLink.url(address, PhoneContract.connectionPath)).build()).use { it.code }
-                if (status != 426) continue
+                if (!preflight(address)) continue
             } catch (error: Exception) {
                 if (rejectedPin.get()) throw PhoneError.WrongMac
                 if (error is kotlinx.coroutines.CancellationException) throw error
@@ -158,6 +157,18 @@ class PinnedTransport(private val pin: String, private val phone: PhoneIdentity,
         if (result["kind"].text != "view" || id.isNullOrEmpty() || id.length > 64) throw PhoneError.InvalidReply
         return JoinedMac(addresses = link.routes, pin = link.pin, deviceId = id, name = link.computer)
     }
+
+    /** Whether the computer answers at `address`, as a join first asks it, which opens no session and spends nothing. */
+    suspend fun answers(address: String): Boolean = try {
+        preflight(address)
+    } catch (error: Exception) {
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        false
+    }
+
+    /** The non-mutating `GET /connection`, which a computer with Infinitary answers with 426. */
+    private suspend fun preflight(address: String): Boolean =
+        execute(Request.Builder().url(JoinLink.url(address, PhoneContract.connectionPath)).build()).use { it.code == 426 }
 
     /** Opens the computer's WebSocket at `address`; returns once the pinned TLS, the phone's key and the upgrade passed. */
     suspend fun socket(address: String): PhoneSocket {

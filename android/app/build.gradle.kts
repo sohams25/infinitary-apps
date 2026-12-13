@@ -130,4 +130,6 @@ dependencies {
     // The journeys that drive the app's screens, such as the sample's.
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // The journeys that read the notification shade and press Home, outside the app's own window.
+    androidTestImplementation(libs.uiautomator)
 }

@@ -583,6 +583,60 @@ private fun SamplePanel(home: PhoneHome) {
     }
 }
 
+/**
+ * The other kept computers, each marked Answers now or Not answering from here, and Add another computer last. The phone
+ * looks at the others each time this shows and on each change of network, and a tap on one shows it: it never switches by
+ * itself, whatever a computer's reach (`docs/android.md`, "Several computers").
+ */
+@Composable
+private fun OtherComputers(home: PhoneHome) {
+    val palette = LocalPalette.current
+    val kept by home.kept.collectAsState()
+    val network by home.network.collectAsState()
+    val answers = remember { mutableStateMapOf<String, Boolean>() }
+    val pins = kept.others.map { it.pin }
+    LaunchedEffect(pins, network) {
+        answers.clear()
+        home.look { pin, answered -> answers[pin] = answered }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = PhoneTheme.space2), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
+        for (mac in kept.others) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.raised).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))
+                    .clickable(role = Role.Button) { home.show(mac.pin) }.padding(PhoneTheme.space3).testTag("kept-computer"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).background(if (answers[mac.pin] == true) palette.accent else palette.muted, CircleShape))
+                Spacer(Modifier.size(PhoneTheme.space3))
+                Column(Modifier.weight(1f)) {
+                    Text(mac.name, style = PhoneFonts.headline, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when (answers[mac.pin]) {
+                            true -> PhoneMessages.`phoneComputerAnswers`()
+                            false -> PhoneMessages.`phoneComputerNotAnswering`()
+                            null -> PhoneMessages.`phoneComputerLooking`()
+                        },
+                        style = PhoneFonts.micro, color = palette.secondary,
+                    )
+                }
+                Icon(PhoneIcons.chevronRight, contentDescription = null, tint = palette.muted, modifier = Modifier.size(16.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.raised).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))
+                .clickable(role = Role.Button, onClick = home::addAnother).padding(PhoneTheme.space3).testTag("add-computer"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(PhoneIcons.computer, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.size(PhoneTheme.space3))
+            Column(Modifier.weight(1f)) {
+                Text(PhoneMessages.`phoneComputerAddTitle`(), style = PhoneFonts.headline, color = palette.text)
+                Text(PhoneMessages.`phoneComputerAddLine`(), style = PhoneFonts.micro, color = palette.secondary)
+            }
+        }
+    }
+}
+
 /** The computer shown, its reach and address, and Leave or Forget behind one question; Settings shows it too. */
 @Composable
 internal fun ComputerPanel(home: PhoneHome, session: PhoneSession) {
@@ -621,6 +675,7 @@ internal fun ComputerPanel(home: PhoneHome, session: PhoneSession) {
                 ) { asking = true }
             }
             refused?.let { Text(it, style = PhoneFonts.callout, color = palette.warning, modifier = Modifier.padding(top = PhoneTheme.space2)) }
+        OtherComputers(home)
     }
     if (asking) {
         AlertDialog(
@@ -645,7 +700,7 @@ internal fun ComputerPanel(home: PhoneHome, session: PhoneSession) {
                     danger = true, tag = "computer-leave-confirm",
                 ) {
                     asking = false
-                    if (inReach) home.leave { refused = it } else home.forget()
+                    if (inReach) home.leave { refused = it } else home.forget { refused = it }
                 }
             },
         )
