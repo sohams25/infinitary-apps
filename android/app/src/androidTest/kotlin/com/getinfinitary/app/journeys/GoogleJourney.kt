@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -53,6 +54,7 @@ class GoogleJourney : JoinedJourney() {
         compose.onNodeWithTag("google-setup-keep", useUnmergedTree = true).assertIsNotEnabled()
         picture("google-setup")
         compose.onNodeWithTag("google-setup-file").performTextInput("client_id=1")
+        waitFor("Keep to take the typed file") { exists(hasTestTag("google-setup-keep") and isEnabled()) }
         tap("google-setup-keep")
         waitFor("the refusal") { exists(hasTestTag("google-setup-problem") and hasTextStarting("That isn't a Google client file.")) }
         val unkept = JourneyHome.call("google-state", method = "GET")
