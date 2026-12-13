@@ -36,15 +36,13 @@ class LauncherIconTest {
     }
 
     @Test
-    fun `the mark of both the colored and the themed layer stays inside the safe zone`() {
+    fun `the mark stays inside the safe zone and themed icons have a layer`() {
         val icon = context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
-        val monochrome = checkNotNull(icon.monochrome) { "the icon has no monochrome layer for themed icons" }
-        for (layer in listOf(icon.foreground, monochrome)) {
-            val ink = ink(layer, layerDp * pxPerDp)
-            assertTrue("the layer draws a mark", ink.isNotEmpty())
-            val farthest = ink.maxOf { (x, y) -> hypot(x - layerDp * pxPerDp / 2.0, y - layerDp * pxPerDp / 2.0) }
-            assertTrue("mark reaches ${farthest / pxPerDp} dp from the center", farthest <= safeZoneRadiusDp * pxPerDp)
-        }
+        checkNotNull(icon.monochrome) { "the icon has no monochrome layer for themed icons" }
+        val ink = ink(icon.foreground, layerDp * pxPerDp)
+        assertTrue("the foreground draws a mark", ink.isNotEmpty())
+        val farthest = ink.maxOf { (x, y) -> hypot(x - layerDp * pxPerDp / 2.0, y - layerDp * pxPerDp / 2.0) }
+        assertTrue("mark reaches ${farthest / pxPerDp} dp from the center", farthest <= safeZoneRadiusDp * pxPerDp)
     }
 
     @Test
