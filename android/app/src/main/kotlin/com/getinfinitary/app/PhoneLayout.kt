@@ -14,6 +14,9 @@ object PhoneLayout {
      */
     fun wide(widthDp: Int, heightDp: Int): Boolean =
         widthDp >= REGULAR_WIDTH && heightDp >= REGULAR_HEIGHT && widthDp > heightDp
+
+    /** A phone on its side: too short for the keyboard to leave room for more than a line or two of Home. */
+    fun compactHeight(heightDp: Int): Boolean = heightDp < REGULAR_HEIGHT
 }
 
 /**

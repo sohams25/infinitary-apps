@@ -171,6 +171,25 @@ The app gives one soft haptic when the computer accepts a footer choice, a note'
 A trip away keeps the connection for 30 seconds after the app's last window stops (`PhoneSession.AWAY_KEEP_MS`), about the background time iOS gives the iPhone app (`docs/ios.md`, INF-1528), so a short trip comes back in reach on the same connection with what changed meanwhile already read, and a longer one closes it and catches up on the return.
 The app counts its windows' starts and stops (`PhoneOnScreen`), since Android can start a window made again, such as a relaunch over the shown one, before the old one stops; only the last stop sends the connection away.
 
+### Typing in a card
+
+A card keeps its text boxes in view under the keyboard by the iPhone's rules (`docs/ios.md`, "Cards"), which `CardKeyboardLayout` and `CardKeyboard` word in pixels.
+The card's frame is the room the stage offers: a card taller than that room scrolls inside it, and the keyboard never reshapes it.
+The top bar, the task's key and the minus, stays above the scroller, which holds the title, the body and the thread; on a phone on its side the bar scrolls with them, so a reply keeps the little room the keyboard leaves.
+The reply field always stands whole at the card's foot, so a long body never pushes it out of the card: the captain found the reply clipped at the card's foot on an Android phone, while the iPhone scrolls it with the body.
+The choices stand under it only while the bar and the foot take at most a quarter of that room (`CardKeyboard.PIN_SHARE`), and otherwise come after the body in the scroller; a hairline sits above the foot while the body runs on beneath it.
+While a card's box holds the keyboard the frame keeps the shape it had, and a card whose bar and foot stand taller than the room the keyboard leaves rises inside it as far as shows its choices without the reply's top leaving the room.
+While a card's reply or a text box in its body holds the keyboard, the pager, the last turn and the message box step aside, the message box staying composed with no room, so its draft and any send in flight carry on, and the card grows down to 8 dp above the keyboard; they come back as the keyboard closes.
+While the message box holds the keyboard nothing steps aside, except that on a phone on its side the pager does.
+A text box in the body is read from every frame of the card's page by a script the web view injects at document start (`CardBody.FOCUS_SCRIPT`), which reports its rectangle to native code; the card's scroller brings the box into view with 16 dp under it where the room holds the box and that margin.
+A card that runs past its scroller runs 16 dp further while a box in its body types, so a box at the body's foot can rest with that margin.
+A person starting to scroll the card, a pull down that starts anywhere on it and a tap on its head put the keyboard away, and the head's own buttons keep their taps; the scroller following the caret never does.
+However the keyboard goes, Back included, the card's box lets the focus go with it, as the iPhone ends typing when its keyboard goes.
+While the reply holds words under the software keyboard the choices draw quiet, and a tap on one only puts the keyboard away, so the next tap chooses; with a hardware keyboard and no software keyboard up they stay lit.
+The reply's words are the card's draft, which lives with the session, so they survive Android recreating the window.
+`CardKeyboardTest` holds the arithmetic, and the `keyboard-pinned`, `keyboard-scrolling`, `keyboard-ways-out` and `body-field` journeys hold the behavior against a test home (`docs/android-build.md`, "Test homes").
+
+
 ### Tasks, Activity and the record
 
 The bar's strip is Material 3's connected button group: Home, Tasks and Activity, each an icon with its name read aloud.
@@ -472,6 +491,7 @@ If the journey needs a feature another task has not built, keep the phase first 
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
 `HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home", and "Test homes" for the four card journeys).
+`KeyboardPinnedJourney`, `KeyboardScrollingJourney`, `KeyboardWaysOutJourney` and `BodyFieldJourney` are run locally the same way, against a test home joined by link (`docs/android-build.md`, "Test homes").
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |
@@ -513,10 +533,10 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-drafts` | `testCardDrafts` | `CardsDraftsJourney` |
 | `cards-run` | `testRunCard` | `CardsRunJourney` |
 | `cards-reads` | `testCardLiveReads` | `CardsReadsJourney` |
-| `keyboard-pinned` | `testKeyboardOverPinnedCard` | Phase 1 |
-| `keyboard-scrolling` | `testKeyboardOverScrollingCard` | Phase 1 |
-| `keyboard-ways-out` | `testKeyboardWaysOut` | Phase 1 |
-| `body-field` | `testCardBodyFieldKeyboard` | Phase 1 |
+| `keyboard-pinned` | `testKeyboardOverPinnedCard` | `KeyboardPinnedJourney` |
+| `keyboard-scrolling` | `testKeyboardOverScrollingCard` | `KeyboardScrollingJourney` |
+| `keyboard-ways-out` | `testKeyboardWaysOut` | `KeyboardWaysOutJourney` |
+| `body-field` | `testCardBodyFieldKeyboard` | `BodyFieldJourney` |
 | `card-questions` | `testCardQuestionSteps` | `CardQuestionsJourney` |
 | `google` | `testGoogleSignInAndOut` | `GoogleJourney` |
 | `settings-pages` | `testSettingsPages` | `SettingsPagesJourney` |

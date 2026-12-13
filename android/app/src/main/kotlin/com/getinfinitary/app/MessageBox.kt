@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -76,7 +77,7 @@ private const val READING_MS = 15_000L
  * Enter sends from a keyboard; dictation is the keyboard's own.
  */
 @Composable
-fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, frosted: Boolean, over: OverScene?, openConversation: () -> Unit) {
+fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, frosted: Boolean, over: OverScene?, openConversation: () -> Unit, onFocus: (Boolean) -> Unit = {}) {
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     val lastTurn by session.lastTurn.collectAsState()
@@ -165,7 +166,7 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
                         value = text, onValueChange = { text = it; problem = null },
                         textStyle = PhoneFonts.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
                         maxLines = 6,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).focusRequester(field).testTag("message-input").onPreviewKeyEvent { event ->
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).focusRequester(field).testTag("message-input").onFocusChanged { onFocus(it.isFocused) }.onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)) {
                                 send(); true
                             } else false

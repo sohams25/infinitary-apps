@@ -62,13 +62,14 @@ fun CardReplyField(
     onCamera: () -> Unit,
     onPointAt: () -> Unit,
     onSend: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val live = refusal == null
     val focus = remember { FocusRequester() }
     // The card turned while the reply typed: this side's field takes the caret the other side's let go.
     LaunchedEffect(focusing) { if (focusing) { focus.requestFocus(); onFocused() } }
-    Column(Modifier.fillMaxWidth().padding(horizontal = PhoneTheme.space3), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = PhoneTheme.space3), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
         if (photos.isNotEmpty()) PhotoChips(photos, "reply-photo", onRemovePhoto)
         Row(
             Modifier.fillMaxWidth().alpha(if (live) 1f else 0.5f).background(palette.panel, RoundedCornerShape(24.dp))
