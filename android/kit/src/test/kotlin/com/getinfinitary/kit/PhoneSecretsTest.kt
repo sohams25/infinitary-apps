@@ -305,6 +305,17 @@ class PhoneSecretsTest {
         assertEquals(Standing.Offered, phone.state.value.standing)
     }
 
+    @Test
+    fun aSecondComputersSessionThatReadNoKeyUsesTheKeyTheFirstOneMadeInsteadOfReplacingIt() = runBlocking {
+        val vault = JvmVault()
+        val second = secrets(Home(), vault)
+        second.read()
+        val first = enrolled(Home(), vault)
+        second.setUp()
+        assertEquals(first.state.value.key, second.state.value.key)
+        assertEquals(first.state.value.key, vault.load())
+    }
+
     private companion object {
         const val SIGNATURE = "SHA256withECDSA"
         const val FIXTURE_DEVICE = "8F3C2A1E-5B7D-4C9A-9E21-0D4B6F8A7C35"

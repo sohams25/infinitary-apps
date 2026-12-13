@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -230,15 +232,21 @@ class PhoneSecrets(
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, problem = null) }
         try {
-            if (_state.value.key == null && !loaded) {
-                val kept = try { vaulted { vault.load() } } catch (_: UnusableApproval) { null }
-                _state.update { it.copy(key = kept, damage = null) }
-                loaded = true
-            }
-            if (_state.value.key == null || _state.value.standing == PhoneSecretsState.Standing.Replaced) {
-                val made = vaulted { vault.create() }
-                _state.update { it.copy(key = made) }
-                loaded = true
+            // One phone, one key, but a session for each computer: the Keystore is read again under a lock they share, so a
+            // session that read it before another made the key keeps that key instead of replacing it and breaking the other's.
+            keyLock.withLock {
+                if (_state.value.key == null && !loaded) {
+                    val kept = try { vaulted { vault.load() } } catch (_: UnusableApproval) { null }
+                    _state.update { it.copy(key = kept, damage = null) }
+                    loaded = true
+                }
+                val replaced = _state.value.standing == PhoneSecretsState.Standing.Replaced
+                if (_state.value.key == null || replaced) {
+                    val kept = if (replaced) null else try { vaulted { vault.load() } } catch (_: UnusableApproval) { null }
+                    val made = kept ?: vaulted { vault.create() }
+                    _state.update { it.copy(key = made) }
+                    loaded = true
+                }
             }
             offer()
         } catch (found: DamagedApproval) {
@@ -357,6 +365,8 @@ class PhoneSecrets(
     private fun words(error: Exception): String = (error as? PhoneError)?.message ?: PhoneMessages.`phoneApprovalNotKept`()
 
     companion object {
+        private val keyLock = Mutex()
+
         /** A device name no phone keeps, for reading before this phone has a key. */
         const val UNENROLLED = "unenrolled"
 
