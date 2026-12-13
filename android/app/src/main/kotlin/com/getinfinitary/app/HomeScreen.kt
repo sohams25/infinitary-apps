@@ -602,7 +602,7 @@ private fun OtherComputers(home: PhoneHome) {
     Column(Modifier.fillMaxWidth().padding(top = PhoneTheme.space2), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
         for (mac in kept.others) {
             Row(
-                Modifier.fillMaxWidth().background(palette.raised, RoundedCornerShape(PhoneTheme.cardRadius)).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.raised).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))
                     .clickable(role = Role.Button) { home.show(mac.pin) }.padding(PhoneTheme.space3).testTag("kept-computer"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -623,7 +623,7 @@ private fun OtherComputers(home: PhoneHome) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(palette.raised, RoundedCornerShape(PhoneTheme.cardRadius)).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.raised).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))
                 .clickable(role = Role.Button, onClick = home::addAnother).padding(PhoneTheme.space3).testTag("add-computer"),
             verticalAlignment = Alignment.CenterVertically,
         ) {

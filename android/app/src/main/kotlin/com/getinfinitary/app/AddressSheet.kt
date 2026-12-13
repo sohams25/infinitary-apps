@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -111,7 +112,7 @@ private fun Typing(joiner: PhoneAddressJoiner, nearby: NearbySshComputers) {
         PhoneField(account, { account = it }, PhoneMessages.`phoneAddressAccountField`(), tag = "ssh-account", singleLine = true,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
         Text(PhoneMessages.`phoneAddressAccountHelp`(), style = PhoneFonts.caption, color = palette.secondary)
-        Column(Modifier.fillMaxWidth().background(palette.raised, RoundedCornerShape(PhoneTheme.cardRadius)).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(PhoneTheme.cardRadius)).background(palette.raised).border(1.dp, palette.line, RoundedCornerShape(PhoneTheme.cardRadius))) {
             computers.forEachIndexed { index, computer ->
                 if (index > 0) HorizontalDivider(color = palette.line)
                 NearbyRow(computer, enabled = account.isNotBlank()) {
