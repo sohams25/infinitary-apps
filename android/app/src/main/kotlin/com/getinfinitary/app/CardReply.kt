@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,7 +91,7 @@ fun CardReplyField(
                     onClick = onPointAt, enabled = live,
                     modifier = Modifier.size(40.dp).background(if (pointAt) palette.accentDim else palette.panel, CircleShape)
                         .border(1.dp, if (pointAt) palette.accent else palette.line, CircleShape).testTag("point-at")
-                        .semantics { contentDescription = PhoneCardWords.pointAt },
+                        .semantics { contentDescription = PhoneCardWords.pointAt; selected = pointAt },
                 ) { Icon(PhoneIcons.pointer, contentDescription = null, tint = if (pointAt) palette.accent else palette.secondary, modifier = Modifier.size(18.dp)) }
             }
             IconButton(

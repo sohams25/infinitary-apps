@@ -142,7 +142,11 @@ While a required question in the body has no answer, the default is drawn muted,
 A choice, a note's button, a reply and Put aside are shown at the tap, as on the iPhone: the card leaves the row before the computer answers, and a refusal brings it back with the computer's words in the change notice.
 A change runs on the session's own scope, so a card that leaves at the tap still hears its outcome.
 Critique on a ready plan card (#426) answers nothing, as on the Mac: its tap sends the choice with no intent (`PhoneSession.pressInPlace`), so the card stays on the row and the computer redraws it in place, and a refusal shows in the change notice.
-Replies keep their drafts per card, threads show under the card, and changes are off with the session's words while the computer is out of reach or lets the phone only read.
+A card's picks, reply words and queued notes are kept with the computer (`PhoneCardDrafts`), so every other screen shows them and a pick made out of reach goes once the computer is back; changes are off with the session's words while the computer is out of reach or lets the phone only read.
+A card's thread is on its back, as on the iPhone (`docs/ios.md`, "Threads and replies"): the latest line under the face turns the card over with a half turn, a cut under Remove animations, and Card turns it back; a line that lands while the face shows lights the latest line and a dot on Card, and never turns the card.
+The back opens at its foot and follows new lines there; read above, it holds its place and counts new lines on a jump down (`PhoneThreadPlace`). A reply shows at once with Sending until the computer has it, and links in a line open in the browser when they are web addresses.
+The reply field takes photos from the picker or the camera and notes: Point at, then a press on a part of the body, or Annotate in a selection's menu, opens the note editor under that part, which queues the note with or without a comment; a sent note in the thread lights its part on the face again.
+While photos or notes wait in the field the footer says what goes with whichever choice is pressed, in the Mac's words; a computer that cannot take them holds every choice and says why (`PhoneChoiceCarry`).
 The shown card reads its thread and is marked seen once the computer is in reach, again each time it comes back.
 A card's pictures, project fonts, recordings, sound clips and proof logs come through the pinned connection by their minted names alone, as the iPhone's `CardAssets` reads them (`PhoneCardAssets`); any other address a body asks for loads nothing.
 A read waits until the computer is in reach and asks again after a reconnect, so a card drawn before its pictures could be read still shows them.
@@ -499,11 +503,11 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-edges` | `testCardRowEdges` | `CardRowEdgesJourney` |
 | `cards-swipe` | `testCardsSwipeToDecide` | Phase 3 |
 | `cards-place` | `testThreadKeepsItsPlace` | `CardsPlaceJourney` |
-| `cards-notes` | `testCardNotes` | Phase 1 |
+| `cards-notes` | `testCardNotes` | `CardsNotesJourney` |
 | `cards-diagram` | `testCardDiagramCover` | `CardsDiagramJourney` |
 | `cards-secret` | `testSecretAskKeptFromPhone` | Phase 2 |
 | `cards-secret-bring` | `testSecretBringFromPhone` | Phase 2 |
-| `cards-drafts` | `testCardDrafts` | Phase 1 |
+| `cards-drafts` | `testCardDrafts` | `CardsDraftsJourney` |
 | `cards-run` | `testRunCard` | `CardsRunJourney` |
 | `cards-reads` | `testCardLiveReads` | `CardsReadsJourney` |
 | `keyboard-pinned` | `testKeyboardOverPinnedCard` | Phase 1 |
@@ -526,7 +530,7 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `sent-rows` | `testSentPicturesAndFiles` | Phase 2 |
 | `tailscale` | `testTailscaleInApp` | Phase 2 |
 | `talk-tasks` | `testTasksAndSteer` | Phase 1 |
-| `cards-carried` | `testCardChoiceCarries` | Phase 1 |
+| `cards-carried` | `testCardChoiceCarries` | `CardsCarriedJourney` |
 | `talk-compose` | `testComposeAndSend` | Phase 1 |
 | `rest` | `testCharacterAndPastChoices` | Phase 1 |
 
