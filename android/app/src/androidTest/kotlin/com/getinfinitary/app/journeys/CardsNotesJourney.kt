@@ -1,5 +1,6 @@
 package com.getinfinitary.app.journeys
 
+import android.view.KeyEvent
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -25,9 +26,10 @@ import org.junit.runner.RunWith
  * card whose body holds two paragraphs and a list, behind a card shown ahead of it. Completion: the row moves to the notes
  * card; Point at, then a press on the first paragraph, opens the note editor naming it, which queues one note with a
  * comment, and Point at is off once it picked; words long-pressed in the second paragraph open it again from the
- * selection's Annotate, and it queues as-is; the field counts two notes not sent; one send gives the computer one captain
- * line holding the paragraph note with its comment and the text note with its words; and a press on a sent note turns
- * the card to its face with nothing reported stale.
+ * selection's Annotate, and it queues as-is; the field counts two notes not sent; Ctrl+Enter in a third note's editor,
+ * on the list's first item, queues it and sends with the reply field empty, giving the computer one captain line holding
+ * the paragraph note with its comment, the text note with its words and the list item's note; and a press on a sent note
+ * turns the card to its face with nothing reported stale.
  */
 @RunWith(AndroidJUnit4::class)
 class CardsNotesJourney : CardFieldJourney() {
@@ -54,15 +56,20 @@ class CardsNotesJourney : CardFieldJourney() {
         waitFor("two notes counted") { exists(hasTestTag("queued-notes-count") and hasText("2 notes not sent")) }
         assertEquals(2, compose.onAllNodesWithTag("queued-note", useUnmergedTree = true).fetchSemanticsNodes().size)
 
-        // On the card's back the sent line names each note, and the computer's own line holds both.
-        compose.onNodeWithTag("card-send").performScrollTo().performClick()
-        waitFor("both notes in the thread") { compose.onAllNodesWithTag("thread-note", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        // Ctrl+Enter in a third note's editor queues it and sends all three with the reply field empty, and on the card's
+        // back the sent line names each note, as the computer's own line holds them.
+        pointAt(LIST_ITEM)
+        compose.onNodeWithTag("note-comment").performClick()
+        key(KeyEvent.KEYCODE_ENTER, KeyEvent.META_CTRL_ON)
+        waitFor("the three notes in the thread") { compose.onAllNodesWithTag("thread-note", useUnmergedTree = true).fetchSemanticsNodes().size == 3 }
         assertFalse("The sent notes still show as not sent", exists(hasTestTag("queued-notes-count")))
         val lines = JSONObject(TestHome.get("note-thread")).getJSONArray("messages")
         val captain = (lines.length() - 1 downTo 0).map(lines::getJSONObject).first { it.optString("who") == "captain" }
         val notes = captain.getJSONArray("notes").let { all -> (0 until all.length()).map(all::getJSONObject) }
-        assertEquals("The reply did not carry both notes: $notes", 2, notes.size)
-        val whole = notes.single { !it.has("span") || it.isNull("span") }
+        assertEquals("The reply did not carry the three notes: $notes", 3, notes.size)
+        val whole = notes.single { it.optString("comment") == said }
+        assertTrue("The commented note holds a range of words", !whole.has("span") || whole.isNull("span"))
+        assertTrue("No note names the list item: $notes", notes.any { it.optString("excerpt").startsWith(LIST_ITEM.removeSuffix(".")) })
         val ranged = notes.single { it.has("span") && !it.isNull("span") }
         assertEquals(said, whole.getString("comment"))
         assertEquals("paragraph", whole.getString("kind"))
@@ -74,5 +81,10 @@ class CardsNotesJourney : CardFieldJourney() {
         waitFor("the card's face") { !exists(hasTestTag("thread-count")) }
         assertFalse("A sent note was reported stale", exists(hasTestTag("thread-note-status")))
         waitInView(part, "a press on its sent note")
+    }
+
+    private companion object {
+        /** The note card's first list item, `note-card`'s body in tests/helpers/phoneHome.ts. */
+        const val LIST_ITEM = "The notes for the release are ready."
     }
 }

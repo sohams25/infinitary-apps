@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import com.getinfinitary.testhome.TestHome
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +65,7 @@ class CardsDraftsJourney : CardFieldJourney() {
         TestHome.post("offline")
         waitFor("the phone to see the computer out of reach") { exists(hasTestTag("reach-line")) }
         words("Thursday").click()
+        waitChecked("Thursday", "a pick made out of reach")
         val away = JSONObject(TestHome.get("draft-state")).getJSONObject("draft").getJSONArray("answers")
         val day = (0 until away.length()).map(away::getJSONObject).single { it.getString("name") == "day" }.getJSONArray("values")
         assertEquals("The computer heard a pick made out of its reach", "tuesday", day.getString(0))
@@ -72,6 +75,14 @@ class CardsDraftsJourney : CardFieldJourney() {
         compose.onNodeWithTag("card-action-book").performScrollTo().performClick()
         waitFor("the card to leave") { !exists(hasTestTag("card-title") and hasText(fixture.getString("title"))) }
         waitForDraft(JSONObject().put("gone", true))
+    }
+
+    /** Waits until the body shows the choice named `words` picked, as the accessibility tree reads its radio button. */
+    private fun waitChecked(words: String, what: String) {
+        if (device.wait(Until.hasObject(By.checked(true).text(words)), WAIT_MS) != true &&
+            device.wait(Until.hasObject(By.checked(true).desc(words)), 1_000) != true) {
+            throw AssertionError("The body never showed $words picked after $what")
+        }
     }
 
     /** Waits until the computer's draft holds `want`, which the test home reads from its core's own events. */

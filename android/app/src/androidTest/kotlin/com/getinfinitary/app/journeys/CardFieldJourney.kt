@@ -13,10 +13,10 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.core.content.FileProvider
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.getinfinitary.app.CardFileStore
 import com.getinfinitary.app.PhoneCardWords
 import org.junit.After
 import java.io.File
@@ -77,10 +77,10 @@ abstract class CardFieldJourney : CardJourney() {
         }
     }
 
-    /** A camera-sized picture of a harbour's sky and sea with a buoy, as a JPEG in the card files' folder. */
+    /** A camera-sized picture of a harbour's sky and sea with a buoy, as a JPEG in the card files' folder (`CardFileStore`). */
     private fun harbourPhoto(): Uri {
         val context = instrumentation.targetContext
-        val file = File(File(context.cacheDir, "card-files/journey-photos").apply { mkdirs() }, "harbour.jpg")
+        val file = File(CardFileStore.folder(context, "journey-photos"), "harbour.jpg")
         val picture = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888)
         Canvas(picture).apply {
             drawColor(Color.rgb(120, 170, 210))
@@ -88,7 +88,7 @@ abstract class CardFieldJourney : CardJourney() {
             drawCircle(1100f, 760f, 60f, Paint().apply { color = Color.rgb(220, 60, 40) })
         }
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        return FileProvider.getUriForFile(context, "${context.packageName}.cardfiles", file)
+        return CardFileStore.uri(context, file)
     }
 
     /** Answers the system picker's request, on every version's way of asking for images, with `result`. */
