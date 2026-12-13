@@ -8,7 +8,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Until
 import com.getinfinitary.testhome.TestHome
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +15,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.regex.Pattern
 
 /**
  * The cards-drafts part (docs/android.md, "The parity ledger"; the iPhone's `testCardDrafts`). INF-5445 piece 2: the
@@ -82,11 +83,24 @@ class CardsDraftsJourney : CardFieldJourney() {
         waitForDraft(JSONObject().put("gone", true))
     }
 
-    /** Waits until the body shows the choice named `words` picked, as the accessibility tree reads its radio button. */
+    /**
+     * Waits until the body shows the choice named `words` picked. The accessibility tree puts the checked state on the radio
+     * button, which carries the label as its text, or on the label's own node or its parent, so each is read. A failed wait
+     * leaves the tree and a picture beside the journey's other files, since only they say which node held the state.
+     */
     private fun waitChecked(words: String, what: String) {
-        if (device.wait(Until.hasObject(By.checked(true).text(words)), WAIT_MS) != true &&
-            device.wait(Until.hasObject(By.checked(true).desc(words)), 1_000) != true) {
-            throw AssertionError("The body never showed $words picked after $what")
+        val shown = Pattern.compile("\\s*${Pattern.quote(words)}\\s*")
+        try {
+            waitFor("$words picked after $what") {
+                (device.findObjects(By.text(shown)) + device.findObjects(By.desc(shown))).any { node ->
+                    node.isChecked || node.parent?.isChecked == true || node.children.any { it.isChecked }
+                }
+            }
+        } catch (error: AssertionError) {
+            val dir = instrumentation.targetContext.getExternalFilesDir(null)!!
+            device.dumpWindowHierarchy(File(dir, "not-picked.xml"))
+            device.takeScreenshot(File(dir, "not-picked.png"))
+            throw error
         }
     }
 
