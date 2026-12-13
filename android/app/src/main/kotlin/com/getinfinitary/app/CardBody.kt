@@ -165,6 +165,8 @@ class CardBody(
 
     /** The card takes notes, so the selection's menu offers Annotate beside Copy. */
     var annotates = false
+    /** The selection's menu whose Annotate the page is reading. */
+    private var annotating: ActionMode? = null
 
     /** Where the body's own sideways controls sit, which a swipe starting there leaves to the body (`claimedAt`). */
     @Volatile private var claims = PhoneCardClaims.none
@@ -274,6 +276,8 @@ class CardBody(
         evaluateJavascript("window.phoneCard?.annotateSelection()", null)
     }
 
+    private fun endAnnotating() { annotating?.finish(); annotating = null }
+
     /** Lights a note's part or words in the body and says where they sit, in the body's own units. */
     suspend fun reveal(note: JsonElement): NoteReveal {
         if (closed || !ready) return NoteReveal.Unavailable
@@ -298,9 +302,14 @@ class CardBody(
             override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = callback.onPrepareActionMode(mode, menu)
             override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
                 if (item.itemId != ANNOTATE_ID) return callback.onActionItemClicked(mode, item)
-                annotateSelection(); mode.finish(); return true
+                // The page reads the selection after this returns, and ending the menu clears it, so the menu ends
+                // once the page has answered with the note or with nothing.
+                annotating = mode; annotateSelection(); return true
             }
-            override fun onDestroyActionMode(mode: ActionMode) = callback.onDestroyActionMode(mode)
+            override fun onDestroyActionMode(mode: ActionMode) {
+                if (annotating === mode) annotating = null
+                callback.onDestroyActionMode(mode)
+            }
             override fun onGetContentRect(mode: ActionMode, view: android.view.View, outRect: android.graphics.Rect) {
                 (callback as? ActionMode.Callback2)?.onGetContentRect(mode, view, outRect) ?: super.onGetContentRect(mode, view, outRect)
             }
@@ -499,6 +508,7 @@ class CardBody(
             }
             "questioned" -> { events.questioned(stepOf(payload["where"])); answer(null) }
             "annotate" -> {
+                endAnnotating()
                 val box = payload["box"]
                 val note = payload["note"]
                 val top = box["top"].numeric; val bottom = box["bottom"].numeric; val left = box["left"].numeric; val right = box["right"].numeric
@@ -507,7 +517,7 @@ class CardBody(
                 }
                 events.annotate(note!!, NoteBox(top.toFloat(), bottom.toFloat(), left.toFloat(), right.toFloat())); answer(null)
             }
-            "annotation-idle" -> { events.annotationIdle(); answer(null) }
+            "annotation-idle" -> { endAnnotating(); events.annotationIdle(); answer(null) }
             "point-exit" -> { events.pointExit(); answer(null) }
             else -> answer(null, PhoneMessages.`phoneCardWebCannotDo`())
         }

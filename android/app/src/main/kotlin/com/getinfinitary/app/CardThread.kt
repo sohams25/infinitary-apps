@@ -148,13 +148,15 @@ fun CardThreadScroller(messages: List<JsonElement>, working: Boolean, onReveal: 
     }
     // A thread that follows holds its foot through every change of size, its content's or its room's, such as the
     // keyboard or the working line coming or going.
+    // A finger on the thread is read with the place it moved to, never after it: a move read as resting would pull the
+    // thread back to its foot under the finger.
     LaunchedEffect(scroll) {
-        snapshotFlow { Triple(scroll.maxValue - scroll.value, scroll.value, scroll.maxValue) }.distinctUntilChanged().collect { (below, top) ->
+        var moving = false
+        snapshotFlow { Triple(scroll.maxValue - scroll.value, scroll.value, scroll.isScrollInProgress) }.distinctUntilChanged().collect { (below, top, now) ->
+            if (now) { moving = true; place.resting(false) }
             move(place.read(PhoneThreadPlace.Reading(below.toFloat(), top.toFloat()), density))
+            if (!now && moving) { moving = false; place.resting(true); follows = place.follows }
         }
-    }
-    LaunchedEffect(scroll) {
-        snapshotFlow { scroll.isScrollInProgress }.distinctUntilChanged().collect { moving -> place.resting(!moving); follows = place.follows }
     }
 
     Box(modifier) {

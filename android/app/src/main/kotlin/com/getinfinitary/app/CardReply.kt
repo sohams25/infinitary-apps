@@ -87,12 +87,17 @@ fun CardReplyField(
             }
             // Point at steps aside while the reply types, as the iPhone's does, so a tap meant for the field never lands on it.
             if (takesNotes && !typing) {
+                // Lit in a 32 dp circle inside the field's rounded end, as the iPhone's, on a full-size touch target.
                 IconButton(
                     onClick = onPointAt, enabled = live,
-                    modifier = Modifier.size(40.dp).background(if (pointAt) palette.accentDim else palette.panel, CircleShape)
-                        .border(1.dp, if (pointAt) palette.accent else palette.line, CircleShape).testTag("point-at")
-                        .semantics { contentDescription = PhoneCardWords.pointAt; selected = pointAt },
-                ) { Icon(PhoneIcons.pointer, contentDescription = null, tint = if (pointAt) palette.accent else palette.secondary, modifier = Modifier.size(18.dp)) }
+                    modifier = Modifier.size(44.dp).testTag("point-at").semantics { contentDescription = PhoneCardWords.pointAt; selected = pointAt },
+                ) {
+                    Box(
+                        Modifier.size(32.dp).background(if (pointAt) palette.accentDim else palette.panel, CircleShape)
+                            .border(1.dp, if (pointAt) palette.accent else palette.line, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(PhoneIcons.pointer, contentDescription = null, tint = if (pointAt) palette.accent else palette.secondary, modifier = Modifier.size(16.dp)) }
+                }
             }
             IconButton(
                 onClick = onSend, enabled = live && canSend,
