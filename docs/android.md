@@ -469,7 +469,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney` and `SettingsPagesJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |
