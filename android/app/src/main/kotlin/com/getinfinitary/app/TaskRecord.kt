@@ -108,7 +108,9 @@ fun TaskRecord(session: PhoneSession, id: String, focus: ProjectFocus, onClose: 
     val scope = rememberCoroutineScope()
     val board by session.taskBoard.collectAsState()
     val reach by session.reach.collectAsState()
-    val changesOff by session.changesOff.collectAsState()
+    // Read so the record draws again as changes turn on or off: `session.canChange` below is no state of its own.
+    session.changesOff.collectAsState().value
+    val changesOffLine by session.changesOffLine.collectAsState()
     val notice by session.changeNotice.collectAsState()
     var opened by rememberSaveable { mutableStateOf(id) }
     LaunchedEffect(id) { opened = id }
@@ -226,7 +228,7 @@ fun TaskRecord(session: PhoneSession, id: String, focus: ProjectFocus, onClose: 
         ) {
             Head(task, now)
             if (tabs.size > 1) Tabs(tabs, shown) { tab = it }
-            changesOff?.let { Text(it, style = PhoneFonts.callout, color = palette.secondary) }
+            changesOffLine?.let { Text(it, style = PhoneFonts.callout, color = palette.secondary) }
             readProblem?.let { Text(it, style = PhoneFonts.callout, color = palette.warning) }
             when (shown) {
                 "crewmate" -> CrewContent(crew, live)

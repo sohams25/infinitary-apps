@@ -89,6 +89,7 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
     val sets by session.homeTakesPictureSets.collectAsState()
     val changesOff by session.changesOff.collectAsState()
     val canMessage by session.canMessage.collectAsState()
+    val changesOffLine by session.changesOffLine.collectAsState()
     var text by draft.text
     val photos = draft.photos
     var problem by remember { mutableStateOf<String?>(null) }
@@ -165,14 +166,14 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
                 Spacer(Modifier.size(PhoneTheme.space2))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (canChange) {
-                    IconButton(
-                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        enabled = !loading && PhonePictureBudget.hasRoom(photos.map { it.data.size }, sets),
-                        modifier = Modifier.size(44.dp).testTag("photos-button")
-                            .semantics { contentDescription = PhoneMessages.`phoneComposerPhotos`() },
-                    ) { Icon(PhoneIcons.image, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(20.dp)) }
-                }
+                // Always drawn, as the iPhone's is, and only turned off while changes are: the box keeps one height
+                // and its words one place whether or not the computer is in reach.
+                IconButton(
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = canChange && !loading && PhonePictureBudget.hasRoom(photos.map { it.data.size }, sets),
+                    modifier = Modifier.size(44.dp).alpha(if (canChange) 1f else 0.35f).testTag("photos-button")
+                        .semantics { contentDescription = PhoneMessages.`phoneComposerPhotos`() },
+                ) { Icon(PhoneIcons.image, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(20.dp)) }
                 Box(Modifier.weight(1f).padding(horizontal = PhoneTheme.space2), contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(PhoneMessages.`phoneComposerPlaceholder`(), style = PhoneFonts.body, color = palette.muted, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
@@ -197,9 +198,11 @@ fun MessageBox(session: PhoneSession, draft: MessageDraft, haze: HazeState, fros
         val line = when {
             loading -> PhoneMessages.`phoneComposerAddingPhotos`()
             problem != null -> problem
-            else -> changesOff
+            else -> changesOffLine
         }
-        line?.let { Text(it, style = PhoneFonts.caption, color = if (problem != null) palette.warning else palette.secondary, modifier = Modifier.testTag("message-line")) }
+        // The line keeps its room while it says nothing, so its words coming and going never move the box.
+        Text(line.orEmpty(), style = PhoneFonts.caption, color = if (problem != null) palette.warning else palette.secondary,
+            minLines = 1, modifier = Modifier.testTag("message-line"))
         // Between versions, or while it moves, the computer's own update, with Update.
         HomeUpdateControls(session)
     }

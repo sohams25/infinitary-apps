@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-release-reach-loop",
+      "reason": "The Android release build now finds the table that words saved facts, so a task list holding one no longer drops the connection several times a second; the message box keeps one height and says changes are off only once the computer is really out of reach. No Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}
