@@ -236,6 +236,19 @@ Text size follows the system font scale into cards through `text-scale`, and the
 Integrations shows once the computer has answered its connections, so a computer that refuses the read keeps it off the list.
 General shows the app's version and, where the computer answers its own update, the update's row ("Updating the computer").
 
+### Settings pages in the computer's words
+
+Projects, Intelligence, Runbooks, Usage and Automation in Settings are the computer's own pages, as on the iPhone (`docs/ios.md`, "Settings pages in the computer's words"), listed between Appearance and Integrations in the iPhone's order.
+`PhoneSettings` asks what the computer's own Settings asks, through the same `PhoneRequest` entries, and hands the answers as they came to `SettingsWords.generated.js`, the script `scripts/generate-phone-settings.ts` bundles from the computer's own row rules and words; the kit decodes each page it answers into the iPhone's page shapes (`PhoneSettingsWords.kt`).
+`PhoneSettingsScript` runs that script in a WebView that loads no page and reaches no network, made with the first page asked, and sets its language to the catalog language the app's resources speak, matched by language and script, so Taiwan's Chinese reads `zh-Hant`.
+Settings reads every page as it opens and lists a page only once all five were asked; a page the computer refuses stays off the list, a page the script cannot build keeps the one it last drew, and out of reach each keeps its last reading.
+The open page reads again when the computer comes into reach and once a burst of the computer's Settings news settles (`PhoneSession.settingsRevision`); Intelligence also reads every ten seconds, Automation every thirty, and Usage as the work moves on.
+The phone names `automation-several-times` and `project-file-rules` in its hello, since the script draws rules with further times and rules from a project's files, and asks a rule's dates from its own next run where the computer lists `automation-preview-rule`.
+What a page changes goes through the computer's own actions: a runbook's switch, Pause, Resume, Apply, Pause all, a draft's Turn on after the computer's review, and a project's standing choices (`inf:repos:configure`); on a phone the computer lets only read, every switch and button is off, and signing in, making, changing and deleting stay on the computer.
+A rule, its review and a project open over their section, and Back, Escape and the system's back close one page at a time; every row, pill, switch and button is reached with Tab and pressed with Enter or Space, and the arrow keys step a focused set of pills.
+The pages carry the iPhone's accessibility ids as test tags (`settings-projects`, `usage-period`, `runbook-<id>`, `automation-rule-<id>`, `review-turn-on`, `settings-page-name` and the rest), so a journey drives them as `PhoneJourney+SettingsPages.swift` does.
+`PhoneSettingsTest` holds the reads, inputs and changes against a stand-in computer, `PhoneSettingsScriptTest` the language and answers the script is handed and gives, and `ComputerPagesTest` Back's one page at a time.
+
 ### Google in Settings
 
 Integrations holds Google's row, as the iPhone's does (`docs/ios.md`, "Google in Settings"): who is signed in, the computer's one next step for the person's own Google client (set up again, the Google Cloud pages that mark it for agents or turn services on, sign in again for Drive), and Sign in or out.
@@ -270,6 +283,7 @@ A connection that ends while the update is saving or restarting is the restart: 
 | Ctrl+C in the Crewmate tab | Stop |
 | Context-menu key on a row | Open record, Pin and the row's moves |
 | Arrow keys on the theme tiles | Pick a theme |
+| Left and right arrows on a Settings page's choices | Step the choice |
 | Escape | Close the record or the sheet on top |
 
 The Meta key works in place of Ctrl, except for Stop, and every control is reached with Tab and pressed with Enter or Space.
