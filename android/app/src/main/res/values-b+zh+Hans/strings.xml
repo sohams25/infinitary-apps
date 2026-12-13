@@ -3275,6 +3275,7 @@
     <string name="phoneApprovalPromptTitle">允许这次使用你的机密</string>
     <string name="phoneApprovalUnsupported">这台设备无法保存机密批准。请先设置密码，然后再试一次。</string>
     <string name="phoneApprovalUnsupportedAndroid">这部手机无法在安全硬件中保存机密批准。请先设置屏幕锁定，然后再试一次。</string>
+    <string name="phoneApprovalUnsupportedAndroid10">这部手机无法在安全硬件中保存机密批准。请先设置屏幕锁定并添加指纹，然后再试一次。</string>
     <string name="phoneApprovalUnusable">这台手机保存的机密批准无法使用。请在“设置”中重新开启“批准机密使用”。</string>
     <string name="phoneAskedAsked">你问了</string>
     <string name="phoneAskedAutomation">由自动化运行</string>

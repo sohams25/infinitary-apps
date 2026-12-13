@@ -2928,6 +2928,7 @@
 "phoneApprovalPromptTitle" = "Allow this use of your secrets";
 "phoneApprovalUnsupported" = "This device cannot keep a Secrets approval. Set a passcode, then try again.";
 "phoneApprovalUnsupportedAndroid" = "This phone cannot keep a Secrets approval in its secure hardware. Set a screen lock, then try again.";
+"phoneApprovalUnsupportedAndroid10" = "This phone cannot keep a Secrets approval in its secure hardware. Set a screen lock and add a fingerprint, then try again.";
 "phoneApprovalUnusable" = "This phone’s saved Secrets approval cannot be used. Turn on Approves secret uses in Settings again.";
 "phoneAskedAsked" = "You asked";
 "phoneAskedAutomation" = "Run by an automation";

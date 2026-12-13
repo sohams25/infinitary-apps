@@ -49,6 +49,7 @@
   "phoneApprovalPromptTitle": "允許這次使用你的機密",
   "phoneApprovalUnsupported": "這台裝置無法保存機密核准。請設定密碼，然後再試一次。",
   "phoneApprovalUnsupportedAndroid": "這支手機無法在安全硬體中保存機密核准。請設定螢幕鎖定，然後再試一次。",
+  "phoneApprovalUnsupportedAndroid10": "這支手機無法在安全硬體中保存機密核准。請設定螢幕鎖定並新增指紋，然後再試一次。",
   "phoneApprovalUnusable": "無法使用這支手機儲存的機密核准。請到「設定」再次開啟「核准使用機密」。",
   "phoneAskedAsked": "你問了",
   "phoneAskedAutomation": "由自動化執行",

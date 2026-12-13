@@ -6,26 +6,32 @@ import android.os.Build
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.getinfinitary.kit.Confirm
@@ -39,7 +45,6 @@ import com.getinfinitary.kit.PhoneSession
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.text
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonElement
 import java.security.Signature
@@ -108,7 +113,6 @@ internal fun SecretsApprovalsSection(session: PhoneSession) {
     val standing = state.standing
     if (standing == Standing.Unavailable) return
     val changesOff by session.changesOff.collectAsState()
-    val scope = rememberCoroutineScope()
     val palette = LocalPalette.current
     val computer = session.mac.collectAsState().value.name
     val device = PhoneMessages.`phoneSettingsThisPhone`()
@@ -116,13 +120,14 @@ internal fun SecretsApprovalsSection(session: PhoneSession) {
     val confirmation = confirmationWords()
     val code = state.key?.code.orEmpty()
     val notes = Modifier.fillMaxWidth()
+    // Its steps run on the session's scope, not the page's, so leaving Settings never cancels a key being made or offered.
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
         Text(PhoneMessages.`phoneSettingsSecretsApprovals`(), style = PhoneFonts.headline, color = palette.text)
         if (standing == Standing.Damaged) {
             // A record this phone cannot use: only this choice replaces it, under a new device name the computer confirms like a first key.
             Note(PhoneMessages.`phoneSettingsApprovalDamaged`(`computer` = computer, `device` = device), notes.testTag("approval-damaged"))
             PhoneButton(PhoneMessages.`phoneSettingsSetUpAgain`(), primary = true, enabled = !state.busy && changesOff == null, tag = "approval-set-up") {
-                scope.launch { secrets.setUpAgain() }
+                session.launch { secrets.setUpAgain() }
             }
             Note(PhoneMessages.`phoneSettingsApprovalEarlierListed`(`computer` = computer, `device` = thisDevice), notes)
         } else {
@@ -131,7 +136,7 @@ internal fun SecretsApprovalsSection(session: PhoneSession) {
                 Text(PhoneMessages.`phoneSettingsApprovesSecretUses`(), style = PhoneFonts.body, color = palette.text, modifier = Modifier.weight(1f))
                 // A switch that waits while it is on keeps its tint, dimmed, so it never reads as off.
                 Switch(
-                    checked = on, onCheckedChange = { turnedOn -> if (turnedOn && !on) scope.launch { secrets.setUp() } },
+                    checked = on, onCheckedChange = { turnedOn -> if (turnedOn && !on) session.launch { secrets.setUp() } },
                     enabled = !on && !state.busy && changesOff == null,
                     modifier = Modifier.testTag("approval-switch").semantics { contentDescription = PhoneMessages.`phoneSettingsApprovesSecretUses`() },
                     colors = SwitchDefaults.colors(
@@ -167,12 +172,22 @@ private fun Note(words: String, modifier: Modifier) {
     Text(words, style = PhoneFonts.callout, color = LocalPalette.current.secondary, modifier = modifier)
 }
 
+/** A use card's choices only the computer makes, such as Always allow: [ApprovalFoot] draws them as links, so the choices made here keep one row. */
+@Composable
+internal fun approvalLinks(session: PhoneSession, card: PhoneCard): List<JsonElement> {
+    val secrets = session.secrets ?: return emptyList()
+    val state by secrets.state.collectAsState()
+    val use = state.approvals?.waiting?.firstOrNull { it.card == card.id } ?: return emptyList()
+    return card.actions.filter { secrets.choice(it["id"].text, use) == PhoneSecrets.Choice.OnComputer }
+}
+
 /**
  * Under a use card's body: each secret it asks for, named as the computer's card names it, then what each Allow here asks
- * for, or where to set approvals up. It shows only for a card the computer holds a waiting use for.
+ * for, or where to set approvals up, with the [links] after it. It shows only for a card the computer holds a waiting use for.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ApprovalFoot(session: PhoneSession, card: PhoneCard) {
+internal fun ApprovalFoot(session: PhoneSession, card: PhoneCard, links: List<JsonElement>, enabled: Boolean, onChoose: (JsonElement) -> Unit) {
     val secrets = session.secrets ?: return
     val state by secrets.state.collectAsState()
     val use = state.approvals?.waiting?.firstOrNull { it.card == card.id } ?: return
@@ -187,10 +202,18 @@ internal fun ApprovalFoot(session: PhoneSession, card: PhoneCard) {
         secrets.allows(use) -> PhoneMessages.`phoneCardsApprovalAsks`(`confirmation` = confirmationWords())
         else -> PhoneMessages.`phoneCardsApprovalTurnOn`(`computer` = session.mac.value.name)
     }
-    note?.let {
-        Text(it, style = PhoneFonts.caption, color = palette.secondary, modifier = Modifier.padding(horizontal = PhoneTheme.space4).testTag("approval-note"))
-        Spacer(Modifier.height(PhoneTheme.space2))
+    if (note == null && links.isEmpty()) return
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = PhoneTheme.space4), horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space3)) {
+        note?.let { Text(it, style = PhoneFonts.caption, color = palette.secondary, modifier = Modifier.align(Alignment.CenterVertically).testTag("approval-note")) }
+        for (action in links) {
+            Text(
+                action["label"].text ?: PhoneMessages.`phoneCardsChooseFallback`(), style = PhoneFonts.caption, color = if (enabled) palette.accent else palette.muted,
+                modifier = Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button) { onChoose(action) }
+                    .wrapContentHeight(Alignment.CenterVertically).testTag("card-action-${action["id"].text}"),
+            )
+        }
     }
+    Spacer(Modifier.height(PhoneTheme.space2))
 }
 
 /**

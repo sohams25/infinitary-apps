@@ -3850,6 +3850,7 @@
     <string name="phoneApprovalPromptTitle">السماح بهذا الاستخدام لأسرارك</string>
     <string name="phoneApprovalUnsupported">لا يستطيع هذا الجهاز حفظ موافقة الأسرار. عيّن رمز دخول، ثم حاول مجددًا.</string>
     <string name="phoneApprovalUnsupportedAndroid">لا يستطيع هذا الهاتف حفظ موافقة الأسرار في عتاده الآمن. عيّن قفل شاشة، ثم حاول مجددًا.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">لا يستطيع هذا الهاتف حفظ موافقة الأسرار في عتاده الآمن. عيّن قفل شاشة وأضف بصمة إصبع، ثم حاول مجددًا.</string>
     <string name="phoneApprovalUnusable">لا يمكن استخدام موافقة الأسرار المحفوظة على هذا الهاتف. فعّل «يوافق على استخدام الأسرار» في الإعدادات مجددًا.</string>
     <string name="phoneAskedAsked">طلبت</string>
     <string name="phoneAskedAutomation">شغّلته أتمتة</string>

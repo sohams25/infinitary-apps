@@ -3620,6 +3620,7 @@
     <string name="phoneApprovalPromptTitle">Разрешить это использование ваших секретов</string>
     <string name="phoneApprovalUnsupported">Это устройство не может хранить одобрение секретов. Задайте код-пароль и повторите попытку.</string>
     <string name="phoneApprovalUnsupportedAndroid">Этот телефон не может хранить одобрение секретов в защищённом оборудовании. Задайте блокировку экрана и повторите попытку.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">Этот телефон не может хранить одобрение секретов в защищённом оборудовании. Задайте блокировку экрана, добавьте отпечаток пальца и повторите попытку.</string>
     <string name="phoneApprovalUnusable">Сохранённое на этом телефоне одобрение секретов нельзя использовать. Снова включите «Одобряет использование секретов» в Настройках.</string>
     <string name="phoneAskedAsked">Вы спросили</string>
     <string name="phoneAskedAutomation">Запущено автоматизацией</string>

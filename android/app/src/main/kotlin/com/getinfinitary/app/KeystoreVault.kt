@@ -102,9 +102,15 @@ class KeystoreVault(private val context: Context) : ApprovalVault {
         val strongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
         // A phone with no screen lock cannot keep a key that asks the person each time; only a busy StrongBox falls back.
         if (strongBox) try { return generator(alias, strongBox = true).generateKeyPair() } catch (_: StrongBoxUnavailableException) {
-        } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalUnsupportedAndroid`()) }
-        return try { generator(alias, strongBox = false).generateKeyPair() } catch (_: Exception) { throw PhoneError.Refused(PhoneMessages.`phoneApprovalUnsupportedAndroid`()) }
+        } catch (_: Exception) { throw unsupported() }
+        return try { generator(alias, strongBox = false).generateKeyPair() } catch (_: Exception) { throw unsupported() }
     }
+
+    /** Android 10 asks a strong biometric for each signature, so a key there also needs an enrolled fingerprint. */
+    private fun unsupported() = PhoneError.Refused(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) PhoneMessages.`phoneApprovalUnsupportedAndroid`()
+        else PhoneMessages.`phoneApprovalUnsupportedAndroid10`()
+    )
 
     private fun generator(alias: String, strongBox: Boolean): KeyPairGenerator {
         val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)

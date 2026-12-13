@@ -2928,6 +2928,7 @@
 "phoneApprovalPromptTitle" = "Cho phép lần dùng bí mật này";
 "phoneApprovalUnsupported" = "Thiết bị này không thể lưu quyền duyệt Bí mật. Hãy đặt mật mã, rồi thử lại.";
 "phoneApprovalUnsupportedAndroid" = "Điện thoại này không thể lưu quyền duyệt Bí mật trong phần cứng bảo mật. Hãy đặt khóa màn hình, rồi thử lại.";
+"phoneApprovalUnsupportedAndroid10" = "Điện thoại này không thể lưu quyền duyệt Bí mật trong phần cứng bảo mật. Hãy đặt khóa màn hình và thêm vân tay, rồi thử lại.";
 "phoneApprovalUnusable" = "Không thể dùng quyền duyệt Bí mật đã lưu trên điện thoại này. Hãy bật lại Duyệt việc dùng bí mật trong Cài đặt.";
 "phoneAskedAsked" = "Bạn đã hỏi";
 "phoneAskedAutomation" = "Chạy bởi tự động hóa";

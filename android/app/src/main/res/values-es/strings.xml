@@ -3505,6 +3505,7 @@
     <string name="phoneApprovalPromptTitle">Permitir este uso de tus secretos</string>
     <string name="phoneApprovalUnsupported">Este dispositivo no puede guardar una aprobación de Secretos. Establece un código y vuelve a intentarlo.</string>
     <string name="phoneApprovalUnsupportedAndroid">Este teléfono no puede guardar una aprobación de Secretos en su hardware seguro. Establece un bloqueo de pantalla y vuelve a intentarlo.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">Este teléfono no puede guardar una aprobación de Secretos en su hardware seguro. Establece un bloqueo de pantalla, añade una huella digital y vuelve a intentarlo.</string>
     <string name="phoneApprovalUnusable">La aprobación de Secretos guardada en este teléfono no se puede usar. Vuelve a activar Aprueba usos de secretos en Configuración.</string>
     <string name="phoneAskedAsked">Preguntaste</string>
     <string name="phoneAskedAutomation">Ejecutado por una automatización</string>

@@ -2928,6 +2928,7 @@
 "phoneApprovalPromptTitle" = "Permitir este uso de tus secretos";
 "phoneApprovalUnsupported" = "Este dispositivo no puede guardar una aprobación de Secretos. Establece un código y vuelve a intentarlo.";
 "phoneApprovalUnsupportedAndroid" = "Este teléfono no puede guardar una aprobación de Secretos en su hardware seguro. Establece un bloqueo de pantalla y vuelve a intentarlo.";
+"phoneApprovalUnsupportedAndroid10" = "Este teléfono no puede guardar una aprobación de Secretos en su hardware seguro. Establece un bloqueo de pantalla, añade una huella digital y vuelve a intentarlo.";
 "phoneApprovalUnusable" = "La aprobación de Secretos guardada en este teléfono no se puede usar. Vuelve a activar Aprueba usos de secretos en Configuración.";
 "phoneAskedAsked" = "Preguntaste";
 "phoneAskedAutomation" = "Ejecutado por una automatización";

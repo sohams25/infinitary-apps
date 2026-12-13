@@ -3390,6 +3390,7 @@
     <string name="phoneApprovalPromptTitle">Allow this use of your secrets</string>
     <string name="phoneApprovalUnsupported">This device cannot keep a Secrets approval. Set a passcode, then try again.</string>
     <string name="phoneApprovalUnsupportedAndroid">This phone cannot keep a Secrets approval in its secure hardware. Set a screen lock, then try again.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">This phone cannot keep a Secrets approval in its secure hardware. Set a screen lock and add a fingerprint, then try again.</string>
     <string name="phoneApprovalUnusable">This phone’s saved Secrets approval cannot be used. Turn on Approves secret uses in Settings again.</string>
     <string name="phoneAskedAsked">You asked</string>
     <string name="phoneAskedAutomation">Run by an automation</string>

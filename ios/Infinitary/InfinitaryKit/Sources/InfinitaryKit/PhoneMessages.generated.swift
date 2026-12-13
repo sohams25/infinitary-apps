@@ -3048,6 +3048,7 @@ public enum PhoneMessages {
     public static func `phoneApprovalPromptTitle`() -> String { PhoneWords.format("phoneApprovalPromptTitle", []) }
     public static func `phoneApprovalUnsupported`() -> String { PhoneWords.format("phoneApprovalUnsupported", []) }
     public static func `phoneApprovalUnsupportedAndroid`() -> String { PhoneWords.format("phoneApprovalUnsupportedAndroid", []) }
+    public static func `phoneApprovalUnsupportedAndroid10`() -> String { PhoneWords.format("phoneApprovalUnsupportedAndroid10", []) }
     public static func `phoneApprovalUnusable`() -> String { PhoneWords.format("phoneApprovalUnusable", []) }
     public static func `phoneAskedAsked`() -> String { PhoneWords.format("phoneAskedAsked", []) }
     public static func `phoneAskedAutomation`() -> String { PhoneWords.format("phoneAskedAutomation", []) }
@@ -10408,6 +10409,7 @@ extension PhoneWords {
         "phoneApprovalPromptTitle": [],
         "phoneApprovalUnsupported": [],
         "phoneApprovalUnsupportedAndroid": [],
+        "phoneApprovalUnsupportedAndroid10": [],
         "phoneApprovalUnusable": [],
         "phoneAskedAsked": [],
         "phoneAskedAutomation": [],

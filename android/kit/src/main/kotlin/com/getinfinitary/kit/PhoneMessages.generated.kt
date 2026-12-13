@@ -3048,6 +3048,7 @@ object PhoneMessages {
     fun `phoneApprovalPromptTitle`(): String = PhoneWords.format("phoneApprovalPromptTitle", listOf())
     fun `phoneApprovalUnsupported`(): String = PhoneWords.format("phoneApprovalUnsupported", listOf())
     fun `phoneApprovalUnsupportedAndroid`(): String = PhoneWords.format("phoneApprovalUnsupportedAndroid", listOf())
+    fun `phoneApprovalUnsupportedAndroid10`(): String = PhoneWords.format("phoneApprovalUnsupportedAndroid10", listOf())
     fun `phoneApprovalUnusable`(): String = PhoneWords.format("phoneApprovalUnusable", listOf())
     fun `phoneAskedAsked`(): String = PhoneWords.format("phoneAskedAsked", listOf())
     fun `phoneAskedAutomation`(): String = PhoneWords.format("phoneAskedAutomation", listOf())

@@ -2928,6 +2928,7 @@
 "phoneApprovalPromptTitle" = "Diese Verwendung deiner Geheimnisse erlauben";
 "phoneApprovalUnsupported" = "Dieses Gerät kann keine Geheimnisfreigabe speichern. Lege einen Code fest und versuch es dann erneut.";
 "phoneApprovalUnsupportedAndroid" = "Dieses Handy kann keine Geheimnisfreigabe in seiner sicheren Hardware speichern. Lege eine Displaysperre fest und versuch es dann erneut.";
+"phoneApprovalUnsupportedAndroid10" = "Dieses Handy kann keine Geheimnisfreigabe in seiner sicheren Hardware speichern. Lege eine Displaysperre fest, füge einen Fingerabdruck hinzu und versuch es dann erneut.";
 "phoneApprovalUnusable" = "Die gespeicherte Geheimnisfreigabe dieses Telefons kann nicht verwendet werden. Schalte „Gibt Geheimnisse frei“ in den Einstellungen erneut ein.";
 "phoneAskedAsked" = "Du hast gefragt";
 "phoneAskedAutomation" = "Von einer Automatisierung ausgelöst";

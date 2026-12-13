@@ -3390,6 +3390,7 @@
     <string name="phoneApprovalPromptTitle">Diese Verwendung deiner Geheimnisse erlauben</string>
     <string name="phoneApprovalUnsupported">Dieses Gerät kann keine Geheimnisfreigabe speichern. Lege einen Code fest und versuch es dann erneut.</string>
     <string name="phoneApprovalUnsupportedAndroid">Dieses Handy kann keine Geheimnisfreigabe in seiner sicheren Hardware speichern. Lege eine Displaysperre fest und versuch es dann erneut.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">Dieses Handy kann keine Geheimnisfreigabe in seiner sicheren Hardware speichern. Lege eine Displaysperre fest, füge einen Fingerabdruck hinzu und versuch es dann erneut.</string>
     <string name="phoneApprovalUnusable">Die gespeicherte Geheimnisfreigabe dieses Telefons kann nicht verwendet werden. Schalte „Gibt Geheimnisse frei“ in den Einstellungen erneut ein.</string>
     <string name="phoneAskedAsked">Du hast gefragt</string>
     <string name="phoneAskedAutomation">Von einer Automatisierung ausgelöst</string>

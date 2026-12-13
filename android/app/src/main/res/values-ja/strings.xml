@@ -3275,6 +3275,7 @@
     <string name="phoneApprovalPromptTitle">シークレットのこの使用を許可</string>
     <string name="phoneApprovalUnsupported">このデバイスではシークレットの承認を保存できません。パスコードを設定してから、もう一度お試しください。</string>
     <string name="phoneApprovalUnsupportedAndroid">このスマートフォンはセキュアなハードウェアにシークレットの承認を保存できません。画面ロックを設定してから、もう一度お試しください。</string>
+    <string name="phoneApprovalUnsupportedAndroid10">このスマートフォンはセキュアなハードウェアにシークレットの承認を保存できません。画面ロックを設定して指紋を登録してから、もう一度お試しください。</string>
     <string name="phoneApprovalUnusable">このスマートフォンに保存されたシークレットの承認は使用できません。「設定」で「シークレットの使用を承認」をもう一度オンにしてください。</string>
     <string name="phoneAskedAsked">あなたの依頼</string>
     <string name="phoneAskedAutomation">自動化による実行</string>

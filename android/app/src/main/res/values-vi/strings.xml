@@ -3275,6 +3275,7 @@
     <string name="phoneApprovalPromptTitle">Cho phép lần dùng bí mật này</string>
     <string name="phoneApprovalUnsupported">Thiết bị này không thể lưu quyền duyệt Bí mật. Hãy đặt mật mã, rồi thử lại.</string>
     <string name="phoneApprovalUnsupportedAndroid">Điện thoại này không thể lưu quyền duyệt Bí mật trong phần cứng bảo mật. Hãy đặt khóa màn hình, rồi thử lại.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">Điện thoại này không thể lưu quyền duyệt Bí mật trong phần cứng bảo mật. Hãy đặt khóa màn hình và thêm vân tay, rồi thử lại.</string>
     <string name="phoneApprovalUnusable">Không thể dùng quyền duyệt Bí mật đã lưu trên điện thoại này. Hãy bật lại Duyệt việc dùng bí mật trong Cài đặt.</string>
     <string name="phoneAskedAsked">Bạn đã hỏi</string>
     <string name="phoneAskedAutomation">Chạy bởi tự động hóa</string>

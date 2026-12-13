@@ -3505,6 +3505,7 @@
     <string name="phoneApprovalPromptTitle">Autoriser cette utilisation de vos secrets</string>
     <string name="phoneApprovalUnsupported">Cet appareil ne peut pas conserver d’approbation des secrets. Définissez un code, puis réessayez.</string>
     <string name="phoneApprovalUnsupportedAndroid">Ce téléphone ne peut pas conserver d’approbation des secrets dans son matériel sécurisé. Définissez un verrouillage d’écran, puis réessayez.</string>
+    <string name="phoneApprovalUnsupportedAndroid10">Ce téléphone ne peut pas conserver d’approbation des secrets dans son matériel sécurisé. Définissez un verrouillage d’écran et ajoutez une empreinte digitale, puis réessayez.</string>
     <string name="phoneApprovalUnusable">L’approbation des secrets enregistrée sur ce téléphone ne peut pas être utilisée. Réactivez « Approuve l’utilisation des secrets » dans Réglages.</string>
     <string name="phoneAskedAsked">Vous avez demandé</string>
     <string name="phoneAskedAutomation">Lancé par une automatisation</string>
