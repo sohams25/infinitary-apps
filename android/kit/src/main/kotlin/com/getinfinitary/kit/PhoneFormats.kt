@@ -103,6 +103,10 @@ object PhoneFormats {
     fun time(at: Double, zone: ZoneId = ZoneId.systemDefault()): String =
         DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(instant(at).atZone(zone))
 
+    /** The date: `Oct 5, 2026`. */
+    fun date(at: Double, zone: ZoneId = ZoneId.systemDefault()): String =
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(instant(at).atZone(zone))
+
     /** The date and the time of day: `Oct 5, 2026, 3:12 PM`. */
     fun dateTime(at: Double, zone: ZoneId = ZoneId.systemDefault()): String =
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).format(instant(at).atZone(zone))

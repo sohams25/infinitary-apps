@@ -538,6 +538,62 @@ class PhoneSessionTest {
         assertEquals(PhoneReach.Lost, session.reach.value)
     }
 
+    private val offeredUpdate = PhoneJson.obj(
+        "version" to JsonPrimitive("0.7.2-alpha.585"), "offered" to JsonPrimitive("0.7.2-alpha.590"), "step" to JsonPrimitive("offered"),
+        "stops" to PhoneJson.obj("tasks" to JsonArray(emptyList()), "jobs" to JsonPrimitive(0)),
+    )
+
+    /** INF-4012's direction 1: a phone reading across a version split still sends Update and Update later, and nothing else. */
+    @Test fun aPhoneThatOnlyReadsStillSendsTheComputersUpdateAsksAndNothingElse() = runTest {
+        val h = harness()
+        val computer = h.computer()
+        h.session.start()
+        runCurrent()
+        computer.welcome(0, "reload", access = "read", changes = listOf(PhoneContract.homeUpdate)); runCurrent()
+        h.answer(computer)
+        assertFalse(h.session.canChange)
+        val install = backgroundScope.async { h.session.installHomeUpdate() }
+        runCurrent()
+        val sent = computer.invokes.last()
+        assertEquals(PhoneRequest.`homeUpdateInstall`.raw, sent["channel"].text)
+        assertTrue(sent["args"].list.isEmpty())
+        computer.frame("t" to "result", "id" to sent["id"].whole, "ok" to true, "value" to offeredUpdate); runCurrent()
+        install.await()
+        assertTrue(h.session.homeUpdate.value?.offersUpdate == true)
+        assertTrue(runCatching { h.session.change(PhoneRequest.`pin`, listOf(JsonPrimitive("t-1"))) }.exceptionOrNull() is PhoneError.Refused)
+    }
+
+    @Test fun aComputerThatDoesNotNameTheUpdateIsNeverAskedFor() = runTest {
+        val h = harness()
+        val computer = h.computer()
+        h.session.start()
+        runCurrent()
+        h.welcome(computer, 0, "reload")
+        h.answer(computer)
+        assertEquals(PhoneError.Unavailable, runCatching { h.session.installHomeUpdate() }.exceptionOrNull())
+        assertTrue(computer.invokes.none { it["channel"].text == PhoneRequest.`homeUpdateInstall`.raw })
+    }
+
+    /** A connection that ends as the computer is about to restart is the restart; one that comes back ends it, and one that does not says so after the patience. */
+    @Test fun aConnectionThatEndsWhileTheComputerRestartsForItsUpdateSaysRestartingThenNotBack() = runTest {
+        val h = harness()
+        val saving = PhoneJson.obj("version" to JsonPrimitive("0.7.2-alpha.585"), "offered" to JsonPrimitive("0.7.2-alpha.590"), "step" to JsonPrimitive("saving"))
+        val first = Computer(mapOf(PhoneRequest.`homeUpdate`.raw to saving)).also { h.computers += it; h.dials += { it } }
+        h.session.start()
+        runCurrent()
+        first.welcome(0, "reload", changes = listOf(PhoneContract.homeUpdate)); runCurrent()
+        h.answer(first)
+        // Coming in reach reads the update, which the computer answers last.
+        h.answer(first)
+        assertEquals("Saving work on Studio.", h.session.homeUpdateLine.value)
+        first.inbox.close()
+        runCurrent()
+        assertTrue(h.session.homeRestarts.value)
+        assertEquals("Restarting Studio.", h.session.homeUpdateLine.value)
+        advanceTimeBy(PhoneHomeUpdate.RESTART_PATIENCE_MS + 1)
+        assertEquals("Studio has not come back after the update. Someone needs to check it at the computer.", h.session.homeUpdateLine.value)
+    }
+
     @Test fun roundsWaitLongerEachTimeUpToFourteenSeconds() {
         assertEquals(2_000, PhoneSession.wait(1, 1.0))
         assertEquals(8_000, PhoneSession.wait(3, 1.0))
