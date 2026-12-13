@@ -39,7 +39,8 @@ class PhoneShortcutTest {
 
     private fun StandInComputer.messages() = invokes.filter { it["channel"].text == PhoneRequest.`converse`.raw }
 
-    private fun StandInComputer.answered(call: JsonElement?, ok: Boolean, value: Any? = emptyMap<String, Any>()) =
+    // A message the computer takes is answered `{ok, text}` inside the frame (`PhoneAnswer`).
+    private fun StandInComputer.answered(call: JsonElement?, ok: Boolean, value: Any? = mapOf("ok" to true, "text" to "Sent.")) =
         frame("t" to "result", "id" to call["id"].whole, "ok" to ok, "value" to value, "error" to mapOf("message" to "Not now."))
 
     @Test fun aMessageSaysSentOnlyOnceTheComputerAcceptedItAndSendsOnce() = runTest {
