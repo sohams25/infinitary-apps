@@ -19,7 +19,7 @@ import org.xmlpull.v1.XmlPullParser
  * The computer's own Settings rules, run on this phone (docs/android.md, "Settings pages in the computer's words"): the
  * generated `SettingsWords.generated.js` in a WebView that loads no page and reaches no network, as the iPhone runs it in
  * JavaScriptCore. The WebView and the script load with the first page asked, and go when the session that asked ends
- * (`close`); everything here runs on the main thread but reading the script's file.
+ * (`close`); the WebView is used on the main thread alone, and the script's file is read off it.
  */
 @SuppressLint("SetJavaScriptEnabled")
 class PhoneSettingsScript(
@@ -66,11 +66,13 @@ class PhoneSettingsScript(
         return loading.await()
     }
 
-    private suspend fun evaluate(script: String): String {
-        if (closed) return "null"
+    // A WebView takes calls on the main thread alone, and a caller may resume elsewhere after the file is read: a Compose
+    // test's clock resumes it on the reading thread.
+    private suspend fun evaluate(script: String): String = withContext(Dispatchers.Main.immediate) {
+        if (closed) return@withContext "null"
         val answer = CompletableDeferred<String>().also(owed::add)
         web.evaluateJavascript(script) { answer.complete(it ?: "null") }
-        return try { answer.await() } finally { owed.remove(answer) }
+        try { answer.await() } finally { owed.remove(answer) }
     }
 
     /**
