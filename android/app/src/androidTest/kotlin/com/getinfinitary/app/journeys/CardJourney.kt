@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.UiDevice
 import com.getinfinitary.app.MainActivity
 import com.getinfinitary.testhome.TestHome
@@ -51,17 +50,20 @@ abstract class CardJourney {
         }
     }
 
-    /** Whether words of the body show on the screen: the accessibility tree lists only what a person can see of the page. */
-    protected fun inView(words: String): Boolean {
-        val bounds = device.findObject(By.text(words))?.visibleBounds ?: return false
-        return !bounds.isEmpty && bounds.bottom <= device.displayHeight
+    /**
+     * Whether words of the body show on the screen. The body's accessibility tree lists every node, on screen or not, and a
+     * legend's words also name its group, so any node with those words that shows counts.
+     */
+    protected fun inView(words: String): Boolean = device.findObjects(By.text(words)).any { node ->
+        val bounds = node.visibleBounds
+        !bounds.isEmpty && bounds.top >= 0 && bounds.bottom <= device.displayHeight
     }
 
-    protected fun waitInView(words: String, what: String) {
-        if (device.wait(Condition<UiDevice, Boolean> { inView(words) }, WAIT_MS) != true) {
-            throw AssertionError("Waited for \"$words\" to come into view after $what")
-        }
-    }
+    /**
+     * Waits through Compose's own clock, which the test drives: a step's scroll is a Compose animation, so a wait that does
+     * not advance that clock would never see it land.
+     */
+    protected fun waitInView(words: String, what: String) = waitFor("\"$words\" to come into view after $what") { inView(words) }
 
     /** One key pressed on a hardware keyboard, through the system's input path to the focused window. */
     protected fun key(code: Int, meta: Int = 0) {
