@@ -41,14 +41,16 @@ class HomesJourney : JoinedJourney() {
         val first = hasTestTag("kept-computer") and hasAnyDescendant(hasText(FIRST_HOME))
         waitFor("the first computer marked Answers now") { exists(first and hasAnyDescendant(hasText("Answers now"))) }
         picture("computer-page-two-kept")
-        back()
         JourneyHome.call("offline")
-        openComputer(SECOND_HOME)
-        waitFor("the first computer marked Not answering from here") { exists(first and hasAnyDescendant(hasText("Not answering from here"))) }
-        picture("computer-page-not-answering")
-        back()
-        JourneyHome.call("online")
-        openComputer(SECOND_HOME)
+        try {
+            computerPageAgain(SECOND_HOME)
+            waitFor("the first computer marked Not answering from here") { exists(first and hasAnyDescendant(hasText("Not answering from here"))) }
+            picture("computer-page-not-answering")
+        } finally {
+            // The home answers no phone until it is online again, and every journey after this one in the run shares it.
+            JourneyHome.call("online")
+        }
+        computerPageAgain(SECOND_HOME)
         waitFor("the first computer marked Answers now again") { exists(first and hasAnyDescendant(hasText("Answers now"))) }
 
         // A tap shows the first computer, whose own card shows and the second's does not.

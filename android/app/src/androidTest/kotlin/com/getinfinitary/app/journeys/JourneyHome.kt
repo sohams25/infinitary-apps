@@ -167,8 +167,15 @@ abstract class JoinedJourney {
         device.takeScreenshot(File(folder, "$name.png"))
     }
 
-    /** Back, as the phone's own Back closes the sheet on top. */
-    protected fun back() { device.pressBack(); compose.waitForIdle() }
+    /**
+     * Opens the Your computer page again, so it looks at the other computers afresh, through Settings' own Back to Settings
+     * row: the phone's Back key goes to whichever window has focus, which the Settings sheet's own window may not have yet.
+     */
+    protected fun computerPageAgain(computer: String) {
+        tap("settings-back")
+        tap("settings-computer")
+        waitFor("the Your computer page to show $computer") { exists(hasTestTag("computer-row") and hasAnyDescendant(hasText(computer))) }
+    }
 
     protected fun tap(tag: String) {
         waitFor("$tag to show") { exists(hasTestTag(tag)) }

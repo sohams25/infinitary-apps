@@ -70,6 +70,8 @@ class SampleJourney {
         compose.onNodeWithText("This app works with Infinitary on your computer.").assertExists()
         // Every control is a Tab stop: the link first, which Enter opens, then the three ways in, then the sample.
         val viewer = Viewing().also { viewing = it; instrumentation.addMonitor(it) }
+        // A key goes to the window that has focus, and is lost until the app's window has it.
+        waitFor("the app's window to take keys") { compose.activity.hasWindowFocus() }
         key(KeyEvent.KEYCODE_TAB)
         compose.onNodeWithTag("get-infinitary").assertIsFocused()
         key(KeyEvent.KEYCODE_ENTER)
