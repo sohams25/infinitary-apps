@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -180,6 +183,7 @@ private fun Waiting(
  * where the person makes a Desktop app client, and the file Google gives for it is chosen or pasted here. The file goes
  * to the computer whole, which keeps its secret in Secrets; the field clears either way.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GoogleSetup(google: PhoneGoogle, computer: String, state: PhoneGoogle.State) {
     val palette = LocalPalette.current
@@ -198,49 +202,49 @@ private fun GoogleSetup(google: PhoneGoogle, computer: String, state: PhoneGoogl
         if (text == null || text.length > PhoneGoogleWords.clientFileBytes) unread = PhoneMessages.`integrationsGoogleClientFileNotJson`()
         else { file = text; chosen = uri.lastPathSegment }
     }
-    AlertDialog(
-        onDismissRequest = google::declineSetup,
-        containerColor = palette.panel,
-        title = { Text(PhoneMessages.`integrationsGoogleSetupTitle`(), style = PhoneFonts.headline, color = palette.text) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
-                if (state.client?.refused != null) {
-                    Text(PhoneMessages.`integrationsGoogleStoppedDetail`(), style = PhoneFonts.callout, color = palette.danger, modifier = Modifier.testTag("google-setup-refused"))
-                }
-                Text(PhoneMessages.`integrationsGoogleSetupLead`(), style = PhoneFonts.callout, color = palette.secondary)
-                Step(1, PhoneMessages.`integrationsGoogleSetupStepPage`())
-                Column(Modifier.padding(start = PhoneTheme.space4).testTag("google-setup-page-steps"), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
-                    for (line in listOf(
-                        PhoneMessages.`integrationsGoogleSetupStepName`(), PhoneMessages.`integrationsGoogleSetupStepPolicy`(),
-                        PhoneMessages.`integrationsGoogleSetupStepContinue`(),
-                    )) Text("• $line", style = PhoneFonts.callout, color = palette.text)
-                    Text(PhoneMessages.`integrationsGoogleSetupStepLeave`(), style = PhoneFonts.callout, color = palette.text)
-                }
-                PhoneButton(PhoneMessages.`integrationsGoogleSetupOpenPage`(), tag = "google-setup-page") { open(context, PhoneGoogleWords.setupPage) }
-                Step(2, PhoneMessages.`phoneGoogleSetupStepFile`())
-                PhoneField(file, { file = it; if (it.isEmpty()) chosen = null }, PhoneMessages.`integrationsGoogleSetupField`(), tag = "google-setup-file", singleLine = true)
-                PhoneButton(PhoneMessages.`integrationsGoogleSetupChoose`(), enabled = !state.busy, tag = "google-setup-choose") { choose.launch("*/*") }
-                chosen?.let {
-                    Text(PhoneMessages.`integrationsGoogleSetupChosen`(`name` = it), style = PhoneFonts.callout, color = palette.secondary, modifier = Modifier.testTag("google-setup-chosen"))
-                }
-                (unread ?: state.setupProblem)?.let {
-                    Text(it, style = PhoneFonts.callout, color = palette.danger, modifier = Modifier.testTag("google-setup-problem"))
-                }
-                Text(PhoneMessages.`phoneGoogleSetupStays`(`computer` = computer), style = PhoneFonts.callout, color = palette.secondary)
+    // A sheet, as the join link's paste is, so the keyboard lifts the field, its refusal and Keep with it.
+    ModalBottomSheet(onDismissRequest = google::declineSetup, containerColor = palette.panel) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PhoneTheme.space4).padding(bottom = PhoneTheme.space5),
+            verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
+        ) {
+            Text(PhoneMessages.`integrationsGoogleSetupTitle`(), style = PhoneFonts.headline, color = palette.text)
+            if (state.client?.refused != null) {
+                Text(PhoneMessages.`integrationsGoogleStoppedDetail`(), style = PhoneFonts.callout, color = palette.danger, modifier = Modifier.testTag("google-setup-refused"))
             }
-        },
-        dismissButton = { PhoneButton(PhoneMessages.`integrationsSignInCancel`(), tag = "google-setup-cancel", onClick = google::declineSetup) },
-        confirmButton = {
-            PhoneButton(
-                if (state.busy) PhoneMessages.`integrationsGoogleSetupKeeping`() else PhoneMessages.`integrationsGoogleSetupKeep`(),
-                primary = true, enabled = file.isNotBlank() && !state.busy, tag = "google-setup-keep",
-            ) {
-                val text = file
-                file = ""; chosen = null; unread = null
-                scope.launch { google.keepClient(text) }
+            Text(PhoneMessages.`integrationsGoogleSetupLead`(), style = PhoneFonts.callout, color = palette.secondary)
+            Step(1, PhoneMessages.`integrationsGoogleSetupStepPage`())
+            Column(Modifier.padding(start = PhoneTheme.space4).testTag("google-setup-page-steps"), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
+                for (line in listOf(
+                    PhoneMessages.`integrationsGoogleSetupStepName`(), PhoneMessages.`integrationsGoogleSetupStepPolicy`(),
+                    PhoneMessages.`integrationsGoogleSetupStepContinue`(),
+                )) Text("• $line", style = PhoneFonts.callout, color = palette.text)
+                Text(PhoneMessages.`integrationsGoogleSetupStepLeave`(), style = PhoneFonts.callout, color = palette.text)
             }
-        },
-    )
+            PhoneButton(PhoneMessages.`integrationsGoogleSetupOpenPage`(), tag = "google-setup-page") { open(context, PhoneGoogleWords.setupPage) }
+            Step(2, PhoneMessages.`phoneGoogleSetupStepFile`())
+            PhoneField(file, { file = it; if (it.isEmpty()) chosen = null }, PhoneMessages.`integrationsGoogleSetupField`(), tag = "google-setup-file", singleLine = true)
+            PhoneButton(PhoneMessages.`integrationsGoogleSetupChoose`(), enabled = !state.busy, tag = "google-setup-choose") { choose.launch("*/*") }
+            chosen?.let {
+                Text(PhoneMessages.`integrationsGoogleSetupChosen`(`name` = it), style = PhoneFonts.callout, color = palette.secondary, modifier = Modifier.testTag("google-setup-chosen"))
+            }
+            (unread ?: state.setupProblem)?.let {
+                Text(it, style = PhoneFonts.callout, color = palette.danger, modifier = Modifier.testTag("google-setup-problem"))
+            }
+            Text(PhoneMessages.`phoneGoogleSetupStays`(`computer` = computer), style = PhoneFonts.callout, color = palette.secondary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2, Alignment.End)) {
+                PhoneButton(PhoneMessages.`integrationsSignInCancel`(), tag = "google-setup-cancel", onClick = google::declineSetup)
+                PhoneButton(
+                    if (state.busy) PhoneMessages.`integrationsGoogleSetupKeeping`() else PhoneMessages.`integrationsGoogleSetupKeep`(),
+                    primary = true, enabled = file.isNotBlank() && !state.busy, tag = "google-setup-keep",
+                ) {
+                    val text = file
+                    file = ""; chosen = null; unread = null
+                    scope.launch { google.keepClient(text) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
