@@ -136,7 +136,11 @@ abstract class JoinedJourney {
         JourneyHome.allowNotifications()
     }
 
-    @After fun forget() = JourneyHome.forgetEverything()
+    @After fun forget() {
+        // A journey that ended with the shade open would keep the next journey's window from taking keys.
+        device.executeShellCommand("cmd statusbar collapse")
+        JourneyHome.forgetEverything()
+    }
 
     protected val device: UiDevice by lazy { UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()) }
 

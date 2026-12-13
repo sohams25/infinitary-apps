@@ -39,14 +39,15 @@ class PushJourney : JoinedJourney() {
         assertNotNull("The card's notification arrives with the app in the background", notice)
         picture("notification")
         // The notification itself, as the app posted it: the card's kind as its title and the card's name as its text.
-        val posted = manager.activeNotifications.single { it.tag?.endsWith("/$REVIEW_CARD_ID") == true }.notification.extras
-        assertEquals("Decision", posted.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-        assertEquals(REVIEW_CARD, posted.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        val posted = manager.activeNotifications.single { it.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == REVIEW_CARD }
+        assertEquals("Decision", posted.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        // Each card's notification is tagged with its computer's pin and the card's id, which the tap opens.
+        val cardId = posted.tag.substringAfter('/')
         notice.click()
 
         waitFor("the tapped card on the phone") { exists(hasTestTag("card-title") and hasText(REVIEW_CARD)) }
-        waitFor("the tapped card shown in the middle of the row") { centered("card-$REVIEW_CARD_ID") }
-        waitFor("the tapped notification to go") { manager.activeNotifications.none { it.tag?.endsWith("/$REVIEW_CARD_ID") == true } }
+        waitFor("the tapped card shown in the middle of the row") { centered("card-$cardId") }
+        waitFor("the tapped notification to go") { manager.activeNotifications.none { it.tag == posted.tag } }
         picture("notification-opened-card")
 
         // Settings' Devices page says notifications are on for this phone.
@@ -69,6 +70,5 @@ class PushJourney : JoinedJourney() {
     private companion object {
         /** The card the home's `review-finding` control raises (tests/helpers/phoneHome.ts). */
         const val REVIEW_CARD = "Review the phone connection finding"
-        const val REVIEW_CARD_ID = "phone-review-finding"
     }
 }
