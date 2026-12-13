@@ -17,8 +17,10 @@ import {
   type CrewResultText,
   type CrewSender,
   type CrewTranscript,
+  type CrewTranscriptTail,
 } from "@shared/crewTranscript";
 import type { FmEvent } from "@shared/events";
+import { userTextOf, withoutWordsMarks } from "@shared/servedFrame";
 import { planItemStateSchema } from "@shared/taskPlan";
 import { cutText, cutTextEnd } from "@shared/textCut";
 import { bridgedToolFromShellCommand } from "../axi/appToolRegistry";
@@ -37,6 +39,7 @@ import {
 import type { TaskEvent } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { actionText } from "./crewActions";
+import { TranscriptTails } from "./crewTranscriptTails";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -64,6 +67,13 @@ export type CrewTranscriptsOptions = {
   currentSession?: (task: TaskRecord) => string | null;
 };
 
+/** A session file's entries so far, and the generation its follower gave them. */
+export type FollowedSession = {
+  path: string;
+  entries: readonly Record<string, unknown>[];
+  generation: number;
+};
+
 /** How many session files the reader follows at once, the least recently read let go first. */
 const FOLLOWED_MAX = 16;
 
@@ -80,6 +90,7 @@ const FOLLOWED_MAX = 16;
 export class CrewTranscripts {
   private readonly followed = new Map<string, SessionFollower>();
   private readonly built = new Map<string, CrewTranscript>();
+  private readonly tails = new TranscriptTails();
 
   constructor(private readonly options: CrewTranscriptsOptions) {}
 
@@ -96,7 +107,7 @@ export class CrewTranscripts {
     closed: boolean,
     servedBrief: (receipt: TaskEvent) => string = (receipt) => receipt.text,
   ): CrewTranscript {
-    const sessions = this.files(task).map((path) => ({ path, ...this.follower(path).read() }));
+    const sessions = this.sessions(task);
     const steers = events.filter((event) => event.kind === "steered");
     const stops = events.filter(
       (event) => event.kind === "interrupted" && event.data?.effect === "aborted-turn",
@@ -136,11 +147,24 @@ export class CrewTranscripts {
     };
     this.built.delete(task.id);
     this.built.set(task.id, transcript);
+    this.tails.note(transcript);
     if (this.built.size > FOLLOWED_MAX) {
       const oldest = this.built.keys().next().value;
-      if (oldest !== undefined) this.built.delete(oldest);
+      if (oldest !== undefined) {
+        this.built.delete(oldest);
+        this.tails.forget(oldest);
+      }
     }
     return transcript;
+  }
+
+  /**
+   * The transcript `of` just answered, as the lines from the first one that
+   * moved since `base`, one of its task's latest few; null when `base` is
+   * not among them (`TranscriptTails`).
+   */
+  tail(transcript: CrewTranscript, base: string): CrewTranscriptTail | null {
+    return this.tails.tail(transcript, base);
   }
 
   /** A call's whole result, by the ref its line carries, cut at its bound; null when it is gone. */
@@ -181,6 +205,14 @@ export class CrewTranscripts {
     if (!path) return undefined;
     const { entries } = this.follower(path).read();
     return entries.find((candidate, index) => entryIdOf(candidate, index) === entryId);
+  }
+
+  /**
+   * The task's sessions as this reader follows them, under its own cap, for
+   * another reading of the same entries (`CrewTurnSpans`) that keeps none.
+   */
+  sessions(task: TaskRecord): FollowedSession[] {
+    return this.files(task).map((path) => ({ path, ...this.follower(path).read() }));
   }
 
   private files(task: TaskRecord): string[] {
@@ -260,7 +292,7 @@ type ServedBrief = { text: string; contexts: Readonly<Record<string, unknown>> }
 
 /** A prompt as its session holds it, ends trimmed, named by its text alone. */
 export function promptDigest(prompt: string): string {
-  return createHash("sha256").update(prompt.trim()).digest("hex").slice(0, 32);
+  return createHash("sha256").update(withoutWordsMarks(prompt).trim()).digest("hex").slice(0, 32);
 }
 
 function briefOf(
@@ -311,7 +343,7 @@ export function transcriptLines(
         // The client's own notices - one of its background commands finished,
         // a turn was interrupted - are nobody's words: the record says the rest.
         if (message.commandMode === CLIENT_NOTICE) return;
-        const text = textOf(message.content).trim();
+        const text = userTextOf(message.content).trim();
         if (!text || CLIENT_INTERRUPT_NOTICE.test(text)) return;
         lastPrompt = Math.max(lastPrompt, at);
         // Where the session's read of an input names it (`input_read`'s entry).
@@ -573,7 +605,7 @@ function placeOf(
   const split = typeof at === "number" && at >= 0 && at <= steer.text.length;
   // The record left the files block out at `filesAt`; the prompt holds both sides around it.
   const head = steerHead(steer);
-  const tail = split ? steer.text.slice(at).trim() : "";
+  const tail = split ? withoutWordsMarks(steer.text.slice(at)).trim() : "";
   if (!head && !tail) return undefined;
   for (
     let start = prompt.indexOf(head, from);
@@ -640,7 +672,8 @@ function matched(prompt: string, steers: readonly TaskEvent[], taken: Set<number
 function steerHead(steer: TaskEvent): string {
   const at = steer.data?.filesAt;
   const split = typeof at === "number" && at >= 0 && at <= steer.text.length;
-  return (split ? steer.text.slice(0, at) : steer.text).trim();
+  // A prompt is read without its words marks (`userTextOf`), so the record's text is matched without them.
+  return withoutWordsMarks(split ? steer.text.slice(0, at) : steer.text).trim();
 }
 
 /** The host's lead of a captain's message, before their words; undefined for any other prompt. */
@@ -806,6 +839,7 @@ function targetOf(name: string, args: JsonRecord, worktree: string): string {
     case "browser_navigate":
       return firstLine(args.url);
     case "websearch":
+    case "web_search":
       return firstLine(args.query);
     case "browser_act":
       return [firstLine(args.action), firstLine(args.ref)].filter(Boolean).join(" ");

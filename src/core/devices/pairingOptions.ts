@@ -1,6 +1,9 @@
 import type { NetworkInterfaceInfo } from "node:os";
 import type { FoundTools } from "@shared/connection";
+import type { AbilityChoice } from "@shared/deviceAbilities";
 import type { DeviceKind, DeviceView, HomeFirewall } from "@shared/devices";
+import type { RemoteKind } from "@shared/remoteAccess";
+import type { Repeat } from "../restClock";
 import type { Locality } from "./locality";
 
 /** The shapes `DevicePairing` is made with and keeps its links in (`./pairing.ts`). */
@@ -19,6 +22,11 @@ export type Link = {
    * link existed (`./locality.ts`); absent, where its socket dialed from.
    */
   locality?: Locality;
+  /**
+   * What the add form allowed the computer that uses it, when it turned a
+   * switch off; absent, both (docs/devices.md, "Choosing what it can do").
+   */
+  grant?: AbilityChoice;
   /** The device that used it. */
   deviceId?: string;
 };
@@ -26,9 +34,21 @@ export type Link = {
 export type DevicePairingOptions = {
   /** `userData/devices`: 0700, every file in it 0600. */
   dir: string;
+  remoteAccessDisabled?: () => boolean;
+  /**
+   * Whether the organization's policy leaves a kind of remote connection
+   * open (`allowRemoteAccess`, docs/managed-policy.md); every kind while
+   * absent. `remoteAccessDisabled` closes them all whatever this says.
+   */
+  remoteAllows?: (kind: RemoteKind) => boolean;
   now?: () => number;
   /** Runs `run` after `ms`; answers its own cancel. Tests pass a manual clock. */
   schedule?: (ms: number, run: () => void) => () => void;
+  /**
+   * The clock the look at this Mac's network repeats on: the rest clock in
+   * the app; without it, each look schedules the next on `schedule`.
+   */
+  repeat?: Repeat;
   /** Where pairing says what it could not do; never given a link or a code. */
   onProblem?: (text: string) => void;
   /**

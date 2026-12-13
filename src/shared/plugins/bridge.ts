@@ -12,6 +12,7 @@ import {
 import type { MoveKey } from "../keyboard";
 import { offeredKeySchema } from "../keyboardOffer";
 import { KNOWLEDGE_ID_EXACT } from "../knowledge";
+import { FRAME_LINK_HREF_MAX } from "../linkify";
 import { TASK_KEY_EXACT } from "../taskKeys";
 import { mediatedFetchRequestSchema } from "./fetch";
 import type { ReadTransfer } from "./readTransfer";
@@ -323,6 +324,25 @@ export type FrameEntryRef = { id: string; label: string; tone: "ok" | "warn" | "
 export const FRAME_TASK_GESTURES = ["rest", "leave", "open"] as const;
 export type FrameTaskGesture = (typeof FRAME_TASK_GESTURES)[number];
 
+/**
+ * Which part of a linked key a gesture was on (#311): its project part,
+ * `INF` of `INF-9854`, or its number part. A closed value beside the key:
+ * the window resolves the task and its project from the key itself.
+ */
+export const FRAME_TASK_KEY_PARTS = ["project", "number"] as const;
+export type FrameTaskKeyPart = (typeof FRAME_TASK_KEY_PARTS)[number];
+
+/**
+ * A gesture on a linked key, as the window hears it: `rest` with the key's
+ * box in the frame's viewport, `leave`, or `open`, and the part it was on.
+ */
+export type FrameTaskPoint = {
+  gesture: FrameTaskGesture;
+  key: string;
+  part: FrameTaskKeyPart;
+  box?: FrameBox;
+};
+
 /** A box in a frame's own viewport, as the frame measured it. */
 export const frameBoxSchema = z.object({
   top: z.number().finite(),
@@ -447,7 +467,11 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     /** A held page's drawing: its scripts and animations wait for `activate`. */
     held: z.boolean().optional(),
   }),
-  z.object({ fm: fmMarker, type: z.literal("link"), href: z.string().min(1).max(2_048) }),
+  z.object({
+    fm: fmMarker,
+    type: z.literal("link"),
+    href: z.string().min(1).max(FRAME_LINK_HREF_MAX),
+  }),
   /** A press on a `data-inf-draft` control: the start of an ask, for the message box. */
   z.object({
     fm: fmMarker,
@@ -529,6 +553,20 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
   z.object({ fm: fmMarker, type: z.literal("pressed"), document: z.string() }),
   z.object({ fm: fmMarker, type: z.literal("key"), document: z.string(), press: offeredKeySchema }),
   z.object({ fm: fmMarker, type: z.literal("typing"), document: z.string(), typing: z.boolean() }),
+  /**
+   * The send key heard in the frame, offered back after the body's handlers;
+   * `asks` when it rested on a named question nothing used it on
+   * (docs/keyboard.md, "Moving between a card's questions").
+   */
+  z.object({
+    fm: fmMarker,
+    type: z.literal("send"),
+    document: z.string(),
+    asks: z.boolean(),
+    press: offeredKeySchema,
+  }),
+  /** Whether focus in the frame rests on a named question. */
+  z.object({ fm: fmMarker, type: z.literal("asking"), document: z.string(), asking: z.boolean() }),
   /** An Escape nothing in a card body used: the body asks to be left for its card. */
   z.object({ fm: fmMarker, type: z.literal("escape"), document: z.string() }),
   z.object({
@@ -537,6 +575,8 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     document: z.string(),
     gesture: z.enum(FRAME_TASK_GESTURES),
     key: z.string().regex(TASK_KEY_EXACT),
+    /** The part the gesture was on; a frame from a build before #311 sends none, read as `number`. */
+    part: z.enum(FRAME_TASK_KEY_PARTS).optional(),
     /** Where the key sits in the frame's viewport; only a `rest` carries it. */
     box: frameBoxSchema.optional(),
   }),
@@ -712,7 +752,18 @@ export type HostMessage =
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "theme"; theme: "dark" | "light"; colors?: string }
   /** The card is shown: a held page releases its scripts and animations. */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "activate" }
-  | { fm: typeof FRAME_BRIDGE_VERSION; type: "width"; width: CardWidth }
+  /**
+   * The card's shown size; `maximized` while the card is maximized, saying
+   * whether the host reads its body as prose or as a preview (`isPreviewBody`),
+   * where the card stylesheet centers the body in the window (docs/renderer.md,
+   * "Maximized cards").
+   */
+  | {
+      fm: typeof FRAME_BRIDGE_VERSION;
+      type: "width";
+      width: CardWidth;
+      maximized?: "reading" | "preview";
+    }
   /** The box the card's chrome holds over the document's top right, in CSS pixels. */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "inset"; width: number; height: number }
   /**
@@ -790,7 +841,7 @@ export type HostMessage =
    */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "question-key"; key: QuestionKey; shift: boolean }
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "tasks"; keys: string[] }
-  /** The linked key a rest elsewhere in the window lights (INF-237), or null: the bridge marks `data-inf-lit` on each link to it. */
+  /** The linked key a rest elsewhere in the window lights (INF-237), or null: the bridge marks `data-inf-lit` on each split key with it (`[data-inf-key]`) and on each lone link an author wrote to it. */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "lit"; key: string | null }
   /** The knowledge entries the body names that the window reads, with each reference's words. */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "entries"; entries: FrameEntryRef[] }

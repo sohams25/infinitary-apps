@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { AttachmentRef } from "@shared/attachments";
 import { formatDateTime } from "@shared/i18n/format";
 import { latestValidationRun, validationAssignment } from "@shared/liveValidation";
+import {
+  isPlanCritique,
+  PLAN_CRITIQUE_SOURCE,
+  PLAN_CRITIQUE_VERDICT_SCHEMA,
+} from "@shared/planCritique";
 import type { InterruptEventData } from "@shared/provenance";
 import { deliveryFor, type RepoDelivery, type RepoView } from "@shared/repos";
 import {
@@ -13,6 +18,7 @@ import {
 } from "@shared/routingPolicy";
 import { tagExpressionRefusal } from "@shared/tagExpression";
 import { shortTaskTitle, taskTitleRefusal } from "@shared/taskTitle";
+import { keepAppToolMentions, renderKeptAppToolMentions } from "../axi/appToolWords";
 import type { MessageFile } from "../overflow";
 import { NOTHING_SPAWNED, type ReviewAssigned } from "../pi/crewTools";
 import { programShape } from "../program/programRunner";
@@ -24,6 +30,7 @@ import type { TaskLinkType } from "../storage/taskLinkStore";
 import type { TaskGate, TaskRecord, TaskStartPolicy } from "../storage/taskRecords";
 import { eventStartWait } from "../tasks/queueWait";
 import {
+  MERGE_FROM_START_AT_APPROVAL,
   MOMENT_TAG_WITHOUT_TAG,
   MOMENT_WITHOUT_SIDE_EFFECT,
   needsMergeKeys,
@@ -46,6 +53,14 @@ import {
   renderReviewBrief,
   type SpawnIntent,
 } from "./intentBrief";
+import { critiqueFacts } from "./planCritiqueFacts";
+import {
+  nameRunningModel,
+  planCritiqueOf,
+  recordCritiqueRun,
+  refreshPlanCard,
+} from "./planCritiques";
+import { renderPlanCritiqueBrief } from "./planCritiqueWords";
 import {
   acceptedValidationOf,
   carryPassedReview,
@@ -57,12 +72,15 @@ import type { Reviews } from "./reviews";
 import type { SettleOwners } from "./settleOwners";
 import { describeStatus } from "./settleService";
 import { workspaceOf } from "./taskClose";
+import { INTO_PERSONAL_REFUSAL } from "./taskInto";
 import type { TaskPlacement } from "./taskPlacement";
 import { unknownRepoRefusal } from "./unknownRepoRefusal";
 import { limitWaitFor } from "./useOnHold";
 import {
+  deliverableOf,
   type EscalationPlan,
   handOffShape,
+  mergeFromWaits,
   resolveEscalation,
   UNSAFE_DATA_READER_ANSWERS,
   UNSAFE_DATA_READER_ANSWERS_RULE,
@@ -275,6 +293,16 @@ export class TaskIntake {
           `${NOTHING_SPAWNED} A review runs on its builder's computer: ${builder.key || builder.id} runs ${this.host.placement.reviewPlaceWords(builder)}. The same call without runs_on_ask starts the review there.`,
         );
       }
+      // A planning task has no branch to read: review_of critiques its plan card.
+      const named = this.resolveTaskRef(input.shape.review_of.trim(), "review_of");
+      if (named.kind === "work" && deliverableOf(named) === "answer")
+        return this.commissionCritique(named.id, {
+          started: "first-mate",
+          behind: true,
+          ...(input.shape.override_model_id?.trim()
+            ? { named: input.shape.override_model_id.trim() }
+            : {}),
+        });
       return this.commissionReview(
         {
           ...input,
@@ -310,6 +338,8 @@ export class TaskIntake {
         : input.intent;
     const inheritedDeliveryAsk =
       input.shape?.delivery_ask ?? escalation?.previous.shape?.delivery_ask;
+    // A fresh attempt goes into the branch the one it replaces went into.
+    const inheritedInto = input.shape?.into ?? escalation?.previous.shape?.into;
     const placement = this.resolveGraphPlacement(
       personalRepo
         ? { ...input, repoId: personalRepo.id }
@@ -326,8 +356,14 @@ export class TaskIntake {
               ...((input.parent ?? escalation.previous.parentId)
                 ? { parent: input.parent ?? escalation.previous.parentId ?? undefined }
                 : {}),
-              ...(inheritedDeliveryAsk
-                ? { shape: { ...input.shape, delivery_ask: inheritedDeliveryAsk } }
+              ...(inheritedDeliveryAsk || inheritedInto
+                ? {
+                    shape: {
+                      ...input.shape,
+                      ...(inheritedDeliveryAsk ? { delivery_ask: inheritedDeliveryAsk } : {}),
+                      ...(inheritedInto ? { into: inheritedInto } : {}),
+                    },
+                  }
                 : {}),
             }
           : input,
@@ -356,13 +392,17 @@ export class TaskIntake {
         placement.personal || folder || shaped.deliverable !== "change"
           ? undefined
           : placement.delivery;
+      // An escalation's brief is kept whole for its reader, whose words are
+      // known only once its conversation opens.
       return escalation
-        ? renderEscalationBrief(
-            intent,
-            delivery,
-            escalation.facts,
-            personal ? { ...personal, ongoing: shaped.ongoing } : undefined,
-            folder,
+        ? keepAppToolMentions(() =>
+            renderEscalationBrief(
+              intent,
+              delivery,
+              escalation.facts,
+              personal ? { ...personal, ongoing: shaped.ongoing } : undefined,
+              folder,
+            ),
           )
         : renderIntentBrief(
             intent,
@@ -389,8 +429,14 @@ export class TaskIntake {
       runsOnAsk &&
       this.host.placement.placeRefusal(`"${title}"`, { repoId: boundRepoId }, runsOnAsk);
     if (runsOnRefused) throw new Error(`${NOTHING_SPAWNED} ${runsOnRefused}`);
-    const handOff = handOffShape(this.options.tasks, input.shape, boundRepoId);
+    const handOff = handOffShape(
+      this.options.tasks,
+      inheritedInto ? { ...input.shape, into: inheritedInto } : input.shape,
+      boundRepoId,
+    );
     if ("refused" in handOff) throw new Error(`${NOTHING_SPAWNED} ${handOff.refused}`);
+    if (handOff.into && placement.personal)
+      throw new Error(`${NOTHING_SPAWNED} ${INTO_PERSONAL_REFUSAL}`);
     // The personal workspace's files are the captain's own: a reader runs in
     // another project, or with none in an empty folder of its own.
     if (input.shape?.unsafe_data_reader && placement.personal)
@@ -601,11 +647,12 @@ export class TaskIntake {
     // record, so its later turns keep the same scope.
     const passedHead =
       builder.delivery?.reviewVerdict === "pass" ? builder.delivery.reviewSha : undefined;
-    const brief = renderReviewBrief(
-      intent,
-      delivery,
-      passedHead ? { ...facts, passedHead } : facts,
+    // Kept for its reader: the reviewer's conversation names the app's tools
+    // in its own words, known only once it opens (docs/axi-commands.md).
+    const brief = keepAppToolMentions(() =>
+      renderReviewBrief(intent, delivery, passedHead ? { ...facts, passedHead } : facts),
     );
+    const told = renderKeptAppToolMentions(brief, "tools");
     const taskId = randomUUID().slice(0, 8);
     const title = shortTaskTitle(`Review: ${builder.title}`);
     // The host establishes the kind: a review is never classified, and its
@@ -632,7 +679,7 @@ export class TaskIntake {
       : await reviewPick(this.options, this.host.placement, {
           builder,
           reviewId: taskId,
-          brief,
+          brief: told,
           shape: asked,
           route,
           started: input.behind ? "first-mate" : "click",
@@ -646,24 +693,8 @@ export class TaskIntake {
     // Use on reads the review as a task of its builder's project before its row is filed.
     expectTaskProject(this.options.tasks, taskId, builder.projectId ?? null);
     const routed = await this.host.placement
-      .routeTask(taskId, brief, shape, builder.deviceId ?? null, route, (routed) => {
-        // A review never runs on another model than the one the captain
-        // named: it has no queue to wait in, so nothing starts and the
-        // first mate asks, as a start's named-model wait does.
-        if (
-          routed &&
-          input.named &&
-          !this.host.placement.servesNamed(input.named, builder.deviceId ?? null, routed)
-        ) {
-          const useOn = limitWaitFor({ options: this.options }, builder, routed);
-          if (useOn)
-            throw new Error(
-              `${NOTHING_SPAWNED} The account that serves ${input.named} on ${handle}'s computer leaves its project out of its Use on. ${useOn.words} Ask the captain whether to allow it, or to review on another model: the same call without override_model_id starts it now.`,
-            );
-          throw new Error(
-            `${NOTHING_SPAWNED} No sign-in on ${handle}'s computer serves ${input.named}, the model named for this review, so it would run on another model. Ask the captain whether to wait for ${input.named}, such as until they sign in to it there, or to review on another model: the same call without override_model_id starts it now.`,
-          );
-        }
+      .routeTask(taskId, told, shape, builder.deviceId ?? null, route, (routed) => {
+        this.refuseUnservedName(builder, handle, input.named, routed);
         // Two asks for the same review at once - the captain's click and the
         // first mate's spawn - open one review: the second finds the first.
         const raced = this.host.openReviewOf(builder.id);
@@ -693,6 +724,7 @@ export class TaskIntake {
         this.options.tasks.delivery.recordChangeEvidence(taskId, {
           headSha,
           ...(facts.changeReading ? { reviewChange: facts.changeReading } : {}),
+          ...(facts.changeLines ? { reviewLines: facts.changeLines } : {}),
           ...(passedHead ? { passedHead } : {}),
           validationAssignment: validationAssignment(builder.delivery?.liveValidation, headSha),
         });
@@ -743,6 +775,208 @@ export class TaskIntake {
       return { taskId, crewmate: "starting", started, review };
     }
     return { ...(await start()), review };
+  }
+
+  /**
+   * A plan's critique (#426, docs/delivery-rigor.md "Critiquing a plan"): a
+   * review child of a planning task that reads its plan card as shown, the
+   * captain's words, its report and evidence - never its session - in a
+   * fresh copy of the default branch, and answers with one typed verdict.
+   * The captain's Critique press starts it; so does review_of naming a
+   * planning task. Refused before a row exists when the planner has no plan
+   * card up or a critique already runs; with no model to take it, nothing
+   * starts and the line says so.
+   */
+  async commissionCritique(
+    plannerRef: string,
+    input: {
+      started: "critique" | "first-mate";
+      /** The words the captain sent with the press. */
+      words?: string;
+      /** The model the first mate's words named (override_model_id). */
+      named?: string;
+      /** The first mate's spawn: answered once the critique is recorded. */
+      behind?: boolean;
+    },
+  ): Promise<{ taskId: string; crewmate: string; started?: Promise<void> }> {
+    const planner = this.resolveTaskRef(plannerRef, "review_of");
+    const handle = planner.key || planner.id;
+    const record = planCritiqueOf(planner);
+    const shown = record?.shown;
+    const card = shown ? this.host.cards.get(shown.cardId) : undefined;
+    if (!shown || !card || card.taskId !== planner.id)
+      throw new Error(
+        `${NOTHING_SPAWNED} ${handle} has no ready plan card up, so there is no plan to critique. A critique reads a planning task's plan card once it is up and asks nothing more.`,
+      );
+    const open = this.options.tasks.graph
+      .children(planner.id)
+      .find((child) => isPlanCritique(child.shape) && !TaskService.isClosed(child));
+    if (open)
+      throw new Error(
+        `${NOTHING_SPAWNED} ${handle} already has a critique running: ${open.key || open.id} "${open.title}". Its findings reach the planner once it reports.`,
+      );
+    const taskId = randomUUID().slice(0, 8);
+    const { facts, files } = critiqueFacts(
+      this.options,
+      this.host.cards,
+      planner,
+      card,
+      input.words,
+    );
+    const brief = keepAppToolMentions(() => renderPlanCritiqueBrief(facts));
+    const told = renderKeptAppToolMentions(brief, "tools");
+    // i18n-exempt: a task title the critic and the record read, like a review's
+    const title = shortTaskTitle(`Critique: ${planner.title}`);
+    const asked = withBasisVerdict(this.options.tasks, {
+      kind: "review",
+      kind_source: PLAN_CRITIQUE_SOURCE,
+      basis: planner.id,
+      result_schema: PLAN_CRITIQUE_VERDICT_SCHEMA as unknown as Record<string, unknown>,
+      ...(input.named ? { override_model_id: input.named } : {}),
+    });
+    // Independent: prefer another provider than the planner's, on its own computer (R9).
+    const avoidProvider = this.options.router?.servedProvider(planner.id);
+    const images = briefCarriesPictures(this.options.tasks, taskId, asked);
+    const route = { ...(avoidProvider ? { avoidProvider } : {}), images };
+    // The reviewer question reads the press's words and the standing directions first.
+    const pick = input.named
+      ? undefined
+      : await reviewPick(this.options, this.host.placement, {
+          builder: planner,
+          reviewId: taskId,
+          brief: told,
+          shape: asked,
+          route,
+          started: input.started,
+          ...(input.words ? { words: input.words } : {}),
+        });
+    // A critique never waits: a model a direction says to wait for stays a preference.
+    const shape = pick ? { ...asked, review_model: pick.key } : asked;
+    const unserved = (routed: RouteResult | undefined) =>
+      !this.host.placement.startFindsModel(planner.deviceId ?? null, routed);
+    expectTaskProject(this.options.tasks, taskId, planner.projectId ?? null);
+    const routed = await this.host.placement
+      .routeTask(taskId, told, shape, planner.deviceId ?? null, route, (routed) => {
+        this.refuseUnservedName(planner, handle, input.named, routed);
+        if (unserved(routed)) return;
+        const raced = this.options.tasks.graph
+          .children(planner.id)
+          .find((child) => isPlanCritique(child.shape) && !TaskService.isClosed(child));
+        if (raced) return;
+        this.options.tasks.create({
+          id: taskId,
+          kind: "work",
+          title,
+          prompt: brief,
+          intent: {
+            // i18n-exempt: served to the critic crewmate as its goal
+            goal: `Critique the plan "${planner.title}" and report one typed verdict.`,
+            userWords: planner.intent?.userWords ?? "",
+            constraints: [{ kind: "read-only" }],
+          },
+          repoId: planner.repoId,
+          difficulty: routed?.bucket ?? tierFor(shape).bucket ?? null,
+          shape,
+          status: "active",
+          // Delivery machinery of the planner, retired by its close (`retireDeliveryChildren`).
+          parentId: planner.id,
+        });
+        this.options.tasks.placement.setDevice(taskId, planner.deviceId ?? null);
+      })
+      .finally(() => forgetTaskProject(this.options.tasks, taskId));
+    const created = this.options.tasks.get(taskId);
+    const model =
+      routed?.choice && this.options.router
+        ? this.options.router.modelLabel(routed.choice)
+        : routed?.choice?.id;
+    const run = planCritiqueOf(this.options.tasks.get(planner.id))?.run;
+    const kept = run?.state === "running" && run.version === shown.version ? run : undefined;
+    if (!created) {
+      const notRun = unserved(routed) ? "no-model" : "failed";
+      // i18n-exempt: an English why the record keeps; the card's line words it from notRun
+      const why =
+        notRun === "no-model"
+          ? "no model can take it now"
+          : "another critique of this plan started first";
+      recordCritiqueRun(this.options.tasks, planner.id, {
+        ...kept,
+        cardId: shown.cardId,
+        version: shown.version,
+        state: "not-run",
+        notRun,
+        why,
+        ...(input.words ? { words: input.words } : {}),
+        at: this.host.now(),
+      });
+      refreshPlanCard(this.options.tasks, this.host.cards, planner.id);
+      throw new Error(`${NOTHING_SPAWNED} The critique of ${handle} did not start: ${why}.`);
+    }
+    recordCritiqueRun(this.options.tasks, planner.id, {
+      cardId: shown.cardId,
+      version: shown.version,
+      state: "running",
+      reviewId: taskId,
+      ...(model ? { model } : {}),
+      ...(input.words ? { words: input.words } : {}),
+      at: kept?.at ?? this.host.now(),
+    });
+    if (pick)
+      this.options.tasks.note(taskId, reviewPickLine(pick, routed, this.options.router), {
+        news: true,
+      });
+    // i18n-exempt: an English record note
+    this.options.tasks.note(planner.id, `the plan's critique started: ${title}`, {
+      news: true,
+      data: { reviewTaskId: taskId },
+    });
+    refreshPlanCard(this.options.tasks, this.host.cards, planner.id);
+    const start = () =>
+      this.host.startTask({
+        taskId,
+        title,
+        brief,
+        repoId: planner.repoId,
+        routed,
+        fresh: true,
+        ...(input.behind ? { asked: true } : {}),
+        messageFiles: files,
+      });
+    const opened = () => {
+      const served = this.host.runtime(taskId)?.session?.modelRef();
+      const label = served && (this.options.router?.modelLabel(served) ?? served.id);
+      nameRunningModel(this.options.tasks, this.host.cards, planner.id, taskId, label);
+    };
+    if (input.behind) {
+      const started = this.host.startTaskBehind(taskId, title, start, input.named).then(opened);
+      return { taskId, crewmate: "starting", started };
+    }
+    return start().then((out) => {
+      opened();
+      return out;
+    });
+  }
+
+  /**
+   * A review or critique never runs on another model than the one the
+   * captain named: it has no queue to wait in, so nothing starts and the
+   * first mate asks, as a start's named-model wait does.
+   */
+  private refuseUnservedName(
+    builder: TaskRecord,
+    handle: string,
+    named: string | undefined,
+    routed: RouteResult | undefined,
+  ): void {
+    if (!routed || !named) return;
+    if (this.host.placement.servesNamed(named, builder.deviceId ?? null, routed)) return;
+    const useOn = limitWaitFor({ options: this.options }, builder, routed);
+    if (useOn)
+      throw new Error(
+        `${NOTHING_SPAWNED} The account that serves ${named} on ${handle}'s computer leaves its project out of its Use on. ${useOn.words} Ask the captain whether to allow it, or to review on another model: the same call without override_model_id starts it now.`,
+      );
+    throw new Error(
+      `${NOTHING_SPAWNED} No sign-in on ${handle}'s computer serves ${named}, the model named for this review, so it would run on another model. Ask the captain whether to wait for ${named}, such as until they sign in to it there, or to review on another model: the same call without override_model_id starts it now.`,
+    );
   }
 
   /** Whether a builder's working copy holds edits not yet committed; null when unreadable. */
@@ -814,6 +1048,9 @@ export class TaskIntake {
     const title = input.title.trim() || shortTaskTitle(input.intent.goal || "Task");
     const handOff = handOffShape(this.options.tasks, input.shape, placement.repoId);
     if ("refused" in handOff) throw new TaskGraphRefusal(`Nothing was filed. ${handOff.refused}`);
+    if (handOff.into && placement.personal)
+      // i18n-exempt: served to the first mate's tool, never shown to a person
+      throw new TaskGraphRefusal(`Nothing was filed. ${INTO_PERSONAL_REFUSAL}`);
     const program = input.shape?.program
       ? programShape(input.shape, placement.personal, this.options.programProcess)
       : undefined;
@@ -823,6 +1060,9 @@ export class TaskIntake {
     if (sideEffect && startAt)
       // i18n-exempt: served to the first mate's tool, never shown to a person
       throw new TaskGraphRefusal(`Nothing was filed. ${SIDE_EFFECT_START_AT_APPROVAL}`);
+    if (handOff.merge_from && startAt)
+      // i18n-exempt: served to the first mate's tool, never shown to a person
+      throw new TaskGraphRefusal(`Nothing was filed. ${MERGE_FROM_START_AT_APPROVAL}`);
     const moment = input.shape?.side_effect_moment;
     if (moment && !sideEffect)
       // i18n-exempt: served to the first mate's tool, never shown to a person
@@ -1014,7 +1254,10 @@ export class TaskIntake {
     const folder = input.shape?.in_folder ? this.folderWorkOf(repo, input.shape) : undefined;
     const delivery = this.resolveSpawnDelivery(repo, input.intent, input.shape);
     const blockedBy = [
-      ...new Set((input.blockedBy ?? []).map((ref) => this.resolveTaskRef(ref, "blocked_by").id)),
+      ...new Set([
+        ...(input.blockedBy ?? []).map((ref) => this.resolveTaskRef(ref, "blocked_by").id),
+        ...mergeFromWaits(this.options.tasks, input.shape?.merge_from),
+      ]),
     ];
     return {
       repoId,

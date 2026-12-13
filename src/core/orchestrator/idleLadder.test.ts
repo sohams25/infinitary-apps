@@ -7,6 +7,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { type Card, cardPresentation, cardTakesReplies } from "@shared/cards";
+import * as m from "@shared/i18n/messages.generated";
 import { describe, expect, it, vi } from "vitest";
 import {
   askedOn,
@@ -717,6 +718,40 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
     expect(supervisor.facts.crewStatus(taskId)[0]?.stalled).toBe("stalled 10h · 2 wakes");
   });
 
+  // INF-9997's review: Nudge is the same continue-task as Continue, which the
+  // captain chose to hide while a turn the app stopped under twice is held.
+  it("raises a crash-held task's card without Nudge, and refuses the continue-task an earlier card sends", async () => {
+    const harness = await stopped();
+    const { supervisor, crewmate, inbox, taskId, at, cards, events } = harness;
+    // The app stopped unexpectedly twice under the lane's turn.
+    const row = inbox.enqueue(taskId, "run the release checklist");
+    for (let end = 0; end < 2; end += 1) {
+      inbox.markDelivered([row]);
+      inbox.resetInFlight([], { unexpected: true });
+    }
+    expect(inbox.stuck(taskId)).toMatchObject({ crashes: 2 });
+    const prompts = crewmate.promptCalls.length;
+    for (const idle of [10, 20, 50, 80]) await at(minutes(idle));
+    const card = cards().find((entry) => entry.id === `card-stall-${taskId}`);
+    expect(card?.actions.map((action) => [action.label, action.default === true])).toEqual([
+      ["Back to backlog", true],
+      ["Discard", false],
+    ]);
+    expect(card?.body).toContain(
+      "<p>It stopped with nothing running and no question for you. Your first mate was told twice, and nothing has moved since.</p>",
+    );
+    expect(card?.body).toContain("there is no Nudge");
+
+    // A Nudge from a card raised before the hold runs nothing and says why.
+    supervisor.hostOps.runHostOp({ kind: "host", op: "continue-task", arg: taskId });
+    await settle();
+    expect(crewmate.promptCalls).toHaveLength(prompts);
+    expect(inbox.stuck(taskId)).toMatchObject({ crashes: 2 });
+    expect(events.filter((event) => event.type === "firstmate_note").at(-1)).toMatchObject({
+      text: expect.stringContaining(m.taskMoveCrashHeld()),
+    });
+  });
+
   it("a wake the paused Firstmate never took is not ignored: no stall card while the seat waits, and the clock runs from delivery (W1 S9)", async () => {
     const harness = await stopped();
     // The Firstmate's seat is paused: nothing takes the wakes it is sent.
@@ -1074,6 +1109,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
     // nudge names it rather than claim nothing is up (FI3-438).
     const noted = await stopped();
     noted.specs[0]?.onCard?.({ title: "FYI", body: "<p>The pin moved.</p>", actions: [] });
+    noted.supervisor.cards.closeOut({ kind: "crewmate", taskId: noted.taskId }, "idle");
     await noted.at(minutes(10));
     const fyi = noted.cards().find((card) => card.title === "FYI") as Card;
     expect(noted.crewmate.promptCalls.at(-1)).toBe(idleNoteNudgeText({ id: fyi.id, title: "FYI" }));
@@ -1097,6 +1133,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
   it("names the note up on the task at every rung, never claiming no card is up (FI3-438)", async () => {
     const { supervisor, crewmate, specs, ops, ledgerFacts, taskId, at, cards } = await stopped();
     specs[0]?.onCard?.({ title: "Released 0.1.30", body: "<p>0.1.30 is out.</p>", actions: [] });
+    supervisor.cards.closeOut({ kind: "crewmate", taskId }, "idle");
     await settle();
     const outcome = cards().find((card) => card.title === "Released 0.1.30") as Card;
     const note = { id: outcome.id, title: outcome.title };

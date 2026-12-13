@@ -49,11 +49,15 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   ],
   "inf:secrets:enroll": [
     "credential",
-    "A phone offers its approval key; nothing changes until the captain confirms on the home",
+    "A phone offers its approval key; nothing changes until the captain confirms on the home, or on a computer that controls it while the home cannot confirm",
+  ],
+  "inf:secrets:enroll-confirm": [
+    "credential",
+    "Sets up an approving device once a computer that controls the first mate confirmed the person with its own system confirmation, while the home cannot; asked only by that computer's program, never a page, a phone or a command",
   ],
   "inf:secrets:decide": [
     "consent",
-    "A phone's signed decision on one exact use, or its refusal; never a first mate operation",
+    "A device's signed decision on one exact use or on one shared card's exact signed list of uses, or its refusal; never a first mate operation",
   ],
   "inf:secrets:paired-copy": [
     "credential",
@@ -70,6 +74,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:accounts:allowance-reader": [
     "consent",
     "Sets the command Infinitary runs every five minutes; only the person's own Save after seeing the whole command sets it, and the first mate may only open the sheet",
+  ],
+  "inf:settings:hooks:change": [
+    "consent",
+    "Turns a person's hook on to run at every crewmate call, or writes one; only the person's own Turn on after seeing the exact command and files sets it, and the first mate never turns one on",
   ],
   "inf:accounts:allowance-reader-check": [
     "consent",
@@ -91,6 +99,16 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "credential",
     // i18n-exempt: an inventory reason the channel parity test reads, never shown
     "The person's reporting connection carries header values typed into Settings and kept in Secrets; never a first mate operation, since no value may pass through an agent",
+  ],
+  "inf:settings:web-search:add": [
+    "credential",
+    // i18n-exempt: an inventory reason the channel parity test reads, never shown
+    "Adds a search service with the key the person typed into Settings, kept in Secrets; never a first mate operation, since no key may pass through an agent",
+  ],
+  "inf:settings:web-search:remove": [
+    "destructive",
+    // i18n-exempt: an inventory reason the channel parity test reads, never shown
+    "Removes a search service and forgets its kept key on the captain's click in Settings",
   ],
   "inf:settings:usage-connection:remove": [
     "destructive",
@@ -139,6 +157,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "consent",
     "The captain's own key or click in a task's Crewmate tab; nothing is set",
   ],
+  "inf:task:switch-model": [
+    "consent",
+    "The captain's own pick or Keep on a task record; the first mate switches with update_task",
+  ],
   "inf:auth:prompt-reply": ["credential", "Sign-in interaction"],
   "inf:auth:cancel": ["credential", "Sign-in cancellation"],
   "inf:accounts:custom:connect": ["credential", "Sign-in preparation"],
@@ -166,6 +188,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "Sign-in interaction: the browser's return from the computer the captain is at, handed once to the waiting sign-in",
   ],
   "inf:devices:stop": ["credential", "Closes the captain's own open link; nothing is set"],
+  "inf:devices:added-address:add": [
+    "other-computer",
+    "A paired window gives the address it reached its first mate at with that computer's key; only that window gives it",
+  ],
   "inf:devices:push": [
     "other-computer",
     "A paired phone handing where its cards are pushed; not an app setting, and only that phone hands it",
@@ -396,6 +422,16 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "window",
     "The window's own answer about which panels it drew, sent whenever it changes; nothing is set",
   ],
+  "inf:local-yes:answer": [
+    "consent",
+    // i18n-exempt: a channel's coverage reason, read by the coverage check, never shown
+    "The person at this computer answering another device's ask in its window; only they may, never the crew",
+  ],
+  "inf:local-yes:end": [
+    "consent",
+    // i18n-exempt: a channel's coverage reason, read by the coverage check, never shown
+    "The person at this computer ending the yeses it gave; only they may, never the crew",
+  ],
   "inf:own-window:here": [
     "window",
     "This computer's window saying it is open beside a first mate a command started; nothing is set",
@@ -426,6 +462,14 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "window",
     "The captain's own keys, changed in Keyboard settings; the first mate never changes a key",
   ],
+  "inf:settings:web-search:set": [
+    "consent",
+    "The captain's own yes to where the crew's searches go, an outside company among them; a model cannot grant it",
+  ],
+  "inf:settings:image-generation:set": [
+    "consent",
+    "The captain's own yes to the crew making pictures on their Codex plan, sent to an outside company; a model cannot grant it",
+  ],
   "inf:runbooks:folder": [
     "window",
     "The captain's click on a runbook's folder button; it makes the folder ready and answers its path, and nothing is set",
@@ -444,6 +488,7 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:work:report": WORK_REQUEST,
   "inf:work:reply": WORK_REQUEST,
   "inf:work:revise-required-action": WORK_REQUEST,
+  "inf:work:action-gate": WORK_REQUEST,
   "inf:work:github-write": WORK_REQUEST,
   "inf:work:prepare-change": WORK_REQUEST,
   "inf:work:open-change": WORK_REQUEST,
@@ -452,6 +497,7 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:work:download-artifact": WORK_REQUEST,
   "inf:work:record-knowledge": WORK_REQUEST,
   "inf:work:use-integration": WORK_REQUEST,
+  "inf:work:reader-use-integration": WORK_REQUEST,
   "inf:work:ask-integrations-ahead": WORK_REQUEST,
   "inf:work:copy-file": WORK_REQUEST,
   "inf:work:picture": WORK_REQUEST,
@@ -466,6 +512,8 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:work:secret-use": WORK_REQUEST,
   "inf:work:secret-take": WORK_REQUEST,
   "inf:work:secret-ask": WORK_REQUEST,
+  "inf:work:web-search-usage": WORK_REQUEST,
+  "inf:work:image-usage": WORK_REQUEST,
   "inf:work:secret-bring": WORK_REQUEST,
   "inf:work:sign-in": [
     "other-computer",
@@ -474,6 +522,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:work:sign-ins": [
     "other-computer",
     "A computer's own sign-ins, told to its home; not an app setting",
+  ],
+  "inf:work:policy": [
+    "other-computer",
+    "A computer's administrator policy, told to its home; no one changes it in the app",
   ],
 };
 
@@ -490,6 +542,10 @@ export const ACTION_FIELD_EXCEPTIONS: Partial<
     attempt: [
       "not-a-setting",
       "The window's own name for its sign-in wait, so a refilled form ends only that wait; the first mate's add starts no sign-in",
+    ],
+    app: [
+      "credential",
+      "The ID and secret of an app the captain registered at the server, typed into the MCP form for a browser sign-in; the first mate's add never passes it, and integration-add hands the captain the form",
     ],
   },
   "inf:settings:appearance:set": {
@@ -578,6 +634,7 @@ export const ACTION_FIELD_EXCEPTIONS: Partial<
     device: ["destructive", "The computer a forget ends"],
     paired: ["credential", "The phone the captain approves on"],
     pass: ["credential", "The pass code the captain types"],
+    password: ["credential", "The keyring password the captain types for a screenless home"],
     proof: [
       "consent",
       "The approving Mac’s signature binds the captain’s confirmation to one removal",
@@ -615,11 +672,15 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
   ],
   "inf:devices:leave": [
     "destructive",
-    `${HERE.This} stops controlling the shown first mate and shows the one shown before it`,
+    `${HERE.This} stops controlling one kept first mate, the shown one or the one named; leaving the shown one shows the one shown before it`,
   ],
   "inf:devices:show-first-mate": [
     "window",
     `Which first mate the window on this ${COMPUTER.one} shows; the first mate's tools do not reach that window`,
+  ],
+  "inf:devices:reach-at": [
+    "window",
+    `The window of a ${COMPUTER.one} out of reach of its first mate dials another address from there; the first mate's tools do not reach that window`,
   ],
   "inf:devices:set-up-work": [
     "window",
@@ -637,6 +698,10 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
     "window",
     `Opens the Sharing settings on the ${COMPUTER.one} whose window asked, to turn on Remote Login there`,
   ],
+  "inf:devices:control-from-here": [
+    "window",
+    `The window of a ${COMPUTER.one} whose Can control was turned back on follows that first mate, switching only itself`,
+  ],
   "inf:devices:follow-added": [
     "window",
     `The window at a ${COMPUTER.one}'s first launch follows the first mate that added it, switching only itself`,
@@ -644,6 +709,14 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
   "inf:devices:take-over": [
     "destructive",
     `A ${COMPUTER.one} that keeps a copy becomes the first mate's computer, confirmed with Touch ID or the password`,
+  ],
+  "inf:local-yes:work-answer": [
+    "consent",
+    "The person at a work computer answering another device's ask in its own window; only they may, never the crew",
+  ],
+  "inf:local-yes:work-end": [
+    "consent",
+    "The person at a work computer ending the yeses it gave; only they may, never the crew",
   ],
   "inf:update:unsent": [
     "window",
@@ -656,6 +729,19 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
   "inf:cards:save-picture": [
     "window",
     "Saves the picture or recording the picture viewer shows into Downloads on the computer whose window asked",
+  ],
+  "inf:cards:view-file": [
+    "window",
+    "Opens a card's file in the file viewer of the window the captain pressed View in",
+  ],
+  "inf:cards:view-close": ["window", "Closes the file viewer of the window the captain is at"],
+  "inf:plugins:view-kept-file": [
+    "window",
+    "Opens a file a panel kept in the file viewer of the window whose panel the captain pressed",
+  ],
+  "inf:plugins:save-kept-file": [
+    "window",
+    "Saves a file a panel kept into Downloads on the computer whose window asked",
   ],
   "inf:cards:save-files": [
     "window",
@@ -721,6 +807,10 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
   "inf:keyboard:offer": [
     "window",
     "A key a panel's page offers, resolved only against a native press in that focused frame",
+  ],
+  "inf:keyboard:send": [
+    "window",
+    "A card question's send key, sent only against a native press in that focused frame",
   ],
   "inf:keyboard:letter-ran": ["window", "The window confirms it ran a single-letter shortcut"],
   "inf:keyboard:record": ["window", "Keyboard settings recording the person's own presses"],

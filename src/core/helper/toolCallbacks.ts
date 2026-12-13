@@ -75,6 +75,7 @@ const FOLLOWUP_BUILD_ROWS = contractChange("followup-build-rows");
 const FOLLOWUP_OFFER = contractChange("followup-offer");
 /** A report's waits on other tasks reach a home only once it keeps them. */
 const REPORT_WAITS_ON = contractChange("report-waits-on");
+const CREW_STOP = contractChange("crew-stop");
 /** A tasks query's `tag` filter reaches a home only once it reads it. */
 const TASKS_TAG = contractChange("tasks-tag");
 /** A tasks query's `side_effect` filter reaches a home only once it reads it. */
@@ -91,6 +92,22 @@ const GITHUB_READ_FIELDS = contractChange("github-read-fields");
 /** A story's files for its merge card (`merge-card-files.md`). */
 const MERGE_CARD_FILES = contractChange("merge-card-files");
 
+/** What a card file's bytes said it is (`card-file-kind.md`). */
+const CARD_FILE_KIND = contractChange("card-file-kind");
+
+/**
+ * Files as a home reads them: one without `card-file-kind` reads a card's
+ * and a story's files strictly, so they go without their kind, and its
+ * windows offer Save alone.
+ */
+function filesForHome<File extends { kind?: unknown }>(
+  files: readonly File[] | undefined,
+  homeChanges: readonly string[] | null,
+): File[] | undefined {
+  if (!files || listsChange(homeChanges, CARD_FILE_KIND)) return files as File[] | undefined;
+  return files.map(({ kind: _kind, ...file }) => file as File);
+}
+
 /** A story's card sections (`story-sections.md`). */
 const STORY_SECTIONS = contractChange("story-sections");
 
@@ -98,6 +115,10 @@ const STORY_SECTIONS = contractChange("story-sections");
 const PLAN_PARTS_UNCAPPED = contractChange("plan-parts-uncapped");
 /** What a home without `plan-parts-uncapped` reads of one plan card: its strict schema refuses more. */
 const OLDER_HOME_PLAN_PARTS_MAX = 12;
+/** A plan part's change and answer kinds (`plan-part-answer-kinds.md`). */
+const PLAN_PART_ANSWER_KINDS = contractChange("plan-part-answer-kinds");
+/** The part kinds a home without `plan-part-answer-kinds` reads: its strict schema refuses the rest. */
+const OLDER_HOME_PART_KINDS: readonly (string | undefined)[] = [undefined, "implement", "plan"];
 
 /**
  * An older home's strict story schema refuses a story with files or card
@@ -204,6 +225,14 @@ export function toolCallbacks(
               `Card refused: ${HOME.the} runs an older Infinitary that files at most ${OLDER_HOME_PLAN_PARTS_MAX} parts of one plan, and this card declares ${card.planParts?.length}. Declare at most ${OLDER_HOME_PLAN_PARTS_MAX} parts here and the rest on a later plan card, or wait until it is updated.`,
             );
           }
+          const newKind = card.planParts?.find(
+            (part) => !OLDER_HOME_PART_KINDS.includes(part.kind),
+          );
+          if (newKind && !listsChange(options.homeChanges?.() ?? null, PLAN_PART_ANSWER_KINDS)) {
+            throw new Error(
+              `Card refused: ${HOME.the} runs an older Infinitary whose plan parts take only the kinds implement and plan, and part ${newKind.id} is ${newKind.kind}. Give implement for a part that ships a change and plan for one that finds something out, or wait until it is updated.`,
+            );
+          }
           await sendCardSounds(media, card.body, signal);
           // Work admission requires this major, whose home shows a merge
           // card's summary, keeps a card's files and put-off choices, loads
@@ -226,7 +255,16 @@ export function toolCallbacks(
             );
           }
           const answer = placedCardAnswerSchema.parse(
-            await asks.call("inf:work:card", { callId: randomUUID(), card }, signal),
+            await asks.call(
+              "inf:work:card",
+              {
+                callId: randomUUID(),
+                card: card.files
+                  ? { ...card, files: filesForHome(card.files, options.homeChanges?.() ?? null) }
+                  : card,
+              },
+              signal,
+            ),
           );
           if ("refused" in answer)
             throw new CardRefusedError(
@@ -290,76 +328,85 @@ export function toolCallbacks(
             // i18n-exempt: served to the crewmate as a tool answer
             `Refused: ${HOME.the} runs an older Infinitary that cannot keep a ${appTool("report")}'s waits_on. Nothing was reported; ${appTool("report")} again without waits_on and name the tasks in your text.`,
           )
-        : asks.withDeadline(
-            "inf:work:report",
-            async (signal) => {
-              if (declared?.validation?.kind === "run") {
-                verifyKeptValidationEvidenceSync(
-                  declared.validation.evidence,
-                  folders.cards,
-                  asks.task,
-                );
-                for (const proof of declared.validation.evidence) {
-                  for (const file of [
-                    proof.file,
-                    ...(proof.posterFile ? [proof.posterFile] : []),
-                  ]) {
-                    if (file.includes("/") || !file.startsWith(`${asks.task}-`))
-                      throw new Error("That proof is not this task's.");
-                    const dot = file.lastIndexOf(".");
-                    const data = readFileSync(join(folders.cards, file));
-                    for (let offset = 0; offset < data.length; offset += CARD_MEDIA_PIECE_BYTES) {
-                      await asks.call(
-                        "inf:work:media",
-                        {
-                          callId: randomUUID(),
-                          id: file.slice(0, dot),
-                          extension: file.slice(dot + 1),
-                          offset,
-                          size: data.length,
-                          data: data
-                            .subarray(offset, offset + CARD_MEDIA_PIECE_BYTES)
-                            .toString("base64"),
-                        },
-                        signal,
-                      );
+        : // An older home drops the stop and would send the change on to review.
+          declared?.stop && !listsChange(options.homeChanges?.() ?? null, CREW_STOP)
+          ? Promise.resolve(
+              // i18n-exempt: served to the crewmate as a tool answer
+              `Refused: ${HOME.the} runs an older Infinitary that cannot keep a ${appTool("report")}'s stop. Nothing was reported; ${appTool("report")} again without stop, with needs_firstmate naming what says to pause, and end your turn.`,
+            )
+          : asks.withDeadline(
+              "inf:work:report",
+              async (signal) => {
+                if (declared?.validation?.kind === "run") {
+                  verifyKeptValidationEvidenceSync(
+                    declared.validation.evidence,
+                    folders.cards,
+                    asks.task,
+                  );
+                  for (const proof of declared.validation.evidence) {
+                    for (const file of [
+                      proof.file,
+                      ...(proof.posterFile ? [proof.posterFile] : []),
+                    ]) {
+                      if (file.includes("/") || !file.startsWith(`${asks.task}-`))
+                        throw new Error("That proof is not this task's.");
+                      const dot = file.lastIndexOf(".");
+                      const data = readFileSync(join(folders.cards, file));
+                      for (let offset = 0; offset < data.length; offset += CARD_MEDIA_PIECE_BYTES) {
+                        await asks.call(
+                          "inf:work:media",
+                          {
+                            callId: randomUUID(),
+                            id: file.slice(0, dot),
+                            extension: file.slice(dot + 1),
+                            offset,
+                            size: data.length,
+                            data: data
+                              .subarray(offset, offset + CARD_MEDIA_PIECE_BYTES)
+                              .toString("base64"),
+                          },
+                          signal,
+                        );
+                      }
                     }
                   }
                 }
-              }
-              // Each handed file goes home whole, a piece at a time, before the
-              // report that names it; its content is never logged here.
-              if (declared?.files && declared.files.length > 0) {
-                const piece = Buffer.alloc(PLACED_COPY_CHUNK_BYTES);
-                for (const handed of declared.files) {
-                  const fd = openSync(join(folders.temp, HANDOVER_OUT_DIR_NAME, handed.file), "r");
-                  try {
-                    for (let offset = 0; offset < handed.size; ) {
-                      const read = readSync(fd, piece, 0, piece.length, offset);
-                      if (!read) throw new Error("A handed file changed before it was sent.");
-                      await asks.call(
-                        "inf:work:handover-file",
-                        {
-                          callId: randomUUID(),
-                          file: handed.file,
-                          size: handed.size,
-                          sha256: handed.sha256,
-                          offset,
-                          data: piece.subarray(0, read).toString("base64"),
-                        },
-                        signal,
-                      );
-                      offset += read;
+                // Each handed file goes home whole, a piece at a time, before the
+                // report that names it; its content is never logged here.
+                if (declared?.files && declared.files.length > 0) {
+                  const piece = Buffer.alloc(PLACED_COPY_CHUNK_BYTES);
+                  for (const handed of declared.files) {
+                    const fd = openSync(
+                      join(folders.temp, HANDOVER_OUT_DIR_NAME, handed.file),
+                      "r",
+                    );
+                    try {
+                      for (let offset = 0; offset < handed.size; ) {
+                        const read = readSync(fd, piece, 0, piece.length, offset);
+                        if (!read) throw new Error("A handed file changed before it was sent.");
+                        await asks.call(
+                          "inf:work:handover-file",
+                          {
+                            callId: randomUUID(),
+                            file: handed.file,
+                            size: handed.size,
+                            sha256: handed.sha256,
+                            offset,
+                            data: piece.subarray(0, read).toString("base64"),
+                          },
+                          signal,
+                        );
+                        offset += read;
+                      }
+                    } finally {
+                      closeSync(fd);
                     }
-                  } finally {
-                    closeSync(fd);
                   }
                 }
-              }
-              return String(await send("inf:work:report", [report, summary, declared], signal));
-            },
-            toolSignal,
-          ),
+                return String(await send("inf:work:report", [report, summary, declared], signal));
+              },
+              toolSignal,
+            ),
     onGithubRead: (input, signal) => {
       // An older home drops fields it does not know and would answer whole.
       if (
@@ -383,9 +430,13 @@ export function toolCallbacks(
     },
     // The home opens, checks and merges with its own sign-in, once it has
     // brought the branch home; an artifact is written here before it answers.
-    onPrepareChange: (story, toolSignal) => {
-      const refused = olderHomeStoryRefusal(story, options.homeChanges?.() ?? null);
+    onPrepareChange: (drafted, toolSignal) => {
+      const homeChanges = options.homeChanges?.() ?? null;
+      const refused = olderHomeStoryRefusal(drafted, homeChanges);
       if (refused) return Promise.resolve(refused);
+      const story = drafted.files
+        ? { ...drafted, files: filesForHome(drafted.files, homeChanges) }
+        : drafted;
       return asks.withDeadline(
         "inf:work:prepare-change",
         (signal) =>
@@ -397,9 +448,16 @@ export function toolCallbacks(
     },
     // show_merge_card walks the steps at the home, which work admission
     // puts on this major; the story's pictures travel first.
-    onShowMergeCard: (input, toolSignal) => {
-      const refused = olderHomeStoryRefusal(input.story, options.homeChanges?.() ?? null);
+    onShowMergeCard: (asked, toolSignal) => {
+      const homeChanges = options.homeChanges?.() ?? null;
+      const refused = olderHomeStoryRefusal(asked.story, homeChanges);
       if (refused) return Promise.resolve(refused);
+      const input = asked.story?.files
+        ? {
+            ...asked,
+            story: { ...asked.story, files: filesForHome(asked.story.files, homeChanges) },
+          }
+        : asked;
       return asks.withDeadline(
         "inf:work:show-merge-card",
         (signal) =>

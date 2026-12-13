@@ -12,6 +12,7 @@ import { type TaskHold, taskHoldWords } from "@shared/taskHold";
 import { planOf } from "@shared/taskPlan";
 import { effectiveTaskPolicies } from "@shared/taskPolicies";
 import { isUnstartedWork, type TaskDetail, type TaskEventView } from "@shared/tasks";
+import { renderKeptAppToolMentions } from "../axi/appToolWords";
 import { sameFilesOf } from "../orchestrator/reviewCarry";
 import { askReceipt } from "../storage/askStore";
 import { currentChange, taskPullRequestsOf } from "../storage/changeProjection";
@@ -125,6 +126,7 @@ export function taskDetailOf(
   const reasoning = reasoningOf(record, timeline);
   const browser = options.browser?.(id);
   const cost = options.cost?.(record);
+  const time = options.time?.(record, timeline);
   const hold = holdOf(record);
   const cards = options.cards.forTask?.(id, cardIdsOf(timeline)) ?? [];
   const cardTitle = (cardId: string) => cards.find((card) => card.id === cardId)?.title;
@@ -220,7 +222,8 @@ export function taskDetailOf(
     // The basis as the record names it, its verdict derived now.
     basis: tasks.graph.basisOf(record),
     skippedPlanBecause: record.shape?.skipped_plan_because ?? null,
-    brief: record.prompt,
+    // A brief kept for its reader's words reads here as tools.
+    brief: renderKeptAppToolMentions(record.prompt, "tools"),
     outcome: readableOutcome(record, timeline),
     modelLabel: record.model ? modelLabel(record.model) : null,
     ...(modelReason ? { modelReason } : {}),
@@ -229,6 +232,7 @@ export function taskDetailOf(
     cards,
     events,
     ...(options.timeline ? { timeline: options.timeline.history(id) } : {}),
+    ...(time ? { time } : {}),
     activityLog: condenseActivity(events, modelLabel, {
       cardTitle,
       concerned,
@@ -257,6 +261,7 @@ export function taskDetailOf(
     }),
     ...(isUnstartedWork(record) ? { dropEffects: tasks.dropEffects(id) } : {}),
     ...(browser ? { browser } : {}),
+    ...(options.browserDisabled?.(id) ? { browserDisabled: true as const } : {}),
   };
 }
 

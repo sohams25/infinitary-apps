@@ -10,11 +10,11 @@ import {
   API_KEY_LABEL,
   CLAUDE_PROVIDER_ID,
   catalogEntry,
-  providerServesRole,
+  catalogServesRole,
   providerSignInNote,
 } from "@shared/providers";
 import type React from "react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { Button, Input } from "../design";
 import { useRestLabel } from "../design/core/restLabel";
 import { useFirstMatePlace } from "../devices/useFirstMatePlace";
@@ -140,7 +140,7 @@ export type ProviderGroups = { firstmate: ProviderView[]; crew: ProviderView[] }
 export function groupProviders(providers: readonly ProviderView[]): ProviderGroups {
   const groups: ProviderGroups = { firstmate: [], crew: [] };
   for (const provider of providers) {
-    const serves = providerServesRole(provider.id, "firstmate");
+    const serves = catalogServesRole(provider.id, "firstmate");
     (serves ? groups.firstmate : groups.crew).push(provider);
   }
   return groups;
@@ -232,18 +232,23 @@ export function ProviderChips({
     // `docs/antigravity-client.md`); a newer work computer names which login
     // each row uses (`claudeLogin` / `antigravityLogin`), and an older one
     // never does, so its rows tell them apart.
+    // A provider kept to one account on its program's own sign-in
+    // (`ProviderView.oneAccount`, Antigravity on agy's sign-in) adds no
+    // second, here or there.
+    const oneTaken = provider.oneAccount === true && account !== undefined;
     const loginTaken =
-      ONE_LOGIN_PROVIDERS.has(provider.id) &&
-      account !== undefined &&
-      place === "there" &&
-      (provider.id === CLAUDE_PROVIDER_ID
-        ? !accounts.some(
-            (row) => row.providerId === CLAUDE_PROVIDER_ID && row.claudeLogin !== undefined,
-          )
-        : !accounts.some(
-            (row) =>
-              row.providerId === ANTIGRAVITY_PROVIDER_ID && row.antigravityLogin !== undefined,
-          ));
+      oneTaken ||
+      (ONE_LOGIN_PROVIDERS.has(provider.id) &&
+        account !== undefined &&
+        place === "there" &&
+        (provider.id === CLAUDE_PROVIDER_ID
+          ? !accounts.some(
+              (row) => row.providerId === CLAUDE_PROVIDER_ID && row.claudeLogin !== undefined,
+            )
+          : !accounts.some(
+              (row) =>
+                row.providerId === ANTIGRAVITY_PROVIDER_ID && row.antigravityLogin !== undefined,
+            )));
     // There, Claude's chip says in place why it is off; its rest label names
     // the account the sign-in holds and how to change it, since signing in to
     // another account in a terminal there is the one way to another Claude
@@ -254,13 +259,17 @@ export function ProviderChips({
       unavailable && provider.id === CLAUDE_PROVIDER_ID && place === "there"
         ? CONNECT_CHIP_NOTES.installClaudeThere
         : (unavailable?.note ?? (claudeTaken ? m.accountsConnectClaudeSignInNote() : undefined));
-    const name = loginTaken
-      ? provider.id === ANTIGRAVITY_PROVIDER_ID
-        ? m.accountsConnectAntigravityLoginThere()
-        : m.accountsConnectClaudeLoginThere()
-      : account
-        ? m.accountsConnectAddAnother({ provider: provider.name })
-        : m.accountsConnectProvider({ provider: provider.name });
+    const name = oneTaken
+      ? m.accountsConnectAntigravityAgySignIn({
+          here: place === "there" && placeName ? placeName : home.this,
+        })
+      : loginTaken
+        ? provider.id === ANTIGRAVITY_PROVIDER_ID
+          ? m.accountsConnectAntigravityLoginThere()
+          : m.accountsConnectClaudeLoginThere()
+        : account
+          ? m.accountsConnectAddAnother({ provider: provider.name })
+          : m.accountsConnectProvider({ provider: provider.name });
     // Why the chip cannot be pressed: what the backend said (F14), or the
     // login Claude already uses; a provider with no way in and no word why
     // says that it cannot be added.
@@ -268,15 +277,20 @@ export function ProviderChips({
       claudeTaken && account && !account.access
         ? m.accountsConnectClaudeSignInRestThere({ account: account.label })
         : undefined;
+    // A provider off for now keeps the computer's own words: there is
+    // nothing to install.
     const reason =
       provider.authTypes.length === 0
-        ? unavailable && provider.id === ANTIGRAVITY_PROVIDER_ID && placeName
-          ? antigravityMissingText(placeName)
+        ? unavailable &&
+          !unavailable.comingSoon &&
+          provider.id === ANTIGRAVITY_PROVIDER_ID &&
+          placeName
+          ? antigravityMissingText(placeName, unavailable.appFound === true)
           : (unavailable?.detail ?? name)
         : loginTaken
           ? (claudeRest ?? name)
           : undefined;
-    return (
+    const chipElement = (
       <ProviderChip
         key={provider.id}
         providerId={provider.id}
@@ -292,6 +306,26 @@ export function ProviderChips({
           <span className="fm-connect-chip-note">{providerSignInNote(provider)}</span>
         )}
       </ProviderChip>
+    );
+    const install = unavailable?.link;
+    if (!install) return chipElement;
+    // Where to install what is missing sits beside the chip, never inside
+    // it: the chip is a button, and a link inside a button is never reached.
+    return (
+      <Fragment key={provider.id}>
+        {chipElement}
+        <a
+          href={install.url}
+          className="fm-connect-chip-link"
+          data-connect-install={provider.id}
+          onClick={(event) => {
+            event.preventDefault();
+            void window.infinitary.app.openExternal(install.url).catch(() => {});
+          }}
+        >
+          {install.label}
+        </a>
+      </Fragment>
     );
   };
   return (

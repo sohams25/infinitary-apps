@@ -8,7 +8,7 @@ import { recordOffersCloseDone } from "@shared/recordCloseDone";
 import { recordProofDemo, recordProofPictures } from "@shared/recordProof";
 import { recordStartOf } from "@shared/recordStart";
 import { browserDriverOf } from "@shared/taskBrowser";
-import { taskFactsOf } from "@shared/taskFacts";
+import { taskFactsOf, taskPriorityWords } from "@shared/taskFacts";
 import type { TaskDetail } from "@shared/tasks";
 import { presentTask } from "@shared/taskWaiting";
 import { taskWaitStatus } from "@shared/taskWaits";
@@ -40,13 +40,15 @@ import { recordOpenSections, recordReadingPlaceId, useCardReadingPlace } from ".
 import type { HtmlCardBody } from "./PrototypeBody";
 import { RecordCost } from "./RecordCost";
 import { RecordAttention, RecordDelivered, RecordGoal, RecordRelations } from "./RecordHead";
+import { RecordModelValue, RecordTierValue } from "./RecordModelMenu";
 import { RecordPaneChrome, RecordPaneFooter } from "./RecordPaneChrome";
 import { RecordTags } from "./RecordTags";
 import { recordPillToneOf } from "./recordFooter";
 import { useStageRole } from "./SurfaceReveal";
 import { TaskFilesView } from "./TaskFilesView";
-import { KeyedText } from "./TaskKey";
+import { KeyedText, RecordTaskKey } from "./TaskKey";
 import { TaskTabStrip } from "./TaskTabStrip";
+import { TaskTimelineView } from "./TaskTimelineView";
 import { taskKeyGesture, useTaskLinks } from "./taskLinks";
 import { taskTabFactsOf } from "./taskTabs";
 
@@ -177,7 +179,7 @@ export function RecordCard({
   view = "info",
 }: {
   taskId: string;
-  /** Which of the record's own tabs is shown: Info, Cards, Files or Activity (INF-2261). */
+  /** Which of the record's own tabs is shown: Info, Timeline, Cards, Files or Activity (INF-2261). */
   view?: RecordView;
   theme: FrameTheme;
   onDrawn: () => void;
@@ -230,10 +232,12 @@ export function RecordCard({
   const recordBody = useRef<HTMLDivElement>(null);
   const factsDrawn = view === "info" && detail !== null;
   const bodyBelow = useBodyOutOfSight(recordBody, factsDrawn && !frameDrawn, taskId);
-  // Files is the window's own list, drawn from the facts alone; the frame stays mounted, unseen.
-  const filesDrawn = view === "files" && detail !== null;
+  // Files and Timeline are the window's own views, drawn from the facts
+  // alone; the frame stays mounted, unseen.
+  const ownView = view === "files" || view === "timeline";
+  const ownDrawn = ownView && detail !== null;
   const loaded =
-    (detail !== null && (frameDrawn || filesDrawn || (factsDrawn && bodyBelow))) || unreadable;
+    (detail !== null && (frameDrawn || ownDrawn || (factsDrawn && bodyBelow))) || unreadable;
   useEffect(() => {
     if (loaded) onDrawn();
   }, [loaded, onDrawn]);
@@ -397,8 +401,10 @@ export function RecordCard({
       chrome={
         <RecordPaneChrome
           reading={facts?.status ?? null}
+          startInFlight={start?.inFlight ?? false}
           pillTone={shown ? recordPillToneOf(shown) : "neutral"}
           taskKey={meta || null}
+          keyLink={shown?.key ? <RecordTaskKey task={shown} /> : undefined}
           title={facts?.title ?? ""}
           pin={
             shown?.key
@@ -448,6 +454,15 @@ export function RecordCard({
               offered: recordOffersCloseDone(shown),
               close: () => window.infinitary.task.closeDone(taskId),
             }}
+            {...(shown.modelSwitch
+              ? {
+                  modelSwitch: {
+                    view: shown.modelSwitch,
+                    keep: () => window.infinitary.task.switchModel(taskId, null),
+                    switchNow: () => window.infinitary.task.switchModel(taskId, "now"),
+                  },
+                }
+              : {})}
           />
         )
       }
@@ -491,11 +506,36 @@ export function RecordCard({
                 onOpenChange={openLink}
                 focusable
                 why
+                {...(facts.model
+                  ? {
+                      modelValue: (
+                        <RecordModelValue
+                          taskId={taskId}
+                          model={facts.model}
+                          tier={facts.tier}
+                          modelSwitch={shown.modelSwitch}
+                          switchable={shown.modelSwitchable === true}
+                        />
+                      ),
+                    }
+                  : {})}
+                {...(facts.tier
+                  ? {
+                      tierValue: (
+                        <RecordTierValue tier={facts.tier} modelSwitch={shown.modelSwitch} />
+                      ),
+                    }
+                  : {})}
                 more={
                   <>
                     {!quiet && deliveryWordsOf(shown) && (
                       <RecordCell label={m.cardRecordDelivery()} data-record-cell="delivery">
                         {deliveryWordsOf(shown)}
+                      </RecordCell>
+                    )}
+                    {taskPriorityWords(shown.priority) && (
+                      <RecordCell label={m.uiTaskFactsPriority()} data-record-cell="priority">
+                        {taskPriorityWords(shown.priority)}
                       </RecordCell>
                     )}
                     {!quiet && shown.runsOn && (
@@ -518,6 +558,7 @@ export function RecordCard({
             onPicture={onPicture}
           />
         )}
+        {view === "timeline" && shown?.time && <TaskTimelineView time={shown.time} />}
         {/* The body frame reaches past the card's edges by the room its rows'
             hover tint takes, and pads it back (record.html), so the rows'
             labels start on the card's one left edge with Now and Progress
@@ -525,14 +566,14 @@ export function RecordCard({
         <div
           ref={recordBody}
           data-record-body=""
-          // Unseen on Files, the frame takes no focus, Tab stop or word cursor.
-          inert={view === "files"}
-          aria-hidden={view === "files" || undefined}
+          // Unseen on Files and Timeline, the frame takes no focus, Tab stop or word cursor.
+          inert={ownView}
+          aria-hidden={ownView || undefined}
           style={{
             margin: `0 -${RECORD_ROW_BLEED_PX}px`,
-            // On Files the frame keeps its place in the record, unseen, so Info,
+            // On Files and Timeline the frame keeps its place in the record, unseen, so Info,
             // Cards and Activity come back without drawing it again.
-            ...(view === "files" ? { height: 0, overflow: "hidden" } : {}),
+            ...(ownView ? { height: 0, overflow: "hidden" } : {}),
           }}
         >
           <FrameMount
@@ -582,15 +623,15 @@ export function RecordCard({
               },
               taskKeys: links.keys,
               litKey: links.lit,
-              onTask: (gesture, key, box, frame) => {
+              onTask: (point, frame) => {
                 const run = () =>
-                  taskKeyGesture(gesture, key, box, {
+                  taskKeyGesture(point, {
                     frame: frame ?? null,
                     links,
                     admitted: true,
                   });
                 // Opening a task takes the stage: only the captain's own click or Enter.
-                if (gesture === "open") whenFrameHoldsFocus(() => frame ?? null, run);
+                if (point.gesture === "open") whenFrameHoldsFocus(() => frame ?? null, run);
                 else run();
               },
             }}

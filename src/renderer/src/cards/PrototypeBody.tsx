@@ -10,7 +10,12 @@ import {
   viewablePictures,
 } from "@shared/cardPictures";
 import type { CardWidth } from "@shared/cards";
-import { isPlayableBody, REVISION_TARGETS_MAX, splitSettleFacts } from "@shared/cards";
+import {
+  isPlayableBody,
+  isPreviewBody,
+  REVISION_TARGETS_MAX,
+  splitSettleFacts,
+} from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
 import { wordSaidBody } from "@shared/i18n/said";
 import type {
@@ -144,6 +149,8 @@ type BodyProps = {
   sql?: readonly string[];
   /** The size the card is shown at: the document's `data-width`. */
   width?: CardWidth;
+  /** The card is maximized: the document's `data-inf-maximized` (docs/renderer.md, "Maximized cards"). */
+  maximized?: boolean;
   /**
    * Where each part new since the captain last saw the card starts in
    * `body` (`Card.changes.marks`): each gets a change bar.
@@ -185,6 +192,14 @@ type BodyProps = {
    * new document gets back by name, and every reading the bridge posts.
    */
   form?: FrameMountSpec["form"];
+  /**
+   * The send key pressed on one of the body's questions, as the person's own
+   * press (docs/keyboard.md, "Moving between a card's questions"); absent,
+   * the key sends nothing from this body.
+   */
+  onQuestionSend?: () => void;
+  /** Whether focus rests on one of the body's questions, for Chat's key hint. */
+  onAsking?: (asking: boolean) => void;
   /**
    * Filled with the frame's fresh reading of its form, for the footer click
    * that sends it; undefined when the frame cannot give one.
@@ -597,6 +612,9 @@ function cardFrameSpec(
     // Only the data files this body names, as the host kept them.
     data: new Set(cardDataNames(props.body)),
     ...(props.width ? { width: props.width } : {}),
+    ...(props.maximized
+      ? { maximized: isPreviewBody(props.body) ? ("preview" as const) : ("reading" as const) }
+      : {}),
     ...(props.frameInset ? { inset: props.frameInset } : {}),
     // The action's own outcome goes back to the frame; a body the captain
     // cannot act on is refused, never silently taken.
@@ -729,6 +747,14 @@ function cardFrameSpec(
         }
       : {}),
     ...(props.form ? { form: props.form } : {}),
+    ...(props.onQuestionSend
+      ? {
+          onQuestionSend: () => {
+            if (admitted()) props.onQuestionSend?.();
+          },
+        }
+      : {}),
+    ...(props.onAsking ? { onAsking: (asking) => props.onAsking?.(asking === true) } : {}),
     // The body's own Enter or Shift+Enter on a question moved its focus: the
     // card brings that question into view, or past the last one goes on
     // to the card's buttons.
@@ -740,17 +766,17 @@ function cardFrameSpec(
       ? {
           taskKeys: props.links.keys,
           litKey: props.links.lit,
-          onTask: (gesture, key, box) => {
+          onTask: (point) => {
             const links = props.links;
             if (!links) return;
             const run = () =>
-              taskKeyGesture(gesture, key, box, {
+              taskKeyGesture(point, {
                 frame: frameRef.current,
                 links,
                 admitted: admitted(),
               });
             // Opening a task takes the stage: only the captain's own click or Enter.
-            if (gesture === "open") fromCaptain(run);
+            if (point.gesture === "open") fromCaptain(run);
             else run();
           },
         }

@@ -1,36 +1,46 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
-  copyFileSync,
+  closeSync,
+  constants,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   rmSync,
-  statSync,
-  writeFileSync,
+  writeSync,
 } from "node:fs";
-import { open } from "node:fs/promises";
+import { copyFile, open, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import type { DeviceGrant, SteppedDown } from "@shared/devices";
+import { KEEP_BOTH, type MoveLeave } from "@shared/firstMateRoles";
 import {
+  FILES_PER_ORDER,
   HOME_ABANDON_ORDER,
   HOME_ARRIVE_ORDER,
+  HOME_HOLDS_ORDER,
   HOME_LOCK_ORDER,
   HOME_MOVE_CHANGE,
-  HOME_MOVE_MANIFEST,
+  HOME_MOVE_MANIFEST_LINES,
+  HOME_MOVE_ORDERS_IN_FLIGHT,
+  HOME_PACK_ORDER,
+  HOME_REACH_ORDER,
   HOME_READY_ORDER,
-  HOME_RECEIVE_ORDER,
+  type HomeDialAsk,
   type HomeMoved,
   type HomeMoveFacts,
   type HomeMoveGap,
-  type HomeMoveManifest,
+  type HomeMoveManifestHead,
   type HomeMoveProgress,
   type HomeMoveReady,
+  type HomeReachAnswer,
   homeMoveFactsSchema,
   homeMoveOrders,
+  homeMoveText,
+  homeReachAnswerSchema,
   type MovedProject,
   type RecordFile,
 } from "@shared/homeMove";
-import { PLACED_COPY_CHUNK_BYTES } from "@shared/work";
 import Database from "better-sqlite3";
 import { z } from "zod";
 import { DeviceOutOfReachError } from "../connection/connection";
@@ -38,14 +48,18 @@ import { writePrivate } from "../devices/identity";
 import { DATABASES } from "../folderMove/rewrite";
 import { isHalfKey, isLockKey } from "../standby/sealedSecrets";
 import { git } from "../workspace/git";
+import { type DialFound, devicesDialAt, devicesLines } from "./devicesReach";
+import { packedSize, readRemotes } from "./outgoingProjectReads";
+import { Inflight, type ListedFile, MoveList, PACK_BYTES, packBytes, sha256Of } from "./packs";
 import {
-  COPY_ONLY_ROOTS,
-  hashFile,
-  listRecordInTurns,
-  type RecordEntry,
-  toRecordPath,
-  walkRecordInTurns,
-} from "./record";
+  answeredFirst,
+  dialReach,
+  mayBeHeldHere,
+  REACH_DIAL_MS,
+  type ReachDial,
+  type ReachResult,
+} from "./reach";
+import { COPY_ONLY_ROOTS, hashFile, toRecordPath, walkRecordInTurns } from "./record";
 import { type FreeBytes, freeAt, type MoveSize, spaceShort } from "./space";
 import { HOME_MOVE_WORDS } from "./words";
 
@@ -103,6 +117,8 @@ const pendingMoveSchema = z.object({
   homeNumber: z.number().int().min(2),
   manifestSha256: z.string(),
   movedHome: z.object({ deviceId: z.string(), key: z.string(), cert: z.string() }),
+  /** The destination's addresses that answered its reach check before the stop, which go first. */
+  reached: z.array(z.string()).optional(),
 });
 type PendingMove = z.infer<typeof pendingMoveSchema>;
 
@@ -142,12 +158,42 @@ export type OutgoingHost = {
   claudeDir: string | null;
   appVersion: string | null;
   ownName: () => Promise<string>;
-  /** A computer on the list that runs work, by id: its name, or undefined when none. */
-  computer: (deviceId: string) => { name: string; runsWork: boolean } | undefined;
+  /**
+   * A computer on the list that runs work, by id, or undefined when none: its
+   * name in English for the lines still typed in English, and `shown`, in the
+   * language the core speaks, for the translated ones.
+   */
+  computer: (deviceId: string) => { name: string; shown: string; runsWork: boolean } | undefined;
   ask: (deviceId: string, channel: string, args: unknown) => Promise<unknown>;
   /** The computer is connected and its version lists the move's contract change. */
   speaksMove: (deviceId: string) => boolean;
+  speaksAddedAddress?: (deviceId: string) => boolean;
+  /**
+   * Its version lists `home-move-resume`: it answers what an earlier
+   * unfinished move left there, and drops that once a move is cancelled.
+   */
+  speaksResume?: (deviceId: string) => boolean;
   inReach: (deviceId: string) => boolean;
+  /** The pin of the key this home keeps for that computer, which its reach answer must show; undefined when none. */
+  pinOf: (deviceId: string) => string | undefined;
+  /** Dials an address pinned to a key (`probeHome`), for the reach check before Move now and before the stop. */
+  dial: ReachDial;
+  /**
+   * The same pinned dial through this computer's built-in Tailscale while it
+   * runs (`pinnedReachThrough`), null while it is off; absent where it has none.
+   */
+  dialTailscale?: () => ReachDial | null;
+  /**
+   * Asks your other devices to dial the destination's addresses pinned to
+   * its key (`devicesReach`), for the Ready list; absent where none can be asked.
+   */
+  devicesReach?: (to: string, ask: HomeDialAsk) => Promise<DialFound[]>;
+  /**
+   * Whether macOS keeps this app off the local network (`localNetworkRefused`
+   * in `../devices/nearby.ts`); absent on a computer that cannot tell.
+   */
+  remoteAccessSignal?: () => AbortSignal;
+  localNetworkRefused?: (signal?: AbortSignal) => Promise<boolean>;
   homeNumber: () => number;
   /** Takes a higher home number, which every device follows and every lower home is refused by. */
   raiseHomeNumber: (homeNumber: number) => void;
@@ -161,8 +207,15 @@ export type OutgoingHost = {
     destinationId: string,
   ) => { deviceId: string; key: string; cert: string };
   removeMovedHome: (deviceId: string) => void;
+  /**
+   * What the window `addMovedHome` added keeps on once the first mate runs
+   * at the destination (`MoveLeave`, `src/shared/firstMateRoles.ts`): named
+   * to keep a copy when `run`, and its Can control off when not `control`.
+   * Written at the stop, before the record's last files cross.
+   */
+  leaveBehind?: (deviceId: string, leave: MoveLeave) => void;
   /** The started tasks on this computer, each read against moving to `to`. */
-  localTasks: (to: string) => Promise<LocalTask[]>;
+  localTasks: (to: string, signal?: AbortSignal) => Promise<LocalTask[]>;
   moveTask: (taskId: string, to: string) => Promise<{ ok: boolean; text: string }>;
   cancelTask: (taskId: string) => void;
   /** The project folders the first mate keeps, but the personal workspace, which is in the record. */
@@ -202,7 +255,8 @@ export type OutgoingHost = {
       lock: { device: string; key: string; pq?: string },
       name: string,
     ) => Promise<"confirmed" | "refused" | "unavailable">;
-    seal: (move: string, self: { label: string; paired: string }) => Promise<boolean>;
+    /** `self` absent: this computer is not named among the approving devices. */
+    seal: (move: string, self?: { label: string; paired: string }) => Promise<boolean>;
     drop: (move: string, deviceId: string) => void;
   };
   /**
@@ -249,8 +303,11 @@ export type HomeHandOver = {
 type Crossed = { size: number; sha256: string };
 
 type Running = {
+  remoteSignal?: AbortSignal;
   move: string;
   to: string;
+  /** What this computer keeps on once the first mate runs at `to`. */
+  leave: MoveLeave;
   name: string;
   cancelled: boolean;
   frozen: boolean;
@@ -264,6 +321,20 @@ type Running = {
   asking?: boolean;
   /** The last step offered Start my first mate here again. */
   offered?: boolean;
+  /**
+   * The destination keeps what an earlier unfinished move left there: the
+   * copy asks it what it holds before sending each file (`inf:home:holds`).
+   */
+  reuse?: boolean;
+  /** It speaks `home-move-resume`: a move that fails before the stop leaves what arrived for the next one. */
+  resumes?: boolean;
+  /** The destination's addresses that answered the reach check before the stop, in its own order. */
+  reached?: string[];
+  givenAddress?: string;
+  /** The destination went out of reach before the stop: the copy waits for it to be back. */
+  away?: Promise<void>;
+  /** Where the copy stood at its last step, which the step that waits for the destination repeats. */
+  counted?: { done: number; total: number };
   /**
    * Secrets kept here: `stay` when they do not go along, which the first and
    * last steps say, since the Ready list the captain read may have said they
@@ -280,7 +351,27 @@ type SecretsRoute = "stay" | "copy" | "move";
 /** Why the Secrets stay, said on the Ready list's Secrets line. */
 type StayReason = "older" | "no-lock" | "closed" | "no-confirm";
 
-const PIECE = PLACED_COPY_CHUNK_BYTES;
+const PIECE = PACK_BYTES;
+
+/** How many small files are read at once ahead of their pack: each read waits on the disk, not the processor. */
+const READ_AHEAD = 32;
+
+/** The old home's list of the record for a move, in the move's own folder (`MoveList`). */
+const LIST_FILE = "list.db";
+
+function checkedAddress(
+  reach: ReachResult,
+  given: string,
+): NonNullable<HomeMoveReady["addressCheck"]> {
+  if (reach.answered.includes(given)) return "reached";
+  return reach.tried.some(({ address, why }) => address === given && why.kind === "other-key")
+    ? "other-key"
+    : "no-answer";
+}
+
+function withoutGivenTried(reach: ReachResult, given?: string): ReachResult {
+  return { ...reach, tried: reach.tried.filter(({ address }) => address !== given) };
+}
 
 /**
  * The old home's side of moving the first mate (docs/devices.md, "Moving the
@@ -303,29 +394,54 @@ export class OutgoingHomeMove {
     return this.running !== null;
   }
 
-  /** The Ready list for `deviceId`: each gap the captain should know before moving there. */
-  async ready(deviceId: string): Promise<HomeMoveReady> {
-    return (await this.check(deviceId)).ready;
+  /**
+   * The Ready list for `deviceId`: each gap the captain should know before
+   * moving there. `devices` asks your other devices to check that computer
+   * too, which only the move's own Ready list shows (`inf:home-move:ready`).
+   */
+  async ready(
+    deviceId: string,
+    leave: MoveLeave = KEEP_BOTH,
+    address?: string,
+    options: { devices?: boolean } = {},
+  ): Promise<HomeMoveReady> {
+    return (await this.check(deviceId, leave, address, options)).ready;
   }
 
+  /**
+   * `devices` asks your other devices to check that computer too; Move now's
+   * own read leaves them out, since nothing they find blocks the move.
+   */
   private async check(
     deviceId: string,
-  ): Promise<{ ready: HomeMoveReady; secrets: SecretsRoute; stay?: StayReason }> {
-    const ready = await this.readyList(deviceId);
+    leave: MoveLeave,
+    address?: string,
+    options: { devices?: boolean } = {},
+  ): Promise<{ ready: HomeMoveReady; secrets: SecretsRoute; stay?: StayReason; left: number }> {
+    const signal = this.host.remoteAccessSignal?.();
+    signal?.throwIfAborted();
+    const { left, ...ready } = await this.readyList(deviceId, leave, address, options, signal);
+    signal?.throwIfAborted();
     return {
       ready: { ...ready, gaps: ready.gaps.slice(0, 64) },
       secrets: ready.secrets,
       ...(ready.stay ? { stay: ready.stay } : {}),
+      left: left ?? 0,
     };
   }
 
   private async readyList(
     deviceId: string,
-  ): Promise<HomeMoveReady & { secrets: SecretsRoute; stay?: StayReason }> {
+    leave: MoveLeave,
+    address: string | undefined,
+    options: { devices?: boolean },
+    signal?: AbortSignal,
+  ): Promise<HomeMoveReady & { secrets: SecretsRoute; stay?: StayReason; left?: number }> {
     let secrets: SecretsRoute = "stay";
     let stay: StayReason | undefined;
     const computer = this.host.computer(deviceId);
     const name = computer?.name ?? deviceId;
+    const shown = computer?.shown ?? deviceId;
     const gaps: HomeMoveGap[] = [];
     const words = HOME_MOVE_WORDS;
     if (!computer?.runsWork) {
@@ -337,6 +453,7 @@ export class OutgoingHomeMove {
       return { deviceId, name, gaps, secrets };
     }
     let facts: HomeMoveFacts;
+    signal?.throwIfAborted();
     try {
       facts = homeMoveFactsSchema.parse(await this.host.ask(deviceId, HOME_READY_ORDER, []));
     } catch {
@@ -354,8 +471,37 @@ export class OutgoingHomeMove {
       gaps.push({ id: "first-mate-there", level: "blocks", text: words.firstMateThere(name) });
     if (!facts.background)
       gaps.push({ id: "background", level: "blocks", text: words.noBackground(name) });
+    const canGiveAddress = this.host.speaksAddedAddress?.(deviceId) === true;
+    const given = canGiveAddress ? address : undefined;
+    let addressCheck: HomeMoveReady["addressCheck"];
     if (facts.addresses.length === 0)
       gaps.push({ id: "addresses", level: "blocks", text: words.noAddresses(name) });
+    let reached: string | undefined;
+    let devices: DialFound[] | undefined;
+    if (facts.addresses.length) {
+      // Only an address that answers with that computer's own key keeps the devices with the first mate after the move.
+      let reach: ReachResult;
+      try {
+        ({ reach, devices } = await this.reach(
+          deviceId,
+          (channel, args) => this.host.ask(deviceId, channel, args),
+          given,
+          { devices: options.devices },
+          signal,
+        ));
+        if (given) addressCheck = checkedAddress(reach, given);
+      } catch {
+        gaps.push({ id: "out-of-reach", level: "blocks", text: words.outOfReach(name) });
+        return { deviceId, name, gaps, secrets };
+      }
+      [reached] = reach.answered;
+      if (!reach.answered.length)
+        gaps.push({
+          id: "reach",
+          level: "blocks",
+          ...words.reachNone(shown, withoutGivenTried(reach, given)),
+        });
+    }
     const size = await this.moveSize();
     const short = spaceShort(size, facts);
     const offer = (freeBytes: number, needBytes: number) =>
@@ -366,7 +512,7 @@ export class OutgoingHomeMove {
       gaps.push({
         id: "space",
         level: "blocks",
-        text: words.space(name, short.free, short.needs),
+        text: words.space(shown, short.free, short.needs),
         ...offer(short.free, short.needs),
       });
     // This computer stages each project's bundle and each database's copy before they cross.
@@ -379,10 +525,11 @@ export class OutgoingHomeMove {
         text: words.spaceHere(await this.host.ownName(), free, needsHere),
         ...offer(free, needsHere),
       });
-    const tasks = await this.host.localTasks(deviceId);
+    signal?.throwIfAborted();
+    const tasks = await this.host.localTasks(deviceId, signal);
     // A computer that stopped answering is its own line, once, never a reason a task cannot move.
     if (tasks.some((task) => !task.movable && task.unanswered))
-      gaps.push({ id: "stopped-answering", level: "blocks", text: words.stoppedAnswering(name) });
+      gaps.push({ id: "stopped-answering", level: "blocks", text: words.stoppedAnswering(shown) });
     for (const task of tasks)
       if (!task.movable && !task.unanswered)
         gaps.push({
@@ -390,6 +537,11 @@ export class OutgoingHomeMove {
           level: "blocks",
           text: words.taskStays(task.refusal ?? task.id),
         });
+    // Where the devices go first is the first note, after every line that blocks.
+    if (reached && addressCheck !== "reached")
+      gaps.push({ id: "reached", level: "notes", text: words.reached(shown, reached) });
+    // What your other devices found follows and never blocks: the captain's answer was to warn.
+    if (devices) gaps.push(...devicesLines(shown, devices));
     const moving = tasks.filter((task) => task.movable);
     if (moving.length)
       gaps.push({ id: "tasks", level: "notes", text: words.tasksMoveFirst(moving.length, name) });
@@ -403,12 +555,14 @@ export class OutgoingHomeMove {
     if (signIns.length)
       gaps.push({ id: "sign-ins", level: "notes", text: words.signInAgain(name, signIns) });
     for (const computer of this.host.sshComputers())
-      if (computer.id !== deviceId)
-        gaps.push({
-          id: `ssh-${computer.id}`.slice(0, 64),
-          level: "notes",
-          text: words.overSsh(computer.name, name),
-        });
+      gaps.push({
+        id: `ssh-${computer.id}`.slice(0, 64),
+        level: "notes",
+        text:
+          computer.id === deviceId
+            ? words.destinationSsh(shown)
+            : words.overSsh(computer.name, name),
+      });
     if (this.host.secretsKept()) {
       const moving = this.host.moveSecrets;
       if (this.host.secretsGoTo?.(deviceId)) secrets = "copy";
@@ -429,12 +583,12 @@ export class OutgoingHomeMove {
             ? words.secretsGo(name)
             : secrets === "move"
               ? words.secretsMove(
-                  name,
+                  shown,
                   facts.secrets?.own === true,
-                  this.host.moveSecrets?.approvers ?? "devices",
+                  leave.control ? (this.host.moveSecrets?.approvers ?? "devices") : "devices",
                 )
               : stay
-                ? words.secretsStay(name, stay)
+                ? words.secretsStay(shown, stay)
                 : words.secrets(name),
       });
     }
@@ -461,7 +615,71 @@ export class OutgoingHomeMove {
       });
     if (this.host.dictationOn())
       gaps.push({ id: "dictation", level: "notes", text: words.dictation(name) });
-    return { deviceId, name, gaps, secrets, ...(stay ? { stay } : {}) };
+    return {
+      deviceId,
+      name,
+      gaps,
+      secrets,
+      ...(stay ? { stay } : {}),
+      left: facts.leftBytes ?? 0,
+      ...(canGiveAddress ? { canGiveAddress: true } : {}),
+      ...(addressCheck ? { addressCheck } : {}),
+    };
+  }
+
+  /**
+   * The destination's reach check (`home-move-reach`): it listens at each
+   * address it would offer, and every one is dialed at once, pinned to the
+   * key this home keeps for it.
+   */
+  private async reach(
+    deviceId: string,
+    ask: (channel: string, args: unknown) => Promise<unknown>,
+    given?: string,
+    options: { devices?: boolean } = {},
+    signal?: AbortSignal,
+  ): Promise<{ reach: ReachResult; devices?: DialFound[] }> {
+    signal?.throwIfAborted();
+    const answer = homeReachAnswerSchema.parse(await ask(HOME_REACH_ORDER, []));
+    signal?.throwIfAborted();
+    const pin = this.host.pinOf(deviceId);
+    // Your devices dial only while that computer listens, so beside this dial.
+    const listening = devicesDialAt(answer, given);
+    const askDevices = options.devices ? this.host.devicesReach : undefined;
+    const [reach, devices] = await Promise.all([
+      this.dialHere(answer, pin, given, signal),
+      askDevices && pin !== undefined && listening.length
+        ? askDevices(deviceId, { addresses: listening, pin }).catch(() => undefined)
+        : undefined,
+    ]);
+    return { reach, ...(devices ? { devices } : {}) };
+  }
+
+  private async dialHere(
+    answer: HomeReachAnswer,
+    pin: string | undefined,
+    given: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<ReachResult> {
+    const reach = await dialReach(
+      given
+        ? {
+            ...answer,
+            addresses: [
+              { address: given },
+              ...answer.addresses.filter(({ address }) => address !== given),
+            ],
+          }
+        : answer,
+      pin,
+      this.host.dial,
+      REACH_DIAL_MS,
+      this.host.dialTailscale?.(),
+      signal,
+    );
+    const refused = this.host.localNetworkRefused;
+    if (!refused || !mayBeHeldHere(reach) || !(await refused(signal))) return reach;
+    return { ...reach, localNetworkRefused: true };
   }
 
   /**
@@ -475,14 +693,16 @@ export class OutgoingHomeMove {
   ): Promise<{ ok: boolean; text: string }> {
     const words = HOME_MOVE_WORDS;
     const ready = await this.ready(deviceId);
-    const label = line === "space" ? ready.name : await this.host.ownName();
+    const own = line === "space" ? undefined : await this.host.ownName();
+    const label = own ?? ready.name;
+    const shown = own ?? this.shownOf(deviceId, ready.name);
     const gap = ready.gaps.find((each) => each.id === line);
     if (!gap) {
       // A list that could not read the computer says nothing of its room.
       const unread = ready.gaps.find(
         (each) => each.id === "out-of-reach" || each.id === "not-work",
       );
-      return unread ? { ok: false, text: unread.text } : { ok: true, text: words.lookRoom(label) };
+      return unread ? { ok: false, text: unread.text } : { ok: true, text: words.lookRoom(shown) };
     }
     if (!gap.offer || !gap.space || !this.host.askLook) return { ok: false, text: words.lookOff() };
     this.host.askLook({
@@ -492,7 +712,7 @@ export class OutgoingHomeMove {
       freeBytes: gap.space.freeBytes,
       needBytes: gap.space.needBytes,
     });
-    return { ok: true, text: words.lookStarted(label) };
+    return { ok: true, text: words.lookStarted(shown) };
   }
 
   /**
@@ -500,41 +720,75 @@ export class OutgoingHomeMove {
    * Ready list blocks it, and answers at once; the move says where it stands
    * in progress pushes, the first before this answers.
    */
-  async start(deviceId: string): Promise<{ ok: boolean; text: string }> {
+  async start(
+    deviceId: string,
+    leave: MoveLeave = KEEP_BOTH,
+    address?: string,
+  ): Promise<{ ok: boolean; text: string }> {
     if (this.running || this.starting) return { ok: false, text: HOME_MOVE_WORDS.alreadyMoving };
+    const signal = this.host.remoteAccessSignal?.();
+    signal?.throwIfAborted();
     this.starting = true;
     const move = randomUUID();
     let ready: HomeMoveReady;
     let secrets: Running["secrets"];
+    let left = 0;
     try {
-      const checked = await this.check(deviceId);
+      const checked = await this.check(deviceId, leave, address);
       ready = checked.ready;
+      left = checked.left;
+      if (address && ready.addressCheck !== "reached")
+        return {
+          ok: false,
+          text: HOME_MOVE_WORDS.givenAddressFailed(
+            this.shownOf(deviceId, ready.name),
+            address,
+            ready.addressCheck,
+          ),
+        };
       const blocking = ready.gaps.find((gap) => gap.level === "blocks");
       if (blocking) return { ok: false, text: blocking.text };
       // Kept here and not going: the move's first and last steps say so, as
       // the Ready list the captain read may have said they go.
       if (checked.stay) secrets = "stay";
       if (checked.secrets === "move") {
-        const answer = await this.confirmSecrets(move, deviceId, ready.name);
+        signal?.throwIfAborted();
+        const answer = await this.confirmSecrets(
+          move,
+          deviceId,
+          this.shownOf(deviceId, ready.name),
+        );
         if (answer === "refused") return { ok: false, text: HOME_MOVE_WORDS.secretsRefused };
         secrets = answer === "confirmed" ? { sealed: false } : "stay";
       }
     } finally {
       this.starting = false;
     }
+    signal?.throwIfAborted();
+    const resumes = this.host.speaksResume?.(deviceId) === true;
     const running: Running = {
+      remoteSignal: signal,
       move,
       to: deviceId,
+      leave,
       name: ready.name,
       cancelled: false,
       frozen: false,
+      ...(resumes ? { resumes } : {}),
+      ...(address ? { givenAddress: address } : {}),
+      ...(resumes && left > 0 ? { reuse: true } : {}),
       ...(secrets ? { secrets } : {}),
     };
     this.running = running;
     void this.run(running).finally(() => {
       if (this.running === running) this.running = null;
     });
-    return { ok: true, text: startedWords(running) };
+    return { ok: true, text: startedWords(running, this.shownOf(running.to, running.name)) };
+  }
+
+  /** The destination's name for a translated line, in the language the core speaks now. */
+  private shownOf(deviceId: string, name: string): string {
+    return this.host.computer(deviceId)?.shown ?? name;
   }
 
   /**
@@ -620,11 +874,14 @@ export class OutgoingHomeMove {
     total?: number,
     startHere?: true,
   ) {
+    if (stage === "copying" && done !== undefined && total !== undefined)
+      running.counted = { done, total };
     this.host.emit({
       deviceId: running.to,
       name: running.name,
       stage,
-      text,
+      // A refusal's reason or every address tried can run past what a window reads; its preload drops a longer one.
+      text: homeMoveText(text),
       ...(startHere ? { startHere } : {}),
       ...(done !== undefined ? { done } : {}),
       ...(total !== undefined ? { total } : {}),
@@ -635,18 +892,49 @@ export class OutgoingHomeMove {
     const words = HOME_MOVE_WORDS;
     let movedHome: { deviceId: string; key: string; cert: string } | null = null;
     let pending: PendingMove;
+    let list: MoveList | null = null;
     try {
       // The move's first step, said before `start` answers, since nothing
       // here awaits before it: started tasks, the projects' bundles and the
       // record's first file can take minutes to cross before a later step
       // says where the move stands, and with no step the Ready list would
       // offer Move now again meanwhile.
-      this.say(running, "copying", startedWords(running));
+      this.say(running, "copying", startedWords(running, this.shownOf(running.to, running.name)));
       await this.moveTasks(running);
-      const sent = new Map<string, { size: number; mtimeMs: number; crossed: Crossed }>();
       const projects = await this.sendProjects(running);
-      await this.sendRecord(running, sent, false);
+      list = new MoveList(join(this.host.stagingDir, running.move, LIST_FILE));
+      await this.sendRecord(running, list, false);
+      // The destination answers now, or the move waits for it before it stops
+      // anything; a pause can last days, so the Ready list's lines that keep
+      // two computers from both running the first mate are read again here.
+      const facts = homeMoveFactsSchema.parse(await this.ask(running, HOME_READY_ORDER, []));
+      if (facts.firstMateRunning) throw new Error(words.firstMateThere(running.name));
+      if (facts.appVersion !== this.host.appVersion)
+        throw new Error(words.version(running.name, facts.appVersion, this.host.appVersion));
+      // So is the reach check: an address may have gone while the copy crossed.
+      const { reach } = await this.reach(
+        running.to,
+        (channel, args) => this.ask(running, channel, args),
+        running.givenAddress,
+        {},
+        running.remoteSignal,
+      );
+      if (running.givenAddress) {
+        const outcome = checkedAddress(reach, running.givenAddress);
+        if (outcome !== "reached")
+          throw new Error(
+            words.givenAddressFailed(
+              this.shownOf(running.to, running.name),
+              running.givenAddress,
+              outcome,
+            ),
+          );
+      }
+      if (!reach.answered.length)
+        throw new Error(words.reachNoneSaid(this.shownOf(running.to, running.name), reach));
+      running.reached = reach.answered;
       if (running.cancelled) throw new Cancelled();
+      running.remoteSignal?.throwIfAborted();
       // The stop: nothing the first mate does changes the record from here.
       running.frozen = true;
       this.say(running, "stopping", words.stopping);
@@ -654,30 +942,34 @@ export class OutgoingHomeMove {
       await this.host.quiesce();
       const ownName = await this.host.ownName();
       movedHome = this.host.addMovedHome(ownName, running.to);
+      this.host.leaveBehind?.(movedHome.deviceId, running.leave);
       if (typeof running.secrets === "object")
         running.secrets.sealed = await (
-          this.host.moveSecrets?.seal(running.move, {
-            label: ownName.slice(0, 160),
-            paired: movedHome.deviceId,
-          }) ?? Promise.resolve(false)
+          this.host.moveSecrets?.seal(
+            running.move,
+            // A computer left without Can control answers no approval (`MoveLeave`).
+            running.leave.control
+              ? { label: ownName.slice(0, 160), paired: movedHome.deviceId }
+              : undefined,
+          ) ?? Promise.resolve(false)
         ).catch(() => false);
-      const files = await this.sendRecord(running, sent, true);
-      const manifest: HomeMoveManifest = {
+      await this.sendRecord(running, list, true);
+      const head: HomeMoveManifestHead = {
         version: 1,
-        files,
         projects,
         from: { userData: this.host.userData, homeDir: this.host.homeDir },
         name: (await this.host.ownName()).slice(0, 160),
+        ...(running.givenAddress
+          ? { checkedAddress: { at: running.givenAddress, by: movedHome.deviceId } }
+          : {}),
         signIns: {
           providers: this.host.providers().slice(0, 64),
           forges: this.host.forges().slice(0, 64),
         },
       };
-      const manifestSha256 = await this.sendBytes(
-        running,
-        HOME_MOVE_MANIFEST,
-        Buffer.from(`${JSON.stringify(manifest)}\n`),
-      );
+      const manifestSha256 = await this.sendManifest(running, head, list);
+      list.close();
+      list = null;
       // From here the destination may put the first mate in place: the mark
       // keeps this home stopped across a quit, a crash or a restart until the
       // destination answers (docs/devices.md, "The stop").
@@ -689,11 +981,21 @@ export class OutgoingHomeMove {
         homeNumber: this.host.homeNumber() + 1,
         manifestSha256,
         movedHome,
+        reached: running.reached,
       };
       writePendingMove(this.host.stagingDir, pending);
     } catch (caught) {
       const cancelled = caught instanceof Cancelled;
-      void this.host.ask(running.to, HOME_ABANDON_ORDER, [{ move: running.move }]).catch(() => {});
+      list?.close();
+      // A move that failed before the stop leaves what arrived for the next
+      // one to take, where the destination keeps it; a Cancel drops it, and
+      // what earlier unfinished moves left there with it.
+      if (!running.remoteSignal?.aborted && (cancelled || running.frozen || !running.resumes))
+        void this.host
+          .ask(running.to, HOME_ABANDON_ORDER, [
+            { move: running.move, ...(cancelled && running.resumes ? { cancelled } : {}) },
+          ])
+          .catch(() => {});
       if (movedHome) this.host.removeMovedHome(movedHome.deviceId);
       rmSync(join(this.host.stagingDir, running.move), { recursive: true, force: true });
       // A cancel before the stop ends the pass too, which nothing sealed with yet.
@@ -727,6 +1029,8 @@ export class OutgoingHomeMove {
       move: pending.move,
       to: pending.to,
       name: pending.name,
+      // The record it sent already says what this computer keeps (`leaveBehind` runs before the mark is written).
+      leave: KEEP_BOTH,
       cancelled: false,
       frozen: true,
     };
@@ -798,11 +1102,13 @@ export class OutgoingHomeMove {
     // The first mate runs on the destination now: nothing here starts it
     // again, and the mark stays until this computer starts again as a Mac of it.
     rmSync(join(this.host.stagingDir, running.move), { recursive: true, force: true });
-    const [at, ...also] = arrived.addresses as [string, ...string[]];
+    // The addresses that answered before the stop go first, so every device dials one that answered.
+    const addresses = answeredFirst(arrived.addresses, pending.reached ?? []);
+    const [at, ...also] = addresses as [string, ...string[]];
     try {
       await this.host.tellMoved({
         homeNumber: pending.homeNumber,
-        addresses: arrived.addresses,
+        addresses,
         to: running.to,
         name: running.name,
       });
@@ -815,8 +1121,8 @@ export class OutgoingHomeMove {
       running.secrets === undefined
         ? words.moved(running.name)
         : running.secrets !== "stay" && running.secrets.sealed
-          ? words.movedSecretsWent(running.name)
-          : words.movedSecretsStayed(running.name),
+          ? words.movedSecretsWent(this.shownOf(running.to, running.name))
+          : words.movedSecretsStayed(this.shownOf(running.to, running.name)),
     );
     this.host.onMoved({
       move: running.move,
@@ -887,9 +1193,10 @@ export class OutgoingHomeMove {
     const words = HOME_MOVE_WORDS;
     const asked = new Set<string>();
     for (;;) {
-      const local = await this.host.localTasks(running.to);
+      running.remoteSignal?.throwIfAborted();
+      const local = await this.host.localTasks(running.to, running.remoteSignal);
       if (local.some((task) => !task.movable && task.unanswered && !asked.has(task.id)))
-        throw new Error(words.stoppedAnswering(running.name));
+        throw new Error(words.stoppedAnswering(this.shownOf(running.to, running.name)));
       const stays = local.find((task) => !task.movable && !asked.has(task.id));
       if (stays) throw new Error(words.taskStays(stays.refusal ?? stays.id));
       // A task asked to move that stays here, its move waiting on a problem or gone, stops the move.
@@ -907,6 +1214,7 @@ export class OutgoingHomeMove {
       }
       for (const task of left) {
         if (asked.has(task.id)) continue;
+        running.remoteSignal?.throwIfAborted();
         asked.add(task.id);
         const done = await this.host.moveTask(task.id, running.to);
         if (!done.ok) throw new Error(done.text);
@@ -918,7 +1226,7 @@ export class OutgoingHomeMove {
         asked.size - left.length,
         asked.size,
       );
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await wait(1_000, undefined, { signal: running.remoteSignal });
     }
   }
 
@@ -974,7 +1282,7 @@ export class OutgoingHomeMove {
       const bundled = refs.trim() !== "";
       if (bundled)
         await git(project.path, ["bundle", "create", file, "--all"], { timeoutMs: 30 * 60_000 });
-      if (bundled) await this.sendFile(running, path, file);
+      if (bundled) await this.sendOrTake(running, path, file);
       projects.push({
         id: project.id,
         path: project.path,
@@ -986,139 +1294,411 @@ export class OutgoingHomeMove {
   }
 
   /**
-   * The record as it stands, each file that changed since it last crossed;
-   * answers every file the record holds now. A database crosses as its own
-   * consistent copy, any other file as a plain copy: the list names the size
-   * and hash of the bytes that crossed, never the walk's size of a file that
-   * grew since.
+   * The record as it stands, each file that changed since it last crossed
+   * (docs/devices.md, "What crosses"). Small files cross many to an order,
+   * each read once and hashed from the bytes that cross; a larger file
+   * crosses in pieces from a clone of its own, and a database from its own
+   * consistent copy. Up to `HOME_MOVE_ORDERS_IN_FLIGHT` orders are on their
+   * way at once. The list keeps the size and hash of the bytes that crossed,
+   * never the walk's size of a file that grew since.
    */
-  private async sendRecord(
-    running: Running,
-    sent: Map<string, { size: number; mtimeMs: number; crossed: Crossed }>,
-    final: boolean,
-  ): Promise<RecordFile[]> {
-    const entries = (
-      await listRecordInTurns(this.host.userData, this.host.claudeDir, this.walkOptions())
-    ).filter((entry) => !COPY_ONLY_ROOTS.includes(entry.path));
-    const total = entries.reduce((sum, entry) => sum + entry.size, 0);
+  private async sendRecord(running: Running, list: MoveList, final: boolean): Promise<void> {
+    list.startPass();
+    await walkRecordInTurns(
+      this.host.userData,
+      this.host.claudeDir,
+      (entry) => {
+        if (!COPY_ONLY_ROOTS.includes(entry.path)) list.add(entry);
+      },
+      this.walkOptions(),
+    );
+    const total = list.total();
+    const stage = final ? "stopping" : "copying";
     let done = 0;
-    const files: RecordFile[] = [];
-    for (const entry of entries) {
-      if (!final && running.cancelled) throw new Cancelled();
-      const before = sent.get(entry.path);
-      let crossed: Crossed;
-      if (
-        !entry.database &&
-        before &&
-        before.size === entry.size &&
-        before.mtimeMs === entry.mtimeMs
-      )
-        crossed = before.crossed;
-      else if (final) crossed = await this.sendEntry(running, entry);
-      else {
-        // A file written while it crossed, such as a conversation the first
-        // mate is adding to, does not arrive whole: it crosses at the stop.
-        try {
-          crossed = await this.sendEntry(running, entry);
-        } catch (caught) {
-          // A computer gone out of reach fails the move before the stop, and a Cancel stops it.
-          if (caught instanceof DeviceOutOfReachError || caught instanceof Cancelled) throw caught;
-          sent.delete(entry.path);
-          continue;
-        }
+    let said = -1;
+    const say = () => {
+      said = done;
+      this.say(running, stage, HOME_MOVE_WORDS.copying(running.name), Math.min(done, total), total);
+    };
+    const orders = new Inflight(HOME_MOVE_ORDERS_IN_FLIGHT);
+    // Before the stop, a file that fails to cross, such as one removed since
+    // the walk or one the destination refused, crosses at the stop instead;
+    // a computer gone out of reach pauses the copy in `ask`, and a Cancel stops it.
+    const tolerate = async (task: () => Promise<void>) => {
+      try {
+        await task();
+      } catch (caught) {
+        if (final || caught instanceof DeviceOutOfReachError || caught instanceof Cancelled)
+          throw caught;
       }
-      // The walk's size and time decide whether the file changed since; what
-      // crossed may hold more, written after the walk.
-      sent.set(entry.path, { size: entry.size, mtimeMs: entry.mtimeMs, crossed });
-      files.push({ path: entry.path, ...crossed });
-      done += entry.size;
-      this.say(
-        running,
-        final ? "stopping" : "copying",
-        HOME_MOVE_WORDS.copying(running.name),
-        done,
-        total,
+    };
+    let pack: { file: ListedFile; bytes: Buffer }[] = [];
+    let packed = 0;
+    const sendPack = async () => {
+      const files = pack;
+      pack = [];
+      packed = 0;
+      if (!files.length) return;
+      await orders.run(() =>
+        tolerate(async () => {
+          let listed: RecordFile[] = files.map(({ file, bytes }) => ({
+            path: file.path,
+            size: bytes.length,
+            sha256: sha256Of(bytes),
+          }));
+          let sending = files;
+          if (running.reuse && !final) {
+            // What the destination holds already, from an earlier move, crosses no more.
+            const lacking = new Set(await this.lacks(running, listed));
+            listed.forEach((held, index) => {
+              if (lacking.has(index)) return;
+              list.crossed(held.path, held);
+              done += (files[index] as (typeof files)[number]).file.size;
+            });
+            sending = files.filter((_, index) => lacking.has(index));
+            listed = listed.filter((_, index) => lacking.has(index));
+          }
+          if (listed.length) {
+            const raw = Buffer.concat(sending.map(({ bytes }) => bytes));
+            await this.order(running, { files: listed, ...(await packBytes(raw)) });
+            for (const crossed of listed) list.crossed(crossed.path, crossed);
+            for (const { file } of sending) done += file.size;
+          }
+          say();
+        }),
       );
+    };
+    const sendWhole = (file: ListedFile, read: () => Promise<{ abs: string; done: () => void }>) =>
+      orders.run(() =>
+        tolerate(async () => {
+          const copy = await read();
+          try {
+            const sent = (bytes: number) => {
+              done += bytes;
+              say();
+            };
+            // A database's copy is taken now, so no earlier move holds its bytes.
+            const crossed = file.database
+              ? await this.sendFile(running, file.path, copy.abs, sent)
+              : await this.sendOrTake(running, file.path, copy.abs, sent, final);
+            list.crossed(file.path, crossed);
+          } finally {
+            copy.done();
+          }
+        }),
+      );
+    // Small files are read a few at a time ahead of the pack they join, in the order walked.
+    const reading: { file: ListedFile; read: Promise<{ bytes: Buffer } | { caught: unknown }> }[] =
+      [];
+    const packNext = async () => {
+      const { file, read } = reading.shift() as (typeof reading)[number];
+      const got = await read;
+      if ("caught" in got) {
+        if (final) throw got.caught;
+        return;
+      }
+      const { bytes } = got;
+      if (bytes.length >= PIECE) {
+        // It grew past a pack since the walk: it crosses in pieces, as read.
+        await sendWhole(file, async () => this.keptCopy(running, file, bytes));
+        return;
+      }
+      if (packed + bytes.length > PIECE || pack.length >= FILES_PER_ORDER) await sendPack();
+      pack.push({ file, bytes });
+      packed += bytes.length;
+    };
+    try {
+      await this.sendListed(running, list, final, {
+        skip: (file) => {
+          done += file.size;
+        },
+        sendWhole,
+        read: (file) => {
+          reading.push({
+            file,
+            read: readFile(file.abs).then(
+              (bytes) => ({ bytes }),
+              (caught: unknown) => ({ caught }),
+            ),
+          });
+          return reading.length >= READ_AHEAD ? packNext() : Promise.resolve();
+        },
+      });
+      while (reading.length) await packNext();
+      await sendPack();
+      await orders.drain();
+    } catch (caught) {
+      // The orders still on their way end before the move's folder goes.
+      await orders.settle();
+      throw caught;
     }
-    return files;
+    if (said !== done) say();
   }
 
-  private copyOf(running: Running, entry: RecordEntry): string {
-    return join(this.host.stagingDir, running.move, "db", entry.path);
+  /** Hands each file of this pass to its way across, in the order walked. */
+  private async sendListed(
+    running: Running,
+    list: MoveList,
+    final: boolean,
+    ways: {
+      skip: (file: ListedFile) => void;
+      sendWhole: (
+        file: ListedFile,
+        read: () => Promise<{ abs: string; done: () => void }>,
+      ) => Promise<void>;
+      read: (file: ListedFile) => Promise<void>;
+    },
+  ): Promise<void> {
+    const { skip, sendWhole } = ways;
+    for (const file of list.files()) {
+      if (!final && running.cancelled) throw new Cancelled();
+      if (file.crossed && !file.database) {
+        skip(file);
+        continue;
+      }
+      if (file.database) {
+        await sendWhole(file, async () => this.databaseCopy(running, file));
+        continue;
+      }
+      if (file.size >= PIECE) {
+        await sendWhole(file, async () => this.cloneOf(running, file));
+        continue;
+      }
+      await ways.read(file);
+    }
   }
 
-  /**
-   * A record file crosses from a copy of its own, so a file the first mate or
-   * the connection still writes cannot change between its hash, its size and
-   * its pieces. A plain file's copy goes once it crossed.
-   */
-  private async sendEntry(running: Running, entry: RecordEntry): Promise<Crossed> {
-    const copy = this.copyOf(running, entry);
+  private copyOf(running: Running, path: string): string {
+    const copy = join(this.host.stagingDir, running.move, "copies", ...path.split("/"));
     mkdirSync(dirname(copy), { recursive: true, mode: 0o700 });
     rmSync(copy, { force: true });
-    if (!entry.database) {
-      copyFileSync(entry.abs, copy);
-      try {
-        return await this.sendFile(running, entry.path, copy);
-      } finally {
-        rmSync(copy, { force: true });
-      }
-    }
-    const db = new Database(entry.abs, { readonly: true, fileMustExist: true });
+    return copy;
+  }
+
+  /** A database's own consistent copy, taken with SQLite's backup, gone once it crossed. */
+  private async databaseCopy(
+    running: Running,
+    file: ListedFile,
+  ): Promise<{ abs: string; done: () => void }> {
+    const copy = this.copyOf(running, file.path);
+    const db = new Database(file.abs, { readonly: true, fileMustExist: true });
     try {
       await db.backup(copy);
     } finally {
       db.close();
     }
-    return this.sendFile(running, entry.path, copy);
-  }
-
-  private async sendBytes(running: Running, path: string, bytes: Buffer): Promise<string> {
-    const file = join(this.host.stagingDir, running.move, "manifest");
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(file, bytes, { mode: 0o600 });
-    return (await this.sendFile(running, path, file)).sha256;
+    return { abs: copy, done: () => rmSync(copy, { force: true }) };
   }
 
   /**
-   * One file in pieces; a piece the destination refused is asked again once.
-   * Answers its size and hash. The file is the move's own, which nothing
-   * writes while it crosses.
+   * A large file's clone, where the disk can clone, copied where not, so a
+   * file the first mate or the connection still writes cannot change between
+   * its size, its pieces and its hash; gone once it crossed.
    */
-  private async sendFile(running: Running, path: string, abs: string): Promise<Crossed> {
-    const size = statSync(abs).size;
-    const sha256 = await hashFile(abs);
-    const handle = await open(abs, "r");
+  private async cloneOf(
+    running: Running,
+    file: ListedFile,
+  ): Promise<{ abs: string; done: () => void }> {
+    const copy = this.copyOf(running, file.path);
+    await copyFile(file.abs, copy, constants.COPYFILE_FICLONE);
+    return { abs: copy, done: () => rmSync(copy, { force: true }) };
+  }
+
+  /** Bytes already read, kept as a file of the move's own while they cross in pieces. */
+  private async keptCopy(
+    running: Running,
+    file: ListedFile,
+    bytes: Buffer,
+  ): Promise<{ abs: string; done: () => void }> {
+    const copy = this.copyOf(running, file.path);
+    const fd = openSync(copy, "w", 0o600);
     try {
-      let offset = 0;
-      do {
-        // A Cancel before the stop takes effect at the next piece, so a project
-        // or a record file part-way across stops there instead of crossing whole.
+      writeSync(fd, bytes);
+    } finally {
+      closeSync(fd);
+    }
+    return { abs: copy, done: () => rmSync(copy, { force: true }) };
+  }
+
+  /**
+   * The manifest, written a line at a time from the list and sent last: its
+   * head, then each file the stop's walk found, as it crossed. Answers its
+   * SHA-256, which the arrive checks.
+   */
+  private async sendManifest(
+    running: Running,
+    head: HomeMoveManifestHead,
+    list: MoveList,
+  ): Promise<string> {
+    const file = join(this.host.stagingDir, running.move, "manifest.jsonl");
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    const fd = openSync(file, "w", 0o600);
+    try {
+      writeSync(fd, `${JSON.stringify(head)}\n`);
+      let lines: string[] = [];
+      for (const listed of list.files()) {
+        const crossed = listed.crossed as NonNullable<ListedFile["crossed"]>;
+        lines.push(JSON.stringify({ path: listed.path, ...crossed } satisfies RecordFile));
+        if (lines.length >= 1000) {
+          writeSync(fd, `${lines.join("\n")}\n`);
+          lines = [];
+        }
+      }
+      if (lines.length) writeSync(fd, `${lines.join("\n")}\n`);
+    } finally {
+      closeSync(fd);
+    }
+    return (await this.sendFile(running, HOME_MOVE_MANIFEST_LINES, file)).sha256;
+  }
+
+  /** One order of the move's copy (`ask`). */
+  private async order(
+    running: Running,
+    order: {
+      files?: RecordFile[];
+      piece?: { path: string; size: number; offset: number; sha256?: string };
+      deflated: boolean;
+      data: string;
+    },
+  ): Promise<void> {
+    await this.ask(running, HOME_PACK_ORDER, [{ move: running.move, ...order }]);
+  }
+
+  /**
+   * One order of the move before the commit; one the destination refused is
+   * asked again once. Before the stop, a destination out of reach pauses the
+   * copy: the order is asked again once it is back, as every order still on
+   * its way is, so the copy carries on where it was (docs/devices.md, "Out
+   * of reach before the stop"). After the stop it fails the move as before.
+   * A Cancel before the stop takes effect at the next order, so a project or
+   * a record file part-way across stops there.
+   */
+  private async ask(running: Running, channel: string, args: unknown): Promise<unknown> {
+    let refused = false;
+    for (;;) {
+      running.remoteSignal?.throwIfAborted();
+      if (!running.frozen && running.cancelled) throw new Cancelled();
+      try {
+        const answer = await this.host.ask(running.to, channel, args);
+        running.remoteSignal?.throwIfAborted();
+        return answer;
+      } catch (caught) {
+        running.remoteSignal?.throwIfAborted();
         if (!running.frozen && running.cancelled) throw new Cancelled();
+        if (caught instanceof DeviceOutOfReachError && !running.frozen) {
+          await this.untilBack(running);
+          continue;
+        }
+        if (refused) throw caught;
+        refused = true;
+      }
+    }
+  }
+
+  /**
+   * Waits, once for every order on its way, until the destination is in
+   * reach again or the captain cancels, saying so on the step line with
+   * where the copy stood.
+   */
+  private untilBack(running: Running): Promise<void> {
+    running.away ??= (async () => {
+      const counted = running.counted;
+      const words = HOME_MOVE_WORDS;
+      this.say(
+        running,
+        "copying",
+        words.waitingInCopy(this.shownOf(running.to, running.name)),
+        counted?.done,
+        counted?.total,
+      );
+      // One wait at least: a cut connection fails its asks at once while it
+      // still reads in reach until its socket closes, which only a turn of
+      // the event loop lets happen.
+      do await wait(ASK_AGAIN_MS, undefined, { signal: running.remoteSignal });
+      while (!running.cancelled && !this.host.inReach(running.to));
+      if (!running.cancelled)
+        this.say(running, "copying", words.copying(running.name), counted?.done, counted?.total);
+    })().finally(() => {
+      running.away = undefined;
+    });
+    return running.away;
+  }
+
+  /**
+   * Which of these files the destination lacks for this move, by their place
+   * in the list; every one, when it could not say, so they cross now rather
+   * than wait for the stop.
+   */
+  private async lacks(running: Running, files: RecordFile[]): Promise<number[]> {
+    try {
+      const answer = await this.ask(running, HOME_HOLDS_ORDER, [{ move: running.move, files }]);
+      return homeMoveOrders[HOME_HOLDS_ORDER].response.parse(answer).lacks;
+    } catch (caught) {
+      if (caught instanceof Cancelled) throw caught;
+      return files.map((_, index) => index);
+    }
+  }
+
+  /**
+   * One file, taken from what an earlier unfinished move left on the
+   * destination when it holds the same bytes there, and sent otherwise.
+   * The file is the move's own, which nothing writes while it crosses.
+   */
+  private async sendOrTake(
+    running: Running,
+    path: string,
+    abs: string,
+    sent: (bytes: number) => void = () => {},
+    final = false,
+  ): Promise<Crossed> {
+    if (running.reuse && !final) {
+      const file = { path, size: (await stat(abs)).size, sha256: await hashFile(abs) };
+      if ((await this.lacks(running, [file])).length === 0) {
+        sent(file.size);
+        return { size: file.size, sha256: file.sha256 };
+      }
+    }
+    return this.sendFile(running, path, abs, sent);
+  }
+
+  /**
+   * One file in pieces, read once and hashed as it is read, its hash on the
+   * piece that ends it. The file is the move's own, which nothing writes
+   * while it crosses. Answers its size and hash.
+   */
+  private async sendFile(
+    running: Running,
+    path: string,
+    abs: string,
+    sent: (bytes: number) => void = () => {},
+  ): Promise<Crossed> {
+    const handle = await open(abs, "r");
+    const hash = createHash("sha256");
+    try {
+      const { size } = await handle.stat();
+      let offset = 0;
+      for (;;) {
         const buffer = Buffer.alloc(Math.min(PIECE, size - offset));
         const { bytesRead } = buffer.length
           ? await handle.read(buffer, 0, buffer.length, offset)
           : { bytesRead: 0 };
-        const order = {
-          move: running.move,
-          path,
-          size,
-          sha256,
-          offset,
-          data: buffer.subarray(0, bytesRead).toString("base64"),
-        };
-        try {
-          await this.host.ask(running.to, HOME_RECEIVE_ORDER, [order]);
-        } catch {
-          await this.host.ask(running.to, HOME_RECEIVE_ORDER, [order]);
-        }
+        if (bytesRead === 0 && offset < size)
+          throw new Error(`${path} was cut short as it crossed.`);
+        const bytes = buffer.subarray(0, bytesRead);
+        hash.update(bytes);
+        const last = bytesRead === 0 || offset + bytesRead >= size;
+        const sha256 = last ? hash.copy().digest("hex") : undefined;
+        await this.order(running, {
+          piece: { path, size, offset, ...(sha256 ? { sha256 } : {}) },
+          ...(await packBytes(bytes)),
+        });
+        sent(bytesRead);
         offset += bytesRead;
-        if (bytesRead === 0) break;
-      } while (offset < size);
+        if (last) return { size, sha256: sha256 as string };
+      }
     } finally {
       await handle.close();
     }
-    return { size, sha256 };
   }
 
   private walkOptions(): { sliceMs?: number } {
@@ -1186,51 +1766,11 @@ function reason(caught: unknown): string {
   return caught instanceof Error ? caught.message : String(caught);
 }
 
-/**
- * A repository's objects as git counts them, packed and loose, which is
- * about what its bundle holds; 0 for a folder that is not one or does not answer.
- */
-async function packedSize(path: string): Promise<number> {
-  let counted: string;
-  try {
-    counted = await git(path, ["count-objects", "-v"], { timeoutMs: 10_000 });
-  } catch {
-    return 0;
-  }
-  let kib = 0;
-  for (const line of counted.split("\n")) {
-    const [key, value] = line.split(":").map((part) => part.trim());
-    if (key === "size" || key === "size-pack") kib += Number(value) || 0;
-  }
-  return kib * 1024;
-}
-
-/** A repository's remotes, or null for a folder that is not one. */
-async function readRemotes(path: string): Promise<MovedProject["remotes"] | null> {
-  try {
-    await git(path, ["rev-parse", "--git-dir"], { timeoutMs: 10_000 });
-  } catch {
-    return null;
-  }
-  const names = (await git(path, ["remote"], { timeoutMs: 10_000 }).catch(() => ""))
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const remotes: MovedProject["remotes"] = [];
-  for (const name of names.slice(0, 32)) {
-    const url = (
-      await git(path, ["remote", "get-url", name], { timeoutMs: 10_000 }).catch(() => "")
-    ).trim();
-    if (url) remotes.push({ name, url });
-  }
-  return remotes;
-}
-
 export { HOME_MOVE_CHANGE };
 
 /** The move's first step, which says when the Secrets kept here stay. */
-function startedWords(running: Running): string {
+function startedWords(running: Running, shown: string): string {
   return running.secrets === "stay"
-    ? HOME_MOVE_WORDS.startedSecretsStay(running.name)
+    ? HOME_MOVE_WORDS.startedSecretsStay(shown)
     : HOME_MOVE_WORDS.started(running.name);
 }

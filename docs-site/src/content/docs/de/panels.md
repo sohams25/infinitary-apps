@@ -11,7 +11,9 @@ source:
   "#use-the-keyboard":
     "8f105bc859d03d84"
   "#panels-your-first-mate-builds-for-you":
-    "9364095e5ee5a5d7"
+    "ff78e25c6348225f"
+  "#files-a-panel-shows":
+    "6168c3b263e83377"
   "#turn-your-panels-off":
     "eb9704164cae1067"
 title: Panels
@@ -104,6 +106,21 @@ Ein Panel, um das du gebeten hast, landet oben auf der linken Leiste, wenn du ni
 Du verschiebst es wie jedes andere Panel.
 Um es zu ändern, sag deinem ersten Offizier, was anders sein soll.
 Um es zu entfernen, geh vor wie unter [Ein Panel entfernen](#remove-a-panel), oder bitte deinen ersten Offizier darum.
+
+Ein Feld in einem Panel, um das du gebeten hast, sendet über die Tastatur.
+In einem einzeiligen Feld drückst du Enter.
+In einem Kasten mit mehreren Zeilen fügt Enter eine Zeile hinzu, und ⌘Enter (Ctrl+Enter unter Linux und Windows) sendet.
+Wenn ein früher gebautes Panel noch nicht so sendet, bitte deinen ersten Offizier, es zu aktualisieren.
+
+## Dateien, die ein Panel zeigt {#files-a-panel-shows}
+
+Ein Panel, um das du gebeten hast, kann dir ein PDF, ein Video, ein Bild oder einen Ton zeigen, zum Beispiel einen Bericht, den es für dich geholt hat.
+Drück den Knopf des Panels dafür, etwa **Zeigen**, und die Datei öffnet sich im eigenen Betrachter von Infinitary über dem Fenster.
+Blättere und zoome in einem PDF mit den Pfeiltasten und + oder -, spiel ein Video mit der Leertaste ab und drück Esc, um zum Panel zurückzukehren.
+**Sichern** kopiert die Datei in deinen Ordner Downloads.
+Das Panel behält von jeder Datei eine eigene Kopie, bis zu 2 GB, und gibt die ältesten zuerst ab.
+Seine Kopien verschwinden, wenn du das Panel entfernst.
+Auf deinem iPhone oder iPad öffnet sich die Datei stattdessen in der Vorschau deines Telefons, wie [die Dateien einer Karte](/de/iphone-and-ipad/#open-a-cards-files).
 
 ## Deine Panels ausschalten {#turn-your-panels-off}
 

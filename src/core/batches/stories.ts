@@ -74,12 +74,15 @@ export class BatchStories {
   async openRequest(
     open: OpenBatch,
     forge: Forge,
+    /** The branch the batch is offered onto; absent, the host's default branch. */
+    into?: string,
   ): Promise<{ change: ForgeChange; comments: string[]; missing: BatchMember[] }> {
     const { body, comments, missing } = await this.body(open, forge);
     const change = await forge.openChange({
       branch: open.branch,
       title: this.title(open.members),
       body,
+      ...(into ? { base: into } : {}),
     });
     return { change, comments, missing };
   }
@@ -216,10 +219,16 @@ export class BatchStories {
           ]
         : [],
     );
-    const carried = outside.length ? BATCH_DESCRIPTION_WORDS.outside(outside) : undefined;
+    const kept = open.members.flatMap((member) =>
+      member.generatedKept?.length ? [{ title: member.title, files: member.generatedKept }] : [],
+    );
+    const notes = [
+      ...(outside.length ? [BATCH_DESCRIPTION_WORDS.outside(outside)] : []),
+      ...(kept.length ? [BATCH_DESCRIPTION_WORDS.generatedKept(kept)] : []),
+    ];
     if (open.members.length === 1)
       return {
-        body: [stories[0]?.projectText, carried, stories[0]?.region].filter(Boolean).join("\n\n"),
+        body: [stories[0]?.projectText, ...notes, stories[0]?.region].filter(Boolean).join("\n\n"),
         comments: [],
         missing: stories[0] ? [] : open.members,
       };
@@ -230,7 +239,7 @@ export class BatchStories {
       })),
       this.limits(forge),
       trial ? open.members.at(-1)?.title : undefined,
-      carried,
+      notes,
     );
     return {
       body,

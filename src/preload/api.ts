@@ -1,3 +1,4 @@
+import { KEEP_BOTH } from "@shared/firstMateRoles";
 import {
   type CoreInvokeChannel,
   type InvokeChannel,
@@ -92,9 +93,10 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
     name: ReadName,
     args: unknown,
     grant: ReadGrant = {},
+    held?: string,
   ): Promise<unknown> {
     const entry: ReadEntry<CoreInvokeChannel, z.ZodType> = readCatalog[name];
-    const request = entry.toRequest(entry.args.parse(args) as never, grant) as unknown[];
+    const request = entry.toRequest(entry.args.parse(args) as never, grant, held) as unknown[];
     const raw = await ipc.invoke(entry.channel, ...request);
     return readAnswer(invokeContract[entry.channel].response, raw);
   }
@@ -216,6 +218,8 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
             : invoke("inf:task:steer", taskId, text),
         ),
       interrupt: (taskId) => invoke("inf:task:interrupt", taskId),
+      switchModel: (taskId, to) => invoke("inf:task:switch-model", taskId, to),
+      switchOptions: (taskId) => invoke("inf:task:switch-options", taskId),
     },
     automation: {
       list: () => invoke("inf:automation:list"),
@@ -289,6 +293,7 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
           })),
         ),
       offer: (press, frame) => invoke("inf:keyboard:offer", press, frame),
+      send: (press, frame, asked) => invoke("inf:keyboard:send", press, frame, asked),
       letterCommandRan: () => invoke("inf:keyboard:letter-ran"),
       record: (recording) => invoke("inf:keyboard:record", recording),
       onRecorded: (listener) => subscribe("inf:keyboard:recorded", listener),
@@ -332,13 +337,25 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
       ownName: () => invoke("inf:devices:own-name"),
       rename: (target, name) =>
         readableRequest("inf:devices:rename", () => invoke("inf:devices:rename", target, name)),
+      setAbility: (deviceId, ability, on) =>
+        invoke("inf:devices:set-ability", deviceId, ability, on),
       keep: (deviceId) => invoke("inf:devices:keep", deviceId),
       updateLater: (deviceId) => invoke("inf:devices:update-later", deviceId),
       restart: (deviceId) => invoke("inf:devices:restart", deviceId),
       carryOn: (from, to) => invoke("inf:devices:carry-on", from, to),
       homeMove: {
-        ready: (deviceId) => invoke("inf:home-move:ready", deviceId),
-        start: (deviceId) => invoke("inf:home-move:start", deviceId),
+        ready: (deviceId, leave, address) =>
+          address
+            ? invoke("inf:home-move:ready", deviceId, leave ?? KEEP_BOTH, address)
+            : leave
+              ? invoke("inf:home-move:ready", deviceId, leave)
+              : invoke("inf:home-move:ready", deviceId),
+        start: (deviceId, leave, address) =>
+          address
+            ? invoke("inf:home-move:start", deviceId, leave ?? KEEP_BOTH, address)
+            : leave
+              ? invoke("inf:home-move:start", deviceId, leave)
+              : invoke("inf:home-move:start", deviceId),
         cancel: () => invoke("inf:home-move:cancel"),
         startHere: () => invoke("inf:home-move:start-here"),
         lookForSpace: (deviceId, line) => invoke("inf:home-move:look-for-space", deviceId, line),
@@ -383,6 +400,12 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
         readableRequest("inf:devices:address:set", () =>
           invoke("inf:devices:address:set", address),
         ),
+      removeAddedAddress: (address) =>
+        readableRequest("inf:devices:added-address:remove", () =>
+          invoke("inf:devices:added-address:remove", address),
+        ),
+      reachAt: (address) =>
+        readableRequest("inf:devices:reach-at", () => invoke("inf:devices:reach-at", address)),
       runsOn: (repoId, deviceId) =>
         readableRequest("inf:devices:runs-on", () =>
           invoke("inf:devices:runs-on", repoId, deviceId),
@@ -394,15 +417,17 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
       homeAt: (address, options) => invoke("inf:devices:home-at", address, options),
       cancelHomeAt: (address) => invoke("inf:devices:home-at-cancel", address),
       joinHeld: (choice) => invoke("inf:devices:join-held", choice),
-      leave: () => invoke("inf:devices:leave"),
+      leave: (id) =>
+        id === undefined ? invoke("inf:devices:leave") : invoke("inf:devices:leave", id),
       firstMates: () => invoke("inf:devices:first-mates"),
       onFirstMates: (listener) => subscribe("inf:devices:first-mates", listener),
       showFirstMate: (id) => invoke("inf:devices:show-first-mate", id),
-      takeOver: () => invoke("inf:devices:take-over"),
+      takeOver: (firstMate) => invoke("inf:devices:take-over", firstMate),
       setUpWork: () => invoke("inf:devices:set-up-work"),
       setUpHere: (reads) => invoke("inf:devices:set-up-here", reads),
       openSharing: () => invoke("inf:devices:open-sharing"),
       followAdded: () => invoke("inf:devices:follow-added"),
+      controlFromHere: () => invoke("inf:devices:control-from-here"),
       fixWork: (deviceId) => invoke("inf:devices:fix-work", deviceId),
       updateApp: (deviceId) => invoke("inf:devices:update-app", deviceId),
       signIns: () => invoke("inf:devices:sign-ins"),
@@ -437,6 +462,9 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
       saveFile: (cardId, fileId) =>
         readableRequest("inf:cards:save-file", () => invoke("inf:cards:save-file", cardId, fileId)),
       savePicture: (name, source) => invoke("inf:cards:save-picture", name, source),
+      viewFile: (cardId, fileId) => invoke("inf:cards:view-file", cardId, fileId),
+      viewPiece: (viewId, offset) => invoke("inf:cards:view-piece", viewId, offset),
+      closeView: (viewId) => invoke("inf:cards:view-close", viewId),
       savedFiles: (cardId, fileIds) => invoke("inf:cards:saved-files", cardId, fileIds),
       openSavedFile: (cardId, fileId) => invoke("inf:cards:open-saved-file", cardId, fileId),
       saveTaskFiles: (taskId, files, name) =>
@@ -586,8 +614,20 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
         readableRequest("inf:settings:personal-resources:set", () =>
           invoke("inf:settings:personal-resources:set", enabled),
         ),
+      getCrewActions: () => invoke("inf:settings:crew-actions:get"),
+      setCrewActions: (pick) => invoke("inf:settings:crew-actions:set", pick),
+      getHooks: () => invoke("inf:settings:hooks:get"),
+      changeHooks: (change) => invoke("inf:settings:hooks:change", change),
+      readHookFile: (id, sha256) => invoke("inf:settings:hooks:file", id, sha256),
       getSummaryPoint: () => invoke("inf:settings:summary-point:get"),
       setSummaryPoint: (point) => invoke("inf:settings:summary-point:set", point),
+      getImageGeneration: () => invoke("inf:settings:image-generation:get"),
+      setImageGeneration: (row, allowed) =>
+        invoke("inf:settings:image-generation:set", row, allowed),
+      getWebSearch: () => invoke("inf:settings:web-search:get"),
+      setWebSearch: (row, allowed) => invoke("inf:settings:web-search:set", row, allowed),
+      addWebSearchService: (service, key) => invoke("inf:settings:web-search:add", service, key),
+      removeWebSearchService: (service) => invoke("inf:settings:web-search:remove", service),
       getCostLimit: () => invoke("inf:settings:cost-limit:get"),
       setCostLimit: (limit) =>
         readableRequest("inf:settings:cost-limit:set", () =>
@@ -692,6 +732,26 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
       list: () => invoke("inf:release-notes:list"),
       show: (version) => invoke("inf:release-notes:show", version),
       onChange: (listener) => subscribe("inf:release-notes", listener),
+    },
+    policy: {
+      get: () => invoke("inf:policy:get"),
+      onChange: (listener) => subscribe("inf:policy", listener),
+      onWorkerChange: (listener) => subscribe("inf:policy:worker", listener),
+    },
+    localYes: {
+      get: () => invoke("inf:local-yes:get"),
+      answer: (ask, answer) => invoke("inf:local-yes:answer", ask, answer),
+      end: (device) => invoke("inf:local-yes:end", device),
+      onChange: (listener) => subscribe("inf:local-yes", listener),
+      work: {
+        get: () => invoke("inf:local-yes:work-get"),
+        answer: (ask, answer) => invoke("inf:local-yes:work-answer", ask, answer),
+        end: (device) => invoke("inf:local-yes:work-end", device),
+        onChange: (listener) => subscribe("inf:local-yes:work", listener),
+      },
+    },
+    claudePolicy: {
+      get: () => invoke("inf:claude-policy:get"),
     },
     presence: {
       get: () => invoke("inf:presence:get"),
@@ -856,6 +916,10 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
             ? invoke("inf:accounts:allowance-reader", accountId, command, deviceId)
             : invoke("inf:accounts:allowance-reader", accountId, command),
         ),
+      setBudget: (accountId, budget) =>
+        readableRequest("inf:accounts:budget", () =>
+          invoke("inf:accounts:budget", accountId, budget),
+        ),
       checkAllowanceReader: (command, deviceId) =>
         readableRequest("inf:accounts:allowance-reader-check", () =>
           deviceId
@@ -986,8 +1050,8 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
       unmountFrame: (mountId) => invoke("inf:frames:unmount", mountId),
       mainAlive: () => invoke("inf:frames:alive"),
       focusedFrame: () => invoke("inf:frames:focused"),
-      read: <N extends ReadName>(name: N, args: ReadArgs<N>, grant?: ReadGrant) =>
-        invokeRead(name, args, grant) as Promise<ReadResult<N>>,
+      read: <N extends ReadName>(name: N, args: ReadArgs<N>, grant?: ReadGrant, held?: string) =>
+        invokeRead(name, args, grant, held) as Promise<ReadResult<N>>,
       fetch: (call) => invoke("inf:plugins:fetch", call),
       personal: {
         list: () => invoke("inf:plugins:personal:list"),
@@ -1008,6 +1072,10 @@ export function createApi(ipc: BridgeIpc, files: BridgeFiles): FirstmateApi {
         invoke("inf:plugins:integrations", extensionId, request, options),
       changeSetting: (extensionId, action, value) =>
         invoke("inf:plugins:settings:change", extensionId, action, value),
+      viewKeptFile: (extensionId, fileId) =>
+        invoke("inf:plugins:view-kept-file", extensionId, fileId),
+      saveKeptFile: (extensionId, fileId) =>
+        invoke("inf:plugins:save-kept-file", extensionId, fileId),
       invoke: (extensionId, action, input, options) =>
         invoke("inf:plugins:invoke", extensionId, action, input, options),
       db: {

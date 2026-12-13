@@ -22,10 +22,13 @@ import { seatSessionSpec } from "../orchestrator/seat";
 import { appPathsFor } from "../paths";
 import { AntigravityAuthBackend } from "./antigravityAuth";
 import {
+  ANTIGRAVITY_READ_HOME,
   antigravityAccountHome,
   antigravityAppDataDir,
   antigravityTokenFile,
   applyAntigravityLink,
+  prepareAntigravityReadHome,
+  removeAntigravityReadHome,
   unlinkAntigravityToken,
   writeAntigravityFolder,
 } from "./antigravityFolder";
@@ -37,9 +40,8 @@ import { AntigravityAllowance } from "./antigravityUsage";
  * - Crewmates on a folder account keep their own crew folder and real `antigravity-cli`
  *   directory, linking only `antigravity-oauth-token` to the account folder, and pass
  *   `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`.
- * - The first mate seat keeps its own seatHome (agent.md, mcp_config.json, and its own
- *   `antigravity-cli` conversations) and links only `antigravity-oauth-token` to the
- *   folder account's sign-in.
+ * - A first mate folder kept from an earlier version keeps its conversations until
+ *   `FirstmateSeat.forget` removes it.
  * - Missing token file at run start fails closed with signed_out without spawning agy.
  * - Offer check runs on the folder with the file switch and keeps the folder intact.
  */
@@ -131,62 +133,6 @@ describe("Antigravity per-account folder isolation", () => {
     ).rejects.toThrow(/signed out|sign in/i);
     expect(cutOffs).toEqual([["acct_folder", { class: "signed_out" }]]);
     expect(agy.log()).toHaveLength(countBefore);
-  });
-
-  it("links only the seat's token file for a folder account and unlinks it for a legacy account without touching conversations", async () => {
-    const { geminiDir, tokenFile } = seedAccountFolder();
-    const home = scratchDir("infinitary-agy-seat-");
-    const paths = appPathsFor(home);
-    mkdirSync(paths.firstmateHomeDir, { recursive: true });
-    const seatHome = paths.firstmateAntigravityDir;
-    const seatConvDir = join(seatHome, "antigravity-cli", "conversations");
-    mkdirSync(seatConvDir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(seatConvDir, "seat-1.pb"), "seat-conv");
-    const agy = acpStandIn({
-      version: "1.5.25",
-      commands: ["plan", "grill-me", "learn"],
-      models: [{ id: "gemini-4-neon", name: "Gemini 4 Neon" }],
-      currentModel: "gemini-4-neon",
-      turns: [],
-    });
-    const spec = seatSessionSpec({
-      paths,
-      binding: { backend: "antigravity", accountId: "acct_folder" },
-      model: { provider: ANTIGRAVITY_PROVIDER_ID, id: "gemini-4-neon" },
-      tools: [],
-    });
-
-    const folderSeat = await AntigravitySession.open(spec, {
-      clientVersion: "0.0.0",
-      launch: agy.launch,
-      seatHome,
-      accountFolder: () => geminiDir,
-    });
-    folderSeat.dispose();
-    await folderSeat.closed();
-
-    const started = agy.log().find((entry) => entry.started !== undefined);
-    expect(started).toMatchObject({
-      started: { geminiDir: seatHome, agent: "infinitary-firstmate" },
-      fileTokenStorage: "1",
-      autoUpdate: "true",
-      tokenLink: tokenFile,
-    });
-    expect(lstatSync(join(seatHome, "antigravity-cli")).isSymbolicLink()).toBe(false);
-    expect(lstatSync(antigravityTokenFile(seatHome)).isSymbolicLink()).toBe(true);
-    expect(readFileSync(join(seatConvDir, "seat-1.pb"), "utf8")).toBe("seat-conv");
-
-    // Switching the seat to a legacy terminal account removes only the token link, keeping conversations.
-    const legacySeat = await AntigravitySession.open(spec, {
-      clientVersion: "0.0.0",
-      launch: agy.launch,
-      seatHome,
-      accountFolder: () => undefined,
-    });
-    legacySeat.dispose();
-    await legacySeat.closed();
-    expect(existsSync(antigravityTokenFile(seatHome))).toBe(false);
-    expect(readFileSync(join(seatConvDir, "seat-1.pb"), "utf8")).toBe("seat-conv");
   });
 
   it("keeps each host's conversations in place, supports Windows hard links, lets FirstmateSeat.forget remove seat conversations, and wipes Windows hard links on account removal", async () => {
@@ -348,7 +294,7 @@ describe("Antigravity per-account folder isolation", () => {
       record: (accountId, window) => recorded.push([accountId, window.windowId]),
       launch: () => ({
         command: process.execPath,
-        args: [CMD_STAND_IN, scenarioPath, logPath, "-p", "/usage", "--output-format", "json"],
+        args: [CMD_STAND_IN, scenarioPath, logPath],
       }),
     });
 
@@ -367,6 +313,35 @@ describe("Antigravity per-account folder isolation", () => {
       }),
     });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "gives a Terminal sign-in's read home the person's keychains on macOS, and removes it without touching them",
+    () => {
+      // INF-8119: a Terminal sign-in lives in the login keychain, which macOS
+      // finds under the home folder, so the read in a home of the app's own
+      // stays signed in only through this link.
+      const person = scratchDir("infinitary-agy-person-");
+      const keychains = join(person, "Library", "Keychains");
+      mkdirSync(keychains, { recursive: true });
+      writeFileSync(join(keychains, "login.keychain-db"), "the person's keychain");
+      const readHome = join(scratchDir("infinitary-agy-account-"), ANTIGRAVITY_READ_HOME);
+
+      prepareAntigravityReadHome(readHome, person, "darwin");
+      expect(
+        readFileSync(join(readHome, "Library", "Keychains", "login.keychain-db"), "utf8"),
+      ).toBe("the person's keychain");
+      expect(existsSync(join(readHome, ".gemini"))).toBe(false);
+
+      removeAntigravityReadHome(readHome);
+      expect(existsSync(readHome)).toBe(false);
+      expect(readFileSync(join(keychains, "login.keychain-db"), "utf8")).toBe(
+        "the person's keychain",
+      );
+
+      prepareAntigravityReadHome(readHome, person, "linux");
+      expect(existsSync(join(readHome, "Library"))).toBe(false);
+    },
+  );
 
   it("checks offers on a folder account with file-token storage and keeps the folder intact", async () => {
     const { accountDir, geminiDir, tokenFile } = seedAccountFolder();

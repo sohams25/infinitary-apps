@@ -4,12 +4,12 @@ import {
   type CrewPicture,
   type CrewResultText,
   type CrewTranscript,
+  type CrewTranscriptRead,
   emptyTranscript,
 } from "@shared/crewTranscript";
 import type { FmEvent } from "@shared/events";
 import { foldForSearch } from "@shared/searchText";
 import {
-  BOARD_DELTA_TRIGGER,
   BOARD_RECENT_MS,
   diffTaskBoards,
   type ProjectView,
@@ -28,6 +28,7 @@ import { taskFeedLine } from "./taskFeed";
 import type { TaskProtocolOptions } from "./taskProtocolOptions";
 import { TaskService } from "./taskService";
 import {
+  factsKey,
   graphFor,
   type LiveFacts,
   projectViews,
@@ -51,8 +52,9 @@ export { withMoves } from "./taskView";
  * `TaskService.onChange`, which fires after the commit: each inserted
  * timeline event becomes a `task_event` FmEvent (its text authored as the
  * feed line, `src/core/tasks/taskFeed.ts`), each touched row a
- * `task_changed`, and the board is pushed on `inf:tasks` once per
- * coalescing window, like `inf:cards`. A client that misses a push resyncs
+ * `task_changed`, and the board is pushed once per coalescing window, like
+ * `inf:cards`: whole on `inf:tasks` first and after rows vanish, otherwise
+ * as what changed on `inf:tasks:delta`. A client that misses a push resyncs
  * from `inf:tasks:board`; `seq` tells it which is newer.
  *
  * The board keeps what its last build read (`BoardCache`; INF-2078, the row
@@ -73,8 +75,7 @@ export { withMoves } from "./taskView";
  * brings no old parent along (INF-3127); other history stays in the
  * database and is read one task at a time (design section 9.1).
  *
- * Above the measured trigger (P5, design section 9.1: a snapshot over
- * 256 KB or a live set over 500 rows) the push becomes `inf:tasks:delta`:
+ * After the first push the push is `inf:tasks:delta`, at any board size:
  * the snapshot is still brought up to date after the commit, but only its
  * difference from the last push crosses, on the same `seq`. The delta is
  * a DIFF of two snapshots, never a replay of the writer's bookkeeping, so
@@ -96,7 +97,10 @@ const SEARCH_LIMIT = 50;
 
 export function taskChangeTriggers(change: TaskChange): string[] {
   if (change.republish) return ["presentation-republish"];
-  if (change.presentation) return ["presentation-invalidate"];
+  if (change.presentation)
+    return change.presentationBy?.length
+      ? change.presentationBy.map((by) => `presentation-invalidate:${by}`)
+      : ["presentation-invalidate"];
   if (change.reset) return ["task:reset"];
   const triggers: string[] = [];
   if (change.removed.length > 0) triggers.push("task:removed");
@@ -107,8 +111,6 @@ export function taskChangeTriggers(change: TaskChange): string[] {
   if (triggers.length === 0) triggers.push("task:write");
   return triggers;
 }
-
-export type BoardPushMode = "snapshot" | "delta";
 
 function onNextTurn(run: () => void): () => void {
   const handle = setImmediate(run);
@@ -125,7 +127,6 @@ function minimizedOf(cards: readonly Card[]): Set<string> {
 export class TaskProtocol {
   private readonly now: () => number;
   private readonly coalesceMs: number;
-  private readonly deltaTrigger: { rows: number; bytes: number };
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private pushHolds = 0;
   private pushQueued = false;
@@ -136,8 +137,10 @@ export class TaskProtocol {
   /** Rows vanished since the last push: the next push is a snapshot. */
   private rebase = false;
   private disposed = false;
-  /** Each live row's posture and place as last published, so a move in either republishes it. */
+  /** Each live row's live facts as the last presentation pass read them (`factsKey`): a move counts the crew again. */
   private readonly postures = new Map<string, string>();
+  /** The posture each live row's last `task_changed` carried, as JSON (`carried`). */
+  private readonly announced = new Map<string, string | undefined>();
   private publishing:
     | { seq: number; records: readonly TaskRecord[]; facts: ReadonlyMap<string, LiveFacts> }
     | undefined;
@@ -171,7 +174,6 @@ export class TaskProtocol {
   constructor(private readonly options: TaskProtocolOptions) {
     this.now = options.now ?? (() => Date.now());
     this.coalesceMs = options.coalesceMs ?? BOARD_PUSH_COALESCE_MS;
-    this.deltaTrigger = options.deltaTrigger ?? BOARD_DELTA_TRIGGER;
     this.nextTurn = options.nextTurn ?? onNextTurn;
     this.reads = {
       options,
@@ -189,8 +191,10 @@ export class TaskProtocol {
    * changes (a computer going out of reach writes no record), and answer whether any
    * moved. Only live rows are read: a long record is mostly closed rows, and a row's
    * posture moves on closing only with the write that closed it, which publishes it -
-   * so a row leaving the live set is a move, not a write. `read` sees each
-   * live row's posture as this pass read it, so a count can share the pass.
+   * so a row leaving the live set is a move, not a write. A row is published again
+   * only when the board or its last `task_changed` lacks what this pass read
+   * (`carried`). `read` sees each live row's posture as this pass read it, so a
+   * count can share the pass.
    */
   refreshPresentation(
     read?: (record: TaskRecord, posture: WorkPosture | undefined) => void,
@@ -230,29 +234,31 @@ export class TaskProtocol {
     read?: (record: TaskRecord, posture: WorkPosture | undefined) => void,
   ): boolean {
     const changed: string[] = [];
+    let moved = false;
     const live = new Set<string>();
     const facts = new Map<string, LiveFacts>();
+    // With no board built yet, or one being built from nothing, there is nothing to
+    // compare with: the rows that moved since the last pass are published.
+    const built = this.cache && !this.rebuildAll && !this.warming ? this.cache : undefined;
     for (const record of records) {
       live.add(record.id);
       const current = this.liveFacts(record);
       facts.set(record.id, current);
-      const workPosture = current.posture;
-      read?.(record, workPosture);
-      const posture = JSON.stringify([
-        workPosture,
-        current.place,
-        current.computerMove,
-        current.waits,
-      ]);
-      if (this.postures.get(record.id) === posture) continue;
-      this.postures.set(record.id, posture);
-      changed.push(record.id);
+      read?.(record, current.posture);
+      const key = factsKey(current);
+      const movedHere = this.postures.get(record.id) !== key;
+      if (movedHere) {
+        this.postures.set(record.id, key);
+        moved = true;
+      }
+      if (built ? !this.carried(built, record.id, key, current.posture) : movedHere)
+        changed.push(record.id);
     }
-    let left = false;
     for (const id of this.postures.keys()) {
       if (live.has(id)) continue;
       this.postures.delete(id);
-      left = true;
+      this.announced.delete(id);
+      moved = true;
     }
     if (changed.length) {
       // A callback may have written a task. Borrow only the unchanged snapshot.
@@ -265,7 +271,34 @@ export class TaskProtocol {
         this.publishing = previous;
       }
     }
-    return changed.length > 0 || left;
+    return moved;
+  }
+
+  /**
+   * Whether the board and the row's last `task_changed` already carry these facts
+   * (`factsKey`, and the posture alone). A write's own push carries its row, and
+   * its `task_changed` its posture, so the pass after it publishes nothing more and
+   * sends no second board push. The crew's stage takes posture only from
+   * `task_changed`, so the board alone is not enough: a waiter its blocker's push
+   * rebuilt is published again. A row written since the board was built takes its
+   * facts at the push still to come, unless that push borrows an earlier pass's
+   * reading (`pendingFacts`), which must then be this one. Compared with what went
+   * out rather than with the last pass's reading, a fact that moved and moved back
+   * between two passes after a write is still published.
+   */
+  private carried(
+    built: BoardCache,
+    id: string,
+    key: string,
+    posture: WorkPosture | undefined,
+  ): boolean {
+    if (this.touched.has(id)) {
+      const pending = this.pendingFacts;
+      const borrowed =
+        pending?.seq === this.options.tasks.boardSeq() ? pending.values.get(id) : undefined;
+      if (borrowed && factsKey(borrowed) !== key) return false;
+    } else if (built.views.get(id)?.facts !== key) return false;
+    return this.announced.has(id) && this.announced.get(id) === JSON.stringify(posture);
   }
 
   dispose(): void {
@@ -343,19 +376,6 @@ export class TaskProtocol {
   }
 
   /**
-   * Which carrier the next push takes for this board: a delta once the
-   * live set is over the trigger and a base exists, else the snapshot.
-   * Measured on the snapshot itself - rows, then serialized size.
-   */
-  pushModeFor(board: TaskBoard): BoardPushMode {
-    if (!this.lastPushed || this.rebase) return "snapshot";
-    if (board.tasks.length > this.deltaTrigger.rows) return "delta";
-    return Buffer.byteLength(JSON.stringify(board)) > this.deltaTrigger.bytes
-      ? "delta"
-      : "snapshot";
-  }
-
-  /**
    * Closed work the panel does not list - dropped work of any age, any work
    * closed before the board's window, and a question, decision or operation
    * closed within it (the panel lists only work as landed) - whose key, title or goal holds
@@ -422,6 +442,21 @@ export class TaskProtocol {
     );
   }
 
+  /**
+   * The Crewmate tab's read: the transcript, or, when the reader names the
+   * revision it holds and nothing moved since, that it still stands. A
+   * reader that `takesTails` and names one of the task's latest few
+   * revisions gets only the lines from the first one that moved
+   * (`crewmate-transcript-tails.md`).
+   */
+  crewmateRead(id: string, held?: string, takesTails = false): CrewTranscriptRead {
+    const transcript = this.crewmate(id);
+    if (held === undefined) return transcript;
+    if (held === transcript.revision)
+      return { taskId: transcript.taskId, revision: transcript.revision, unchanged: true };
+    return (takesTails && this.options.transcript?.tail(transcript, held)) || transcript;
+  }
+
   /** One call's whole result in the task's crewmate's session; null when it is gone. */
   crewmateResult(id: string, ref: string): CrewResultText | null {
     const record = this.options.tasks.get(id);
@@ -483,6 +518,12 @@ export class TaskProtocol {
       if (!record) continue;
       const from = this.statuses.get(taskId) ?? null;
       this.statuses.set(taskId, record.status);
+      const workPosture = facts?.has(taskId)
+        ? facts.get(taskId)?.posture
+        : this.options.workPosture?.(record);
+      if (record.status === "open" || record.status === "active")
+        this.announced.set(taskId, JSON.stringify(workPosture));
+      else this.announced.delete(taskId);
       broadcastEvent({
         type: "task_changed",
         taskId,
@@ -491,9 +532,7 @@ export class TaskProtocol {
         status: record.status,
         from,
         activity: record.activity,
-        workPosture: facts?.has(taskId)
-          ? facts.get(taskId)?.posture
-          : this.options.workPosture?.(record),
+        workPosture,
         ...(record.kind === "work"
           ? {
               tier: tiers.get(taskId) ?? null,
@@ -512,10 +551,12 @@ export class TaskProtocol {
     for (const taskId of change.removed) {
       this.statuses.delete(taskId);
       this.postures.delete(taskId);
+      this.announced.delete(taskId);
     }
     if (change.reset) {
       this.statuses.clear();
       this.postures.clear();
+      this.announced.clear();
     }
     if (change.reset || change.removed.length > 0) this.rebase = true;
     for (const id of change.taskIds) this.touched.set(id, recordOf(id));
@@ -583,7 +624,9 @@ export class TaskProtocol {
     this.options.beforePush?.();
     const board = this.board();
     const base = this.lastPushed;
-    if (this.pushModeFor(board) === "delta" && base) {
+    // What changed, at any size (`taskBoardDeltaSchema`); rows that vanished
+    // push the board whole again.
+    if (base && !this.rebase) {
       this.options.emit("inf:tasks:delta", diffTaskBoards(base, board));
     } else {
       this.options.emit("inf:tasks", board);

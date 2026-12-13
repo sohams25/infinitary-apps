@@ -30,7 +30,8 @@ function crossing(home: Partial<CrewmateToolDelegate>, homeChanges: readonly str
       const [request] = workRequests[channel as keyof typeof workRequests].request.parse([
         { task: TASK, ...fields },
       ]);
-      return answerCall({} as CallbackReach, placed, channel, request as Record<string, unknown>);
+      const home = { host: () => undefined } as unknown as CallbackReach;
+      return answerCall(home, placed, channel, request as Record<string, unknown>);
     },
     withDeadline: (_channel, run, toolSignal) => run(toolSignal ?? new AbortController().signal),
     log: () => {},
@@ -184,6 +185,57 @@ describe("a crewmate tool on a computer that runs work", () => {
       await computer.onCloseCard?.({ cardId: "card-3f2a", reason: "The release shipped." }),
     ).toBe("Closed card-3f2a.");
     expect(heard).toEqual([{ cardId: "card-3f2a", reason: "The release shipped." }]);
+  });
+
+  // fenced-reader.md: an unsafe data reader held on a computer that runs work
+  // is served integrations, use_integration and web_read there, each asked of
+  // the home, which answers under the reader's own rules.
+  it("brings a reader's integrations, use_integration and web_read to the home's answers", async () => {
+    const heard: [string, unknown][] = [];
+    const { computer, asked } = crossing(
+      {
+        onIntegrations: async (input) => {
+          heard.push(["integrations", input]);
+          return "linear: list_issues (Asks you), get_issue (Always allowed)";
+        },
+        onUseIntegration: async (input) => {
+          heard.push(["use_integration", input]);
+          return "ENG-412 Sign-in loop on Safari 18: open, assigned to nobody.";
+        },
+        onWebRead: async (input) => {
+          heard.push(["web_read", input]);
+          return "Part 2 of 3: Safari 18 blocks third-party cookies by default.";
+        },
+      },
+      EVERY_CHANGE,
+    );
+    const use = {
+      name: "linear",
+      action: "get_issue",
+      input: { id: "ENG-412" },
+      reason: "Read the issue the reader was asked about",
+    };
+    const page = { url: "https://webkit.org/blog/cookies", part: 2 };
+
+    expect(await computer.onIntegrations?.({ name: "linear" })).toBe(
+      "linear: list_issues (Asks you), get_issue (Always allowed)",
+    );
+    expect(await computer.onUseIntegration?.(use)).toBe(
+      "ENG-412 Sign-in loop on Safari 18: open, assigned to nobody.",
+    );
+    expect(await computer.onWebRead?.(page)).toBe(
+      "Part 2 of 3: Safari 18 blocks third-party cookies by default.",
+    );
+    expect(asked).toEqual([
+      "inf:work:reader-integrations",
+      "inf:work:reader-use-integration",
+      "inf:work:web-read",
+    ]);
+    expect(heard).toEqual([
+      ["integrations", { name: "linear" }],
+      ["use_integration", use],
+      ["web_read", page],
+    ]);
   });
 
   // followup-build-rows.md, followup-offer.md, report-waits-on.md, tasks-tag.md, tasks-side-effect.md: a home without

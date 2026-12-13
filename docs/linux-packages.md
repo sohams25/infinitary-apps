@@ -12,12 +12,14 @@ For x64, the packages are:
 | System | Package | Made by |
 | --- | --- | --- |
 | Ubuntu 24.04 and 26.04 | `infinitary-<version>-linux-amd64.deb` | electron-builder |
-| Fedora | `infinitary-<version>-linux-x86_64.rpm` | electron-builder |
+| Fedora and openSUSE | `infinitary-<version>-linux-x86_64.rpm` | electron-builder |
 | Arch and Omarchy | `infinitary-bin`, or `infinitary-alpha-bin` for an alpha | `packaging/linux/aur/PKGBUILD.in` |
 | NixOS | `infinitary`, or `infinitary-alpha` for an alpha | `packaging/linux/nix/package.nix.in` |
 | Any other Linux | `infinitary-<version>-linux-x86_64.AppImage` | electron-builder |
 
 For arm64, electron-builder builds `infinitary-<version>-linux-arm64.deb`, `infinitary-<version>-linux-aarch64.rpm` and `infinitary-<version>-linux-arm64.AppImage` (using electron-builder's static AppImage runtime `toolsets.appimage=1.0.3`, since its legacy FUSE 2 arm64 runtime links against unversioned `libz.so`), and `scripts/linux-recipes.ts` renders the Arch (`aarch64`) and Nix (`aarch64-linux`) recipes from the arm64 Ubuntu package.
+The Fedora package also serves openSUSE, so each of its requirements names a package or capability both systems provide: where their names differ it lists both, such as `(mesa-libgbm or libgbm1)` for GBM, which openSUSE ships as `libgbm1`.
+The package carries no signature, so openSUSE's zypper installs it from a file only with `--allow-unsigned-rpm`, which the app's own update passes (`src/core/update/rootInstall.ts`) and the install page tells a person to type.
 Every alpha and stable release publishes the arm64 Ubuntu package, Fedora package, AppImage, Arch recipe and Nix package beside the x64 files and lists them under `linux` → `arm64` in the builds file, so installed arm64 copies update inside the app or from their update notice.
 
 The app installs to `/opt/infinitary` with the command `infinitary`.
@@ -65,6 +67,8 @@ Each Arch package provides `infinitary` and `firstmate-3000`, conflicts with `in
 Firstmate 3000's Arch packages provided `firstmate-3000`, so pacman asks to remove the installed one when the Infinitary package is installed; `replaces` acts only on a repository's upgrade, and these recipes install from a file.
 The Arch package also owns links at the old program path, `/opt/firstmate-3000/firstmate-3000` and `/usr/bin/firstmate-3000`, to its program ("The old program path").
 The Nix package's main program is `infinitary`, and its `bin` links `firstmate-3000` to it.
+NixOS has no `/bin/bash`, so a crewmate's commands (`posixBash` in `src/core/jobs/jobManager.ts`) and `infinitary-load-axi run` (`resources/axi-bin/infinitary-axi` and `scripts/load-supervisor.c`) run in `/bin/bash` where there is one and otherwise in the bash on the search path, which the person's login shell gives with the system profile; with none, a command answers that bash is needed without running.
+A Claude crewmate's crew shell also looks in NixOS's system profile and on the search path, in its own order (`docs/claude-client.md`, "A crewmate's shell").
 Nix has no way to say that one package replaces another: `nix-env` refuses to install the Infinitary package beside Firstmate 3000's, whose `firstmate-3000` command it shares, until `nix-env -e` takes the older one away.
 Omarchy is Arch with its own desktop, so it takes the Arch recipe.
 The Nix package builds against nixpkgs' own libraries with `autoPatchelfHook`, and its wrapper puts its own git on the search path.
@@ -174,7 +178,7 @@ Each job takes the workflow's local actions, and the script the package check ru
 The build reads Electron's zip from the Electron download step's cache through that checkout's reader, `.github/actions/electron-download/zips.mjs`, so electron-builder asks GitHub's release server for nothing the cache holds (`docs/testing.md`, "Downloads from GitHub's release server").
 No pull request starts it, so the package checks run once for a change rather than on each push (INF-2834).
 A task whose change edits how the packages are made requests it once, at its final version, as it requests its edited journeys (`docs/testing.md`, "What a task branch requests").
-These files make the packages: `electron-builder.yml`, `electron-builder.linux.yml`, `packaging/linux/`, `scripts/check-linux-package.sh`, `scripts/linux-store-case.sh`, `scripts/apt-next-mirror.sh`, `scripts/linux-package-sums.ts`, `.github/actions/linux-packages/`, `.github/actions/electron-download/zips.mjs`, `.github/actions/electron-builder-tools/`, `scripts/linux-recipes.ts`, `src/main/linuxStartup.ts`, `tests/installed/`, `playwright.installed.config.ts` and the workflow itself.
+These files make the packages: `electron-builder.yml`, `electron-builder.linux.yml`, `packaging/linux/`, `scripts/check-linux-package.sh`, `scripts/linux-store-case.sh`, `scripts/apt-next-mirror.sh`, `scripts/package-check-attempts.sh`, `scripts/linux-package-sums.ts`, `.github/actions/linux-packages/`, `.github/actions/electron-download/zips.mjs`, `.github/actions/electron-builder-tools/`, `scripts/linux-recipes.ts`, `src/main/linuxStartup.ts`, `tests/installed/`, `playwright.installed.config.ts` and the workflow itself.
 The build job restores the tools electron-builder downloads from GitHub's release server - the AppImage tools, 7-Zip and fpm - from the Actions cache, and keeps them there after the build, even one that failed partway (`docs/testing.md`, "Downloads from GitHub's release server").
 It keeps the packages, the two rendered recipes and `SHA256SUMS` as the run's `linux-packages` (x64) and `linux-packages-arm64` (arm64) artifacts, for one day on request and three days in a release; the workflow itself uploads them nowhere else, and only a release's upload job, once every check passed, uploads the files it checked, which its publication job fetches back and checks before switching anything.
 `SHA256SUMS` lists the packages and both recipes, and the build job also passes that list on as its `sums` output.
@@ -189,11 +193,12 @@ They take the action and its script from the workflow's own commit, as they take
 - the Ubuntu package with apt on Ubuntu 24.04 and 26.04 machines themselves, AppArmor's restriction on user namespaces left on;
 - the Ubuntu package with apt in clean `ubuntu:24.04` and `ubuntu:26.04` containers;
 - the Fedora package with dnf in a clean `fedora:latest` container;
+- the Fedora package with zypper in clean `opensuse/tumbleweed:latest` and `opensuse/leap:16.0` containers, allowing its missing signature as a person must;
 - the Arch recipe, built with `makepkg` and installed with `pacman`, in a clean `archlinux:latest` container;
 - the AppImage in a clean `fedora:latest` container with a desktop's libraries and no git, where it must ask for git and quit when told to, and then, with git installed, the journey below; the check finds, photographs and answers that question with xdotool and ImageMagick from the same container's packages;
 - the Nix package, built with `nix-build` against nixos-26.05 and run from the Nix store on the runner.
 
-On arm64 (`build-arm64` and `check-arm64`, always on GitHub's hosted `ubuntu-24.04-arm`), the same journey runs on the Ubuntu 24.04 machine with AppArmor's restriction on, `ubuntu:24.04` and `ubuntu:26.04` containers, a `fedora:latest` container, a `menci/archlinuxarm:latest` container (since Arch's official image is x64 only), the AppImage in a `fedora:latest` container, and Nix on the runner.
+On arm64 (`build-arm64` and `check-arm64`, always on GitHub's hosted `ubuntu-24.04-arm`), the same journey runs on the Ubuntu 24.04 machine with AppArmor's restriction on, `ubuntu:24.04` and `ubuntu:26.04` containers, a `fedora:latest` container, an `opensuse/tumbleweed:latest` container, a `menci/archlinuxarm:latest` container (since Arch's official image is x64 only), the AppImage in a `fedora:latest` container, and Nix on the runner.
 
 Every job runs on the label the repository variable `LINUX_RUNNER` names, the PC's fresh virtual machines, and the 26.04 machine on that label with `-2604` (`shell-pc-linux-2604`); with the variable unset, each runs on GitHub's hosted Ubuntu of its release (`docs/testing.md`, "Notes").
 A publishing release uses `RELEASE_LINUX_PACKAGES_RUNNER` for the build and checks when set, adding `-2604` for the Ubuntu 26.04 host check.
@@ -205,11 +210,17 @@ A container stands in for a clean copy of its system.
 A clean Ubuntu image fetches from Ubuntu's main archive, which a hosted runner reaches across the internet and which can slow to a few hundred kB/s or stop answering while a mirror in the runner's own cloud serves the same packages at more than 10 MB/s.
 Each Ubuntu case downloads nearly 200 MB, so the Ubuntu containers try mirrors in order through apt's mirror list: the runner's own, which GitHub's hosted images list in `/etc/apt/apt-mirrors.txt` (Azure's on most runners, a regional EC2 mirror on some); then Azure's, so a runner whose own mirror fails with the archive, as an EC2 mirror can, still has one in another cloud; and the image's own archive last.
 HTTPS mirrors are left out, since a clean image has no certificates to check them, and apt checks every list's signature either way.
+The archive's own names also lead to several hosts that can disagree for hours after a publication, so apt may read a list from one host and get 404 for a package it names from another.
+The main archive holds x64 for every release and arm64 from Ubuntu 26.04 on, so the arm64 `ubuntu:26.04` container takes the same mirrors as x64; the arm64 `ubuntu:24.04` container fetches from Ubuntu Ports, which none of them carries, so it keeps its image's own sources.
 But apt's mirror method moves to the next mirror only when one fails, and a mirror can keep answering at a hundred kB/s, as a runner's own EC2 mirror did for two hours.
 So every download in a case goes through `scripts/apt-next-mirror.sh`, which ends apt when a minute brings less than 1 MiB a second, drops the mirror in use and runs apt again from the next; it never drops the last mirror.
 Each install first downloads with `--download-only` through it, then installs with nothing left to download, so unpacking is never read as a slow mirror.
-It runs privileged so Chromium can make its sandbox's namespaces, and the runner lifts Ubuntu's restriction on user namespaces for it, as Fedora, Arch and NixOS have none; the Ubuntu machine jobs keep the restriction and the package's own profile.
+It runs privileged so Chromium can make its sandbox's namespaces, and the runner lifts Ubuntu's restriction on user namespaces for it, as Fedora, openSUSE, Arch and NixOS have none; the Ubuntu machine jobs keep the restriction and the package's own profile.
 It shares the runner's shared memory (`--ipc host`), as an app shares its computer's: Chromium keeps the window's frames and pictures in `/dev/shm`, and the journey needs nearly 58 MiB there, within a few MiB of Docker's own 64 MiB, where a copy that finds no room makes the browser stop the GPU process and the window's screenshot fail.
+
+Each zypper, dnf and pacman call in the install checks, including Fedora's store cases and the AppImage's dependencies, runs under a five-minute limit inside its container.
+The check retries once after a failed or timed-out call and fails if the retry fails; it does not treat a failed Fedora query as a missing store.
+The install, open and crew-turn step has a 30-minute limit on x64 and arm64, separate from the artifact fetch.
 
 On each, `tests/installed/installed-package.spec.ts` opens the installed app as its desktop entry does, on the runner's virtual screen with a throwaway HOME, profile and mock model provider (`playwright.installed.config.ts`, never the journey suite's).
 The release's fuses turn off the Node inspector Playwright's Electron launcher needs, so it reaches the window through Chromium's debugging port (`tests/installed/installedApp.ts`).

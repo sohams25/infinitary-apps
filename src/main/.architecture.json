@@ -20,7 +20,7 @@
     {
       "name": "frames",
       "path": "src/main/frames",
-      "about": "Serves the frames that cards and panels draw in"
+      "about": "Serves the frames that cards, panels and the file viewer draw in"
     },
     {
       "name": "view",
@@ -86,7 +86,7 @@
     {
       "from": "ipc",
       "to": "core",
-      "why": "imports chosen files, opens links and keeps private files"
+      "why": "imports chosen files, opens links, keeps private files and answers the yes of the work this computer runs"
     },
     {
       "from": "ipc",

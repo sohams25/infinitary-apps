@@ -456,6 +456,52 @@ describe("WorkspaceService", () => {
     ]);
   });
 
+  // INF-11899's plan, part b: a reviewer that read an earlier head is handed the commits and
+  // paths since it, and a rewritten branch is said as rewritten.
+  it("reads the commits and paths since an earlier head, and a rewritten branch as no ancestor", async () => {
+    const { workspace } = await service();
+    const ws = await workspace.createTaskWorktree("dddd5555");
+    const commit = async (file: string, message: string) => {
+      writeFileSync(join(ws.cwd, file), `${message}\n`);
+      await git(ws.cwd, ["add", "-A"]);
+      await git(ws.cwd, [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.test",
+        "commit",
+        "-m",
+        message,
+      ]);
+      return git(ws.cwd, ["rev-parse", "HEAD"]);
+    };
+    const read = await commit("meter.ts", "fix: await the flush");
+    const second = await commit("meter test.ts", "test: run the meter ten times");
+    const third = await commit("meter.ts", "fix: name the flush");
+    expect(await workspace.sinceRead(ws.repoDir, read, third)).toEqual({
+      from: read,
+      ancestor: true,
+      commits: [
+        { sha: third, subject: "fix: name the flush" },
+        { sha: second, subject: "test: run the meter ten times" },
+      ],
+      commitCount: 2,
+      paths: ["meter test.ts", "meter.ts"],
+      pathCount: 2,
+    });
+    await git(ws.cwd, ["reset", "--hard", "--quiet", read]);
+    const rewritten = await commit("meter.ts", "fix: await the flush once");
+    expect(await workspace.sinceRead(ws.repoDir, third, rewritten)).toEqual({
+      from: third,
+      ancestor: false,
+      commits: [],
+      commitCount: 0,
+      paths: [],
+      pathCount: 0,
+    });
+    expect(await workspace.sinceRead(ws.repoDir, "1".repeat(40), rewritten)).toBeNull();
+  });
+
   it("keeps one change reading across a pure update, and not across an edited conflict or an indentation change", async () => {
     // INF-148, the captain's words: a passed review should not start over
     // only because main moved, when the change itself is the same.
@@ -1148,6 +1194,37 @@ describe("refreshManagedCheckout", () => {
         remote: merged,
       });
       expect(await git(local, ["status", "--porcelain"])).toContain("draft.txt");
+    });
+
+    it("fast-forwards the working branch and does not treat a folder on it as another branch", async () => {
+      const userData = scratchDir("infinitary-ws-staging-");
+      const workspace = new WorkspaceService(appPathsFor(userData), {
+        namingRule: () => BUNDLED_NAMING,
+        workingBranch: () => "staging",
+      });
+      const remote = join(scratchDir("infinitary-refresh-staging-"), "remote.git");
+      await git(dirname(remote), ["init", "--bare", remote]);
+      const local = await workspace.ensureDefaultRepo();
+      await git(local, ["remote", "add", "origin", remote]);
+      await git(local, ["push", "-u", "origin", "main"]);
+      await git(local, ["checkout", "-b", "staging"]);
+      await git(local, [
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "feat: on staging",
+      ]);
+      await git(local, ["push", "-u", "origin", "staging"]);
+      const staging = await git(local, ["rev-parse", "HEAD"]);
+      const main = await git(local, ["rev-parse", "main"]);
+      await git(local, ["reset", "--hard", "HEAD~1"]);
+      expect(await workspace.refreshManagedCheckout(local)).toEqual({ refreshed: true });
+      expect(await git(local, ["rev-parse", "HEAD"])).toBe(staging);
+      expect(await git(local, ["rev-parse", "main"])).toBe(main);
     });
 
     it("another branch, and no branch", async () => {

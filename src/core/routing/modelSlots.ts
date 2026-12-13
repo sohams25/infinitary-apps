@@ -18,7 +18,7 @@ import {
   starterMap,
   starterSlots,
 } from "@shared/modelSlots";
-import { catalogEntry } from "@shared/providers";
+import { catalogEntry, providerServesRole } from "@shared/providers";
 import type { ModelsCatalogView } from "@shared/quota";
 import { servedModelKey } from "@shared/quota";
 import { levelDefaultReasoning } from "@shared/routingPolicy";
@@ -191,6 +191,18 @@ export class ModelSlots {
   }
 
   /**
+   * `routable`'s ladder over the providers that can answer the first mate: a
+   * provider that runs crewmates only (Antigravity) keeps its starter rows,
+   * and over the whole pool those rows alone would hide every other
+   * subscription from the first mate, such as an OpenRouter key with none.
+   */
+  firstmateRoutable(available: PiModelRef[]): ReturnType<ModelSlots["routable"]> {
+    return this.routable(
+      available.filter((model) => providerServesRole(model.provider, "firstmate")),
+    );
+  }
+
+  /**
    * The routable pool for one grain: `available` narrowed to what has a
    * slot, with the fallback ladder applied and its rung named. Each model
    * carries the slot routing will walk. `placed` is set only when the slots
@@ -317,6 +329,16 @@ export class ModelSlots {
    */
   state(): string {
     return JSON.stringify(this.read());
+  }
+
+  /**
+   * Every offering a person placed at a level, with its levels, whichever
+   * computer serves it: the record, not a pool.
+   */
+  placements(): { ref: PiModelRef; slots: Slot[] }[] {
+    return Object.entries(this.read().assignments)
+      .filter(([, slots]) => slots.length > 0)
+      .map(([key, slots]) => ({ ref: parseOfferingKey(key), slots: [...slots] }));
   }
 
   /** The slots one offering sits in, empty when it is off. */
@@ -567,20 +589,18 @@ export class ModelSlots {
     const kept = this.keptKeys(state);
     const listed = new Set<string>();
     for (const account of accounts) {
-      const byProvider = new Map<string, string[]>();
-      for (const model of account.models) {
-        const ids = byProvider.get(model.provider) ?? [];
-        ids.push(model.id);
-        byProvider.set(model.provider, ids);
-      }
-      for (const [provider, ids] of byProvider) {
-        const keptIds = new Set(ids.filter((id) => kept.has(offeringKey({ provider, id }))));
-        for (const id of listedIds(provider, ids, keptIds)) {
-          listed.add(offeringKey({ provider, id }));
-        }
-      }
+      for (const key of listedKeysIn(account.models, kept)) listed.add(key);
     }
     return listed;
+  }
+
+  /**
+   * The listed keys among models one computer serves, by the lean rule over
+   * those served ids alone plus what the user kept: a computer that runs
+   * work lists from its own sign-ins, not this Mac's.
+   */
+  listedAmong(served: readonly PiModelRef[]): Set<string> {
+    return listedKeysIn(served, this.keptKeys(this.read()));
   }
 
   /**
@@ -683,4 +703,19 @@ function dropMark(state: ModelSlotsState, key: string): void {
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
+function listedKeysIn(models: readonly PiModelRef[], kept: ReadonlySet<string>): Set<string> {
+  const byProvider = new Map<string, string[]>();
+  for (const model of models) {
+    const ids = byProvider.get(model.provider) ?? [];
+    ids.push(model.id);
+    byProvider.set(model.provider, ids);
+  }
+  const listed = new Set<string>();
+  for (const [provider, ids] of byProvider) {
+    const keptIds = new Set(ids.filter((id) => kept.has(offeringKey({ provider, id }))));
+    for (const id of listedIds(provider, ids, keptIds)) listed.add(offeringKey({ provider, id }));
+  }
+  return listed;
 }

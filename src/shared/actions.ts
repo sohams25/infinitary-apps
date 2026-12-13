@@ -7,12 +7,15 @@ import { ambientLines } from "./ambientActions";
 import { appearanceLines } from "./appearanceActions";
 import { automationLines } from "./automationActions";
 import { batchLines } from "./batchActions";
+import { budgetLines } from "./budgetActions";
 import { shortCommit } from "./buildIdentity";
 import { type AppCostLimitView, costLimitSchema, formatUsd } from "./costLimit";
+import { crewActionsLines } from "./crewActionsActions";
 import { crewSpeedSchema, SPEED_NAMES } from "./crewSpeed";
 import { type DecisionsView, decisionAnswererSchema, decisionModelDone } from "./decisions";
+import { deviceAbilitySchema } from "./deviceAbilities";
 import type { DeviceMake } from "./deviceArrival";
-import { addressFormOffer, addressOffer, deviceInviteLine } from "./deviceInvite";
+import { abilityFormOffer, addressFormOffer, addressOffer, deviceInviteLine } from "./deviceInvite";
 import { anotherUserHere, COMPUTER, HERE } from "./deviceNames";
 import {
   buildsSourceThere,
@@ -22,7 +25,6 @@ import {
   deviceWords,
   installedThere,
   installItThereWords,
-  LINK_SAY,
   userDisplayName,
 } from "./devices";
 import { offerParts, packageRouteSaid } from "./deviceUpdateNudge";
@@ -49,12 +51,15 @@ import {
   type KnowledgeDirectionHeard,
   type KnowledgeDirections,
   knowledgeDirectionChangeSchema,
+  servedUntil,
 } from "./knowledge";
 import { reasoningChoiceSchema, slotSchema } from "./modelSlots";
 import { panelLines } from "./panelActions";
+import { phoneOffer } from "./phoneInviteOffer";
 import { AUTOMATIC_COMPUTER } from "./placement";
 import type { Appearance, Layout } from "./preferences";
 import { normalizePrivateSite, type PrivateSitesView } from "./privateSites";
+import { projectSettingsRead } from "./projectSettingsRead";
 import { projectSetupProposalSchema } from "./projectSetup";
 import { catalogEntry } from "./providers";
 import { type RoutingSettings, restoredPins } from "./quota";
@@ -66,7 +71,6 @@ import {
   repoMoveTargetSchema,
   repoPolicyOutcome,
   repoPolicyPatchSchema,
-  reviewGateOn,
   runsHereOnly,
   runsOnSaid,
 } from "./repos";
@@ -76,6 +80,7 @@ import { costLimitValue, enabledValue, fontsValue, panelsSwitchValue } from "./s
 import type { SharingView } from "./sharing";
 import { showLines } from "./showActions";
 import { type DeviceSignIns, signInPlace } from "./signIns";
+import { spentStartLines } from "./spentStartAnswer";
 import { summaryPointLines } from "./summaryPointActions";
 import { tagLines } from "./tagActions";
 import type { ProjectView } from "./tasks";
@@ -161,6 +166,16 @@ export type ActionLine = {
   readValue: (current: unknown) => Record<string, unknown>;
   done: (value: Record<string, unknown>) => string;
   /**
+   * The whole Activity line as a fact, so it follows its reader's language
+   * (docs/i18n.md, "Saved facts"): `done` led by who changed it, and naming
+   * the computer whose window it changed. Absent or undefined, the line is
+   * `done` in English.
+   */
+  doneSaid?: (
+    value: Record<string, unknown>,
+    lead: { who: string | SaidPart; computer?: string },
+  ) => Said | undefined;
+  /**
    * A setting with a scale: the words of the captain's settled run
    * (docs/orchestrator-contract.md, "Settled runs"), from the value where
    * the run started to the value where it settled, each as `readValue`
@@ -228,8 +243,10 @@ export type HandoverOffer = {
     | { remove: string }
     | { add: string }
     | { addressForm: true }
+    | { addFormCan: "control" | "work" }
     | { update: string }
     | { tailscale: boolean }
+    | { ability: { deviceId: string; ability: "control" | "work"; on: boolean } }
     | { privateSite: string }
     | { signIn: string }
     | { signInOn: { deviceId: string; providerId: string } };
@@ -405,51 +422,9 @@ const actionLines = {
       repoId: z.string().min(1),
       changes: repoPolicyPatchSchema,
     }),
-    line: "Change costLimit (estimated dollars as {usd}, {none:true} for no limit, null to follow the app), scope (what work belongs here; null clears it), delivery, autonomy, decisionCards (who answers a crewmate's decision card there: ask, the default, waits for the captain; recommend waits with the card's recommended answers already picked; choose takes the card's default action and recommended answers at once and shows a note; set it only on the captain's exact words, never as your own suggestion; a consent or an effect always waits), rigor, requireChecks (false records that the project runs no pull request checks; true ends that record), reviewGate (true when the project's merges need a person's review: the crew's pull requests open as drafts that the captain's merge click sends for review; false opens them ready, and a reading never turns it on again), batchGap (a batched project's least minutes from one batch's start to the next; null starts one as soon as a change is approved; for one early batch, use project-batch-control's start-now instead; a held batch's repair never waits), contributorDisclosure (the line opening what the crew posts to an outside contributor; an empty string posts none; null restores the default), declared computer requirements (placementRequirements: systems, chips, tools, profile; null restores defaults), name, path (an already moved folder, with no planned or working tasks), or origin (the folder’s current git address, never a git configuration write). Exact captain words apply; otherwise the app asks on its exact-change card. Origin always asks. Personal workspace settings stay fixed; keys and history stay. A repository's own .infinitary/settings.json may set its scope, rigor and requireChecks: a value its fileSettings.settings names is refused here, so propose a change to that file instead, and fileSettings.pending is a change to it that applies only after the captain's Apply in Settings.",
+    line: "Change costLimit (estimated dollars as {usd}, {none:true} for no limit, null to follow the app), scope (what work belongs here; null clears it), delivery, autonomy, decisionCards (who answers a crewmate's decision card there: ask, the default, waits for the captain; recommend waits with the card's recommended answers already picked; choose takes the card's default action and recommended answers at once and shows a note; set it only on the captain's exact words, never as your own suggestion; a consent or an effect always waits), rigor, requireChecks (false records that the project runs no pull request checks; true ends that record), reviewGate (true when the project's merges need a person's review: the crew's pull requests open as drafts that the captain's merge click sends for review; false opens them ready, and a reading never turns it on again), batchGap (a batched project's least minutes from one batch's start to the next; null starts one as soon as a change is approved; for one early batch, use project-batch-control's start-now instead; a held batch's repair never waits), contributorDisclosure (the line opening what the crew posts to an outside contributor; an empty string posts none; null restores the default), workingBranch (the branch new work starts from, is brought up to date with, and is offered onto; null uses the project's default branch), declared computer requirements (placementRequirements: systems, chips, tools, profile; null restores defaults), name, path (an already moved folder, with no planned or working tasks), or origin (the folder’s current git address, never a git configuration write). Exact captain words apply; otherwise the app asks on its exact-change card. Origin always asks. Personal workspace settings stay fixed; keys and history stay. A repository's own .infinitary/settings.json may set its scope, rigor, requireChecks and workingBranch: a value its fileSettings.settings names is refused here, so propose a change to that file instead, and fileSettings.pending is a change to it that applies only after the captain's Apply in Settings.",
     toRequest: (v) => [v.repoId, v.changes],
-    readValue: (c) => ({
-      projects: (c as RepoView[]).map(
-        ({
-          id,
-          name,
-          scope,
-          path,
-          origin,
-          host,
-          kind,
-          delivery,
-          autonomy,
-          decisionCards,
-          rigor,
-          costLimit,
-          placementRequirements,
-          noChecks,
-          batchGap,
-          contributorDisclosure,
-          fileSettings,
-          reviewGate,
-        }) => ({
-          id,
-          name,
-          scope,
-          path,
-          origin,
-          host,
-          kind,
-          delivery,
-          autonomy,
-          decisionCards: decisionCards ?? "ask",
-          rigor,
-          costLimit,
-          placementRequirements,
-          requireChecks: !noChecks,
-          reviewGate: reviewGateOn({ reviewGate }),
-          batchGap: batchGap ?? null,
-          contributorDisclosure: contributorDisclosure ?? null,
-          ...(fileSettings ? { fileSettings } : {}),
-        }),
-      ),
-    }),
+    readValue: (c) => ({ projects: projectSettingsRead(c as RepoView[]) }),
     done: (v) => (v.description as string | undefined) ?? repoPolicyOutcome(v.repo as RepoView),
   },
   // A repository's own settings file (docs/project-files.md, "Settings"):
@@ -562,7 +537,7 @@ const actionLines = {
   // conversation, and words typed on a paired view - which reach the
   // Firstmate as the captain's - can neither add a device nor remove one.
   "device-invite": {
-    fields: ["kind", "command"],
+    fields: ["kind", "command", "abilities"],
     area: "general",
     tier: "hands",
     handover: "devices",
@@ -572,6 +547,7 @@ const actionLines = {
       name: deviceNameSchema.optional(),
       how: z.enum(["link", "command", "another-user", "address", "phone"]).optional(),
       address: remoteLoginAddressSchema.optional(),
+      can: deviceAbilitySchema.optional(),
     }),
     line: deviceInviteLine(false),
     // A Windows PC adds no computer by its address, so its first mate recommends the link.
@@ -589,6 +565,8 @@ const actionLines = {
     done: () => "made a ten-minute link to add a device",
     offer: (v, _current, here) => {
       const name = typeof v.name === "string" ? v.name : null;
+      if (v.can === "work" || v.can === "control")
+        return abilityFormOffer(name, v.can, String(v.how ?? ""));
       // A Windows PC adds no computer by its address (its own ssh keeps no
       // control connection): there the address way offers the link instead.
       if (v.how === "address" && here.platform !== "win32") {
@@ -596,18 +574,7 @@ const actionLines = {
         if (typeof v.address !== "string") return addressFormOffer(name);
         return addressOffer(v.address);
       }
-      if (v.how === "phone")
-        return {
-          cardId: "app-device-invite",
-          title: name ? `Connect your ${name}` : "Connect your phone",
-          paragraphs: [
-            LINK_SAY.phone[0],
-            "Open Devices here. If no phone has joined yet, it first shows a code to get Infinitary from the App Store, then the code to scan inside Infinitary on your phone. That link works once, for ten minutes. Only your click can make it, so I never see it.",
-          ],
-          label: "Show the code",
-          decline: "Not now",
-          arrival: { phone: true },
-        };
+      if (v.how === "phone") return phoneOffer(name);
       if (v.how === "another-user")
         return {
           cardId: "app-device-invite",
@@ -952,6 +919,16 @@ const actionLines = {
     "devices",
     `changed where devices find ${HERE.this}`,
   ),
+  "device-added-address": guidance(
+    "general",
+    "hands",
+    // i18n-exempt: served to the first mate, a model, never shown
+    `Settings → Devices lists each address a window gave ${HERE.this}, under ${HERE.this}'s own row, each with Remove.`,
+    ["inf:devices:added-address:remove"],
+    "devices",
+    // i18n-exempt: activity trail line matching sibling device-* actions
+    `removed an address a window gave ${HERE.this}`,
+  ),
   "device-tailscale": {
     area: "general",
     tier: "hands",
@@ -1123,7 +1100,7 @@ const actionLines = {
     change: "inf:knowledge:direction:set",
     current: "inf:knowledge:directions",
     value: directionValueSchema,
-    line: "Add, revise or retire one of the captain's standing directions on your own judgment of what they want, whatever began the turn: their words, their choice on any card, a click. evidence is the reason its history keeps. add takes text and scope (captain: no crewmate reads it; or a project id); revise takes id and text; retire takes id; expectedRevision is optional. from cites where the captain's own words for this change were heard: turn for words they typed this turn, a card's id for their reply or click there, or crewmate-tab or standing with task naming the task; the host checks them and marks the revision heard there, and refuses a citation it cannot find, saving nothing. Leave from out to save on your judgment alone: the revision is not heard, even when an earlier one was, guides work as an instruction, and is no yes.",
+    line: "Add, revise or retire one of the captain's standing directions on your own judgment of what they want, whatever began the turn: their words, their choice on any card, a click. evidence is the reason its history keeps. add takes text and scope: everywhere (Everywhere: you and every crewmate read it, in every project or none, for how work is done), captain (First mate only: no crewmate reads it, for how you run the work, such as routing, merges and starts) or a project id (you and that project's crewmates). A heard direction is a yes wherever a crewmate reads it. revise takes id and text, and scope to move it, keeping its id and history; widening to everywhere needs from, the captain's own words or click; retire takes id; expectedRevision is optional. from cites where the captain's own words for this change were heard: turn for words they typed this turn, a card's id for their reply or click there, or crewmate-tab or standing with task naming the task; the host checks them and marks the revision heard there, and refuses a citation it cannot find, saving nothing. Leave from out to save on your judgment alone: the revision is not heard, even when an earlier one was, guides work as an instruction, and is no yes. until {task: a key} on add or revise keeps a rule the captain wants now only until that open task is done: a change task when its change ships, a side-effect task or one assigned to you by closing done after its own waits (a tag holding a build, an outside event). The app retires it then and tells you if the task closes any other way; a revise without until keeps the current one, and until null clears it.",
     toRequest: (v, _current, _expandHome, evidence) => {
       const { from: _from, task: _task, ...change } = v as Record<string, unknown>;
       return [{ ...change, reason: evidence }];
@@ -1138,6 +1115,7 @@ const actionLines = {
               project: row.scopeName,
               revision: row.revision,
               heard: row.heard ?? false,
+              ...servedUntil(row.until),
               text: row.text,
             })),
             total: read.total,
@@ -1148,7 +1126,9 @@ const actionLines = {
       const { op, direction, wasHeard } = result as KnowledgeDirectionChanged;
       const id = `d:${direction.id}`;
       if (op === "retire") return { id, revision: direction.revision, retired: true };
-      if (direction.heard) return { id, revision: direction.revision, heard: direction.heard };
+      const until = servedUntil(direction.until);
+      if (direction.heard)
+        return { id, revision: direction.revision, heard: direction.heard, ...until };
       const note =
         op === "add"
           ? // i18n-exempt: tool answer served to the first mate, never shown to a person
@@ -1158,7 +1138,7 @@ const actionLines = {
               `Revised ${id} to revision ${direction.revision} without a citation: it dropped heard from the earlier revision, so this revision is not heard from the captain, is no yes, and passes no hold. To mark it heard, revise it citing from.`
             : // i18n-exempt: tool answer served to the first mate, never shown to a person
               `Revised ${id} to revision ${direction.revision} without a citation: it is not heard from the captain, so it is no yes and passes no hold. To mark it heard, revise it citing from.`;
-      return { id, revision: direction.revision, heard: false, note };
+      return { id, revision: direction.revision, heard: false, ...until, note };
     },
     done: (v) => {
       const text = String(v.text);
@@ -1545,8 +1525,10 @@ const actionLines = {
     }),
     done: (v) => `account ${v.accountId} ${v.on ? "keeps going" : "stops"} on credits`,
   },
+  ...budgetLines,
   ...savedResetLines,
   ...allowanceReaderOfferLines,
+  ...spentStartLines,
   "account-disconnect": {
     area: "intelligence",
     tier: "own-words",
@@ -1703,6 +1685,7 @@ const actionLines = {
   ...handoverLines,
   ...showLines,
   ...summaryPointLines,
+  ...crewActionsLines,
   ...keptFilesLines,
   ...settingsActs,
 } as const satisfies Record<string, ActionLine>;
@@ -1727,6 +1710,20 @@ export type ActionActor =
       viewVersion?: string;
       /** The contract changes that paired view's hello listed, as its connection heard them. */
       viewChanges?: readonly string[];
+      /**
+       * A window's own setting a panel changed on the captain's press in
+       * another computer's window (docs/ui-plugins.md, "Changing settings"):
+       * that computer's window, the line, and its value as read there. Set
+       * only by `personal/panelChange.ts`.
+       */
+      window?: {
+        deviceId: string;
+        name: string;
+        /** Its catalog line's name; a plain string, since the catalog's own lines read this type. */
+        action: string;
+        read?: unknown;
+        sets?: string[];
+      };
     }
   | {
       kind: "firstmate";

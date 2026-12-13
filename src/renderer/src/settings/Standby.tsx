@@ -1,5 +1,5 @@
 import type { DeviceView } from "@shared/devices";
-import { deviceLabel } from "@shared/devices";
+import { wordedDeviceLabel } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
 import type { StandbyReady, StandbyView, StandbyViews } from "@shared/standby";
 import { useEffect, useState } from "react";
@@ -7,7 +7,7 @@ import { useShellStore } from "../app/store";
 import { Button } from "../design";
 import { useHereAs } from "../devices/useFirstMatePlace";
 import { sinceWhen } from "../devices/viewWords";
-import { LookForSpace } from "./HomeMove";
+import { LookForSpace, ReachTried } from "./HomeMove";
 
 /**
  * Keeping a copy of the first mate on other computers (design skill
@@ -81,7 +81,7 @@ export function StandbyQuestion({
   onClose: () => void;
 }) {
   const here = useHereAs();
-  const label = deviceLabel(device);
+  const label = wordedDeviceLabel(device);
   const [ready, setReady] = useState<StandbyReady | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -154,8 +154,9 @@ export function StandbyQuestion({
       ) : ready ? (
         <ul className="fm-devices-move-gaps" data-standby-gaps="">
           {ready.gaps.map((gap) => (
-            <li key={gap.id} data-level={gap.level} data-gap={gap.id}>
+            <li key={gap.id} data-level={gap.level} data-tone={gap.tone} data-gap={gap.id}>
               {here(gap.text)}
+              <ReachTried gap={gap} />
               <LookForSpace deviceId={device.id} label={label} gap={gap} />
               {gap.id === "secrets" && gap.level === "blocks" && secrets !== "asking" && (
                 <div className="fm-devices-aside-actions">

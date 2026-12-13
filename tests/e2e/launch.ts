@@ -263,6 +263,13 @@ export type LaunchOptions = {
    */
   shell?: boolean;
   /**
+   * Whether each frame in a process of its own gets emulated focus
+   * (`emulateFocusInFrames`, the default). Chromium keeps a page with any
+   * such session visible, so a minimized or covered window would still
+   * draw; a launch that measures the window at rest passes false.
+   */
+  frameFocus?: boolean;
+  /**
    * The keyboard preset the window starts on (docs/keyboard.md, "Presets"):
    * Legacy, today's keys, unless a journey names another, since a journey
    * about the app's keys is written against them; `new-profile` leaves the
@@ -270,6 +277,11 @@ export type LaunchOptions = {
    * it, once the shell takes the window's keys.
    */
   keys?: PresetId | "new-profile";
+  /**
+   * The window may start over while the launch picks its keys, as a computer
+   * that hears on opening that it was removed does (`pickKeyPreset`).
+   */
+  startsOver?: boolean;
 };
 
 /** Where the default Claude stub lives in a run's userData (its Keychain record too). */
@@ -466,6 +478,9 @@ export function hermeticEnv(input: {
     INFINITARY_CLAUDE_USAGE_URL: "http://127.0.0.1:9/api/oauth/usage",
     // An OpenCode Go key's allowance read goes there too, never to OpenCode.
     INFINITARY_OPENCODE_GO_USAGE_URL: "http://127.0.0.1:9/inference/go/v1/usage",
+    // A decision asked of Gemini Decision 1 goes there too, never to Google
+    // with a made-up key; a spec that serves it names its own stub in `env`.
+    INFINITARY_GEMINI_DECISIONS_URL: "http://127.0.0.1:9/gemini-decisions",
     // So does a decision asked of OpenCode Go's decision models.
     INFINITARY_OPENCODE_GO_DECISIONS_BASE_URL: "http://127.0.0.1:9/inference/go/systemone/v1",
     // The served starter list is asked of the same unused port, so every
@@ -481,6 +496,12 @@ export function hermeticEnv(input: {
     // An unsafe data reader's web_read finds only the pages a spec serves,
     // so no read reaches a real network (docs/agents-reach.md, "Web pages").
     INFINITARY_WEB_READ_HOSTS: "{}",
+    // Exa Free's searches go to a closed port unless a spec serves a stand-in
+    // in `env`, so no query reaches Exa (docs/web-search.md).
+    INFINITARY_EXA_URL: "http://127.0.0.1:9/mcp?tools=web_search_exa",
+    // So do the searches with a service the person adds, and its key with them.
+    INFINITARY_BRAVE_SEARCH_URL: "http://127.0.0.1:9/res/v1/web/search",
+    INFINITARY_EXA_SEARCH_URL: "http://127.0.0.1:9/search",
     // Only an explicit Chrome trial may use an installed browser.
     INFINITARY_TASK_BROWSER_ENGINE:
       process.env.INFINITARY_TASK_BROWSER_ENGINE === "chrome" ? "chrome" : "built-in",
@@ -497,6 +518,11 @@ export function hermeticEnv(input: {
     // the first mate, which with no signed-in model puts up a sign-in card
     // the journey never asked for. A spec names another level in `env`.
     INFINITARY_MEMORY_PRESSURE: "normal",
+    // The computer's size is the common 16 GB, eight-processor one's, never
+    // the runner's own (src/core/browser/browserLimit.ts): it runs four task
+    // browsers, where a small runner would run one or two. A spec names
+    // another size in `env`.
+    INFINITARY_COMPUTER_SIZE: "16gb/8",
     // No GitHub CLI unless the spec names its own stand-in, so no test finds
     // or asks the one installed on this Mac (docs/forge.md, "GitHub CLI's sign-in").
     INFINITARY_GITHUB_CLI: "none",
@@ -506,6 +532,10 @@ export function hermeticEnv(input: {
     // file, so no test reads this computer's own (docs/run.md, "When the
     // command stops").
     INFINITARY_RUN_START_ENTRY: join(userDataDir, "no-start-entry"),
+    // An administrator's policy is read from a folder no source is in unless
+    // the spec names its own, so no test reads this computer's own profiles,
+    // policy folder or registry (docs/managed-policy.md, "In a journey").
+    INFINITARY_MANAGED_POLICY_DIR: join(userDataDir, "no-managed-policy"),
     // The app speaks English unless the spec names another language, so a
     // runner whose own computer asks for another one still reads the words
     // the journeys expect (docs/i18n.md, "The language choice").
@@ -663,7 +693,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
     app.on("window", keysWaitForCards);
     page = await app.firstWindow();
     keysWaitForCards(page);
-    emulateFocusInFrames(page);
+    if (options.frameFocus !== false) emulateFocusInFrames(page);
     if (process.platform === "linux") await paintLikeAMac(app);
     await page.waitForLoadState("domcontentloaded");
     // The page loads before the shell has drawn, and the key of a command
@@ -671,7 +701,8 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
     // commands: the launch is ready once the shell marks the keys as its own.
     if (options.shell !== false) await untilWindowCommands(page, SHELL_READY_MS);
     const keys = options.keys ?? "legacy";
-    if (options.shell !== false && keys !== "new-profile") await pickKeyPreset(page, keys);
+    if (options.shell !== false && keys !== "new-profile")
+      await pickKeyPreset(page, keys, { startsOver: options.startsOver === true });
   } catch (error) {
     diagnostics.threads(watch(app).child.pid, "before closing a launch that failed");
     diagnostics.snapshot();

@@ -1,4 +1,5 @@
 import { isCustomApiProvider } from "@shared/customApi";
+import type { CandidateOutcome } from "@shared/modelChoice";
 import { isOfferedProvider } from "@shared/providers";
 import {
   type CatalogModelView,
@@ -87,7 +88,8 @@ export type RoutingInput = {
   available: PiModelRef[];
   /**
    * Models with no quota-catalog row that slot membership may still choose:
-   * a computer's own list for a provider this Mac's catalog lacks.
+   * a computer's own models of a provider no allowance is read for there,
+   * such as OpenRouter's.
    * Custom connections and an offered provider's models with no allowance
    * reader (`allowanceless`) are admitted from `available` and need not be
    * repeated.
@@ -181,6 +183,11 @@ export type RoutingDecision = {
    * leaves this empty). The record keeps them; nothing reads them to rank.
    */
   candidates: RoutingCandidateFact[];
+  /**
+   * How many offered models sat at no level (INF-11730), so a reader can say
+   * how many the levels left out; absent without a slot record.
+   */
+  unplaced?: number;
   /**
    * What decided the choice, as a typed fact for the record (INF-1714):
    * a pin, the band (the runner-up sat in a lower one), spend priority
@@ -346,22 +353,57 @@ function slotMap(slotted: SlottedRef[] | undefined): Map<string, Slot[]> | undef
  * is passed over; the reviewer question lists models by them.
  */
 export function preferenceMiss(input: RoutingInput, ref: PiModelRef): string | undefined {
+  const kind = preferenceMissKind(input, ref);
+  if (!kind) return undefined;
+  if (kind === "pictures" || kind === "context")
+    return capabilityMiss({
+      ref,
+      ...(input.needs ? { needs: input.needs } : {}),
+      ...(input.capabilityFor ? { capabilityFor: input.capabilityFor } : {}),
+    })?.replace(/^skipped [^:]+: /, "");
+  return PREFERENCE_MISS_WORDS[kind];
+}
+
+/** Why a model cannot take this turn by `preferenceMiss`'s checks, as a closed fact a surface words itself. */
+export type PreferenceMissKind =
+  | "provider"
+  | "unserved"
+  | "unplaced"
+  | "spent"
+  | "pictures"
+  | "context";
+
+const PREFERENCE_MISS_WORDS: Record<Exclude<PreferenceMissKind, "pictures" | "context">, string> = {
+  provider: "its provider is not offered",
+  unserved: "no sign-in serves it here",
+  unplaced: "it is not placed at a level",
+  spent: "its allowance is spent",
+};
+
+/** `preferenceMiss`'s checks in the same order, answering which one failed. */
+export function preferenceMissKind(
+  input: RoutingInput,
+  ref: PiModelRef,
+): PreferenceMissKind | undefined {
   const key = `${ref.provider}/${ref.id}`;
-  if (!isOfferedProvider(ref.provider) && !isCustomApiProvider(ref.provider))
-    return "its provider is not offered";
+  if (!isOfferedProvider(ref.provider) && !isCustomApiProvider(ref.provider)) return "provider";
   const served = [...input.available, ...(input.unowned ?? [])].some(
     (model) => servedModelKey(model) === servedModelKey(ref),
   );
-  if (!served) return "no sign-in serves it here";
+  if (!served) return "unserved";
   if (input.slotted && !input.slotted.some((model) => `${model.provider}/${model.id}` === key))
-    return "it is not placed at a level";
+    return "unplaced";
   const row = input.catalog.find((model) => servedModelKey(model) === servedModelKey(ref));
-  if (row && allowanceSpent(row)) return "its allowance is spent";
+  if (row && allowanceSpent(row)) return "spent";
+  const capability = input.capabilityFor?.(ref);
+  if (input.needs?.images && capability && !capability.input.includes("image")) return "pictures";
   return capabilityMiss({
     ref,
     ...(input.needs ? { needs: input.needs } : {}),
     ...(input.capabilityFor ? { capabilityFor: input.capabilityFor } : {}),
-  })?.replace(/^skipped [^:]+: /, "");
+  })
+    ? "context"
+    : undefined;
 }
 
 export function route(input: RoutingInput): RoutingDecision {
@@ -422,6 +464,10 @@ export function route(input: RoutingInput): RoutingDecision {
   }
 
   const skipped: string[] = [];
+  // The levels each model sits at, saved beside what became of it (INF-11730).
+  const levelsOf = (ref: PiModelRef): { levels: Slot[] } => ({
+    levels: [...new Set(slotsOf(ref) ?? [])],
+  });
   // Each available catalog model's reading and what became of it; a model the
   // ladder never reached stays "other slot" (or "not reached").
   const facts = new Map<string, RoutingCandidateFact>();
@@ -429,6 +475,7 @@ export function route(input: RoutingInput): RoutingDecision {
     const ref = toPiRef(model);
     const key = `${ref.provider}/${ref.id}`;
     if (!availableKeys.has(servedModelKey(model)) || facts.has(key)) continue;
+    const placed = levelsOf(ref);
     facts.set(key, {
       provider: ref.provider,
       model: ref.id,
@@ -442,12 +489,38 @@ export function route(input: RoutingInput): RoutingDecision {
         : {}),
       band: bandOf(model),
       status: "not reached",
+      ...(placed.levels.length > 0 ? { outcome: "not-reached" as const } : {}),
+      ...placed,
     });
   }
-  const mark = (ref: PiModelRef, status: string) => {
+  const mark = (ref: PiModelRef, status: string, outcome?: CandidateOutcome) => {
     const fact = facts.get(`${ref.provider}/${ref.id}`);
-    if (fact) fact.status = status;
+    if (!fact) return;
+    fact.status = status;
+    if (outcome) fact.outcome = outcome;
+    else delete fact.outcome;
   };
+  // A model no catalog row describes, weighed by its level alone: saved with
+  // no reading, so the record names it beside the models that had one.
+  const markExtra = (ref: PiModelRef, status: string, outcome: CandidateOutcome) => {
+    const key = `${ref.provider}/${ref.id}`;
+    if (!facts.has(key))
+      facts.set(key, {
+        provider: ref.provider,
+        model: ref.id,
+        band: "unknown",
+        status,
+        ...levelsOf(ref),
+      });
+    mark(ref, status, outcome);
+  };
+  const offered = [
+    ...new Set(
+      [...input.available, ...(input.unowned ?? [])].map((ref) => `${ref.provider}/${ref.id}`),
+    ),
+  ];
+  const unplaced = slots ? offered.filter((key) => !slots.get(key)?.length).length : undefined;
+  const counted = unplaced !== undefined ? { unplaced } : {};
   const candidates = () => [...facts.values()];
   const catalogKeys = new Set<string>(input.catalog.map((model) => servedModelKey(model)));
   // No allowance read yet - an empty catalog, before the first reading lands
@@ -500,7 +573,7 @@ export function route(input: RoutingInput): RoutingDecision {
       // A spent allowance stays out unless its account keeps going on
       // credits: then it routes in the last band (INF-4104 piece 2).
       if (allowanceSpent(model)) {
-        mark(ref, `skipped: exhausted at ${candidateSlot}`);
+        mark(ref, `skipped: exhausted at ${candidateSlot}`, "used-up");
         return [];
       }
       const miss = capabilityMiss({
@@ -510,10 +583,10 @@ export function route(input: RoutingInput): RoutingDecision {
       });
       if (miss) {
         skipped.push(miss);
-        mark(ref, "skipped: cannot serve this turn");
+        mark(ref, "skipped: cannot serve this turn", "cannot-serve");
         return [];
       }
-      mark(ref, `eligible at ${candidateSlot}`);
+      mark(ref, `eligible at ${candidateSlot}`, "could-take");
       return [{ model, ref, slot: candidateSlot }];
     });
     // Sensed models no allowance was read for yet, checked connection-owned
@@ -536,8 +609,12 @@ export function route(input: RoutingInput): RoutingDecision {
       });
       if (miss) {
         skipped.push(miss);
+        // i18n-exempt: the routing engine's saved status, never shown
+        markExtra(ref, "skipped: cannot serve this turn", "cannot-serve");
         continue;
       }
+      // i18n-exempt: the routing engine's saved status, never shown
+      markExtra(ref, `eligible at ${candidateSlot}`, "could-take");
       inSlot.push({
         model: { provider: ref.provider, id: ref.id },
         ref,
@@ -582,9 +659,9 @@ export function route(input: RoutingInput): RoutingDecision {
         (leaves && elsewhere.includes(entry) && !roomy.includes(entry)) ||
         (kept && atFloor(entry.model))
       ) {
-        mark(entry.ref, `eligible at ${candidateSlot}, passed over for allowance`);
+        mark(entry.ref, `eligible at ${candidateSlot}, passed over for allowance`, "allowance");
       } else if (!kept && !elsewhere.includes(entry) && elsewhere.length > 0) {
-        mark(entry.ref, `eligible at ${candidateSlot}, avoided for the reviewer`);
+        mark(entry.ref, `eligible at ${candidateSlot}, avoided for the reviewer`, "reviewer");
       }
     }
     // A kept review ranks only the builder's models above the floor: bands
@@ -641,6 +718,10 @@ export function route(input: RoutingInput): RoutingDecision {
         if (previous !== chosen && last(previous) !== Number.NEGATIVE_INFINITY) {
           turnLines.push(`${previous.ref.provider}/${previous.ref.id} took the previous turn`);
         }
+        // An older model of a line that sat out took no turn and could not
+        // take this work's, so it is not among the models weighed.
+        for (const entry of tied)
+          if (!takers.includes(entry)) facts.delete(`${entry.ref.provider}/${entry.ref.id}`);
         for (const entry of takers) {
           facts.set(`${entry.ref.provider}/${entry.ref.id}`, {
             provider: entry.ref.provider,
@@ -650,11 +731,13 @@ export function route(input: RoutingInput): RoutingDecision {
               entry === chosen
                 ? `picked at ${candidateSlot}`
                 : `eligible at ${candidateSlot}, took turns`,
+            outcome: entry === chosen ? "chosen" : "turns",
+            ...levelsOf(entry.ref),
           });
         }
       }
     }
-    mark(chosen.ref, `picked at ${candidateSlot}`);
+    mark(chosen.ref, `picked at ${candidateSlot}`, "chosen");
     reasons.push(...skipped);
     if (candidateSlot !== bucket) {
       reasons.push(`no serveable ${bucket} model; fell back to ${candidateSlot}`);
@@ -716,6 +799,7 @@ export function route(input: RoutingInput): RoutingDecision {
       choice: chosen.ref,
       reasons,
       candidates: candidates(),
+      ...counted,
       decidedBy,
       ...(turnTakers.length > 0 ? { turns: true as const } : {}),
       ...(preferPassed ? { preferPassed } : {}),
@@ -730,6 +814,7 @@ export function route(input: RoutingInput): RoutingDecision {
     ...(input.catalog.length > 0 ? { unserveable: true as const, ...askedSlot } : {}),
     reasons,
     candidates: candidates(),
+    ...counted,
     ...(preferPassed ? { preferPassed } : {}),
   };
 }

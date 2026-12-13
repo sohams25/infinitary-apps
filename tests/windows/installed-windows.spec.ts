@@ -990,12 +990,12 @@ test("the Windows installer installs for this person, offers Git, starts the com
       keep("work-join-console.txt", consoleText(consolePid));
       if (evidence) screenshot(join(evidence, "work-join-console.png"));
 
-      // Task Scheduler runs `work run` as this person in their session, again each minute after it ends.
+      // Task Scheduler runs `work run --background` as this person in their session, again each minute after it ends.
       await expect.poll(() => runTask(label)?.state, { timeout: 120_000 }).toBe("Running");
       const task = runTask(label);
       keep("work-task.json", JSON.stringify(task, null, 2));
       expect(task?.execute.toLowerCase()).toBe(executable.toLowerCase());
-      expect(task?.arguments).toBe("work run");
+      expect(task?.arguments).toBe("work run --background");
       expect(task?.logonType).toBe("Interactive");
       const again = ps<string>(
         "@((Get-ScheduledTask -TaskPath '\\' -TaskName $env:WORK_TASK).Triggers | ForEach-Object { $_.Repetition.Interval } | Where-Object { $_ }) -join ' '",
@@ -1056,11 +1056,11 @@ test("the Windows installer installs for this person, offers Git, starts the com
     }
   });
 
-  await test.step("the window joins a home by its pasted link and sets up the same Task Scheduler work, which leaves when the home removes it", async () => {
+  await test.step("the window joins a home by its pasted link and sets up the same Task Scheduler work, which leaves when the home removes it; asked to approve secret uses, it says it needs Windows Hello and keeps no key", async () => {
     const dataDir = join(appData, "infinitary");
     const workDir = join(dataDir, "work");
     const label = serviceLabel("release");
-    const home = await standInHome({ anotherComputer: true });
+    const home = await standInHome({ anotherComputer: true, asksApproval: true });
     const launched = await launchInstalled({ ownDataDir: dataDir });
     try {
       const { link } = home.pairing.invite({ kind: "mac", at: `127.0.0.1:${home.port}` });
@@ -1085,7 +1085,7 @@ test("the Windows installer installs for this person, offers Git, starts the com
       const task = runTask(label);
       keep("window-work-task.json", JSON.stringify(task, null, 2));
       expect(task?.execute.toLowerCase()).toBe(executable.toLowerCase());
-      expect(task?.arguments).toBe("work run");
+      expect(task?.arguments).toBe("work run --background");
       expect(task?.logonType).toBe("Interactive");
       await expect.poll(() => home.reached, { timeout: 120_000 }).toContain(device?.id);
       // The run the window started has gone while the joined work run reaches the home, before
@@ -1104,6 +1104,19 @@ test("the Windows installer installs for this person, offers Git, starts the com
         })
         .toBe(true);
       if (evidence) screenshot(join(evidence, "window-joined.png"));
+      // INF-10078's approved plan, part windows-hello-approver: the home asks this
+      // PC to approve secret uses; its Windows Hello bindings load and answer, and
+      // this check's machine has no Windows Hello set up, so the PC offers no key
+      // and says so rather than asking for the Windows password.
+      await expect.poll(() => home.enrolls.length, { timeout: 120_000 }).toBeGreaterThan(0);
+      keep("window-secret-approver.json", JSON.stringify(home.enrolls, null, 2));
+      // Each read while the home asks offers again, so the count is not fixed; every offer says why it keeps no key.
+      for (const offer of home.enrolls)
+        expect(offer).toEqual({
+          device: expect.any(String),
+          label: expect.any(String),
+          cannot: "windows-hello",
+        });
 
       home.pairing.remove(device?.id ?? "");
       await expect.poll(() => runTask(label), { timeout: 120_000 }).toBe(null);
@@ -1125,7 +1138,7 @@ test("the Windows installer installs for this person, offers Git, starts the com
     }
   });
 
-  await test.step("the window joins a home by its address with Windows' own ssh.exe and ssh-keyscan.exe, which read the server's check line and sign in with the person's key; a port nobody answers reads as SSH off, and the PC offers no add by address", async () => {
+  await test.step("the window joins a home by its address across a handshake as slow as a network's with Windows' own ssh.exe, which reads the server's check line and signs in with the person's key; a port nobody answers reads as SSH off, and the PC offers no add by address", async () => {
     const serverDir = process.env.INFINITARY_WINDOWS_SSHD;
     if (!serverDir) throw new Error("windows.yml named no SSH server (INFINITARY_WINDOWS_SSHD)");
     const dataDir = join(appData, "infinitary");
@@ -1146,6 +1159,9 @@ test("the Windows installer installs for this person, offers Git, starts the com
       bash: join(gitRoot, "bin", "bash.exe"),
       dataDir: homeData,
       user,
+      // Outside issue #735: across 10 ms or more, Windows' own ssh-keyscan.exe waited out its
+      // whole timeout and the join refused the server; a loopback connect never showed it.
+      handshakeDelayMs: 100,
     });
     const launched = await launchInstalled({ ownDataDir: dataDir });
     try {
@@ -1158,7 +1174,8 @@ test("the Windows installer installs for this person, offers Git, starts the com
       const addresses = await launched.page.evaluate(() => window.infinitary.devices.addresses());
       expect(addresses.addsByAddress).toBe(false);
 
-      // Nothing listens at that port: ssh-keyscan.exe is refused, and the join says SSH is off there.
+      // Nothing listens at that port: ssh.exe and the port probe are refused, and the join says SSH
+      // is off there.
       const nobody = `ssh://${user}@127.0.0.1:${await claimedPort()}`;
       const refused = await launched.page.evaluate(
         (address) => window.infinitary.devices.joinAt(address),
@@ -1167,15 +1184,19 @@ test("the Windows installer installs for this person, offers Git, starts the com
       keep("address-join-refused.json", JSON.stringify(refused, null, 2));
       expect(refused).toEqual({ refused: "remote-login-off" });
 
-      // The first ask reads the server's key and asks for the person's yes on its check line before
-      // any sign-in: the line names the key Windows' ssh-keygen made there. ssh-keyscan.exe stops at
-      // the key exchange this server picks, as every OpenSSH server from 8.5 on does, so ssh.exe
-      // reads the key instead (hostKey.ts).
+      // The first ask reads the server's key with ssh.exe and asks for the person's yes on its
+      // check line before any sign-in: the line names the key Windows' ssh-keygen made there.
+      // ssh-keyscan.exe cannot finish the key exchange this server picks, as every OpenSSH server
+      // from 8.5 on does, so the PC never runs it (hostKey.ts).
+      const asking = Date.now();
       const asked = await launched.page.evaluate(
         (address) => window.infinitary.devices.joinAt(address),
         sshd.address,
       );
-      keep("address-join-confirm.json", JSON.stringify(asked, null, 2));
+      keep(
+        "address-join-confirm.json",
+        JSON.stringify({ ...asked, answeredInMs: Date.now() - asking }, null, 2),
+      );
       if (!("asks" in asked) || asked.asks !== "confirm")
         throw new Error(`the join asked no check line: ${JSON.stringify(asked)}`);
       expect(sshd.fingerprint).not.toBe("");
@@ -1344,7 +1365,9 @@ async function jobPidsFile(git: string, repo: string): Promise<string> {
  * its own account is never this one unless `ownSid` names it. `reached` lists each computer that
  * reached it to take its work, once per contact.
  */
-async function standInHome(options: { ownSid?: string; anotherComputer?: boolean } = {}) {
+async function standInHome(
+  options: { ownSid?: string; anotherComputer?: boolean; asksApproval?: boolean } = {},
+) {
   const ownSid = options.ownSid ?? "S-1-5-21-1000000000-1000000000-1000000000-1999";
   const port = await claimedPort();
   const pairing = new DevicePairing({
@@ -1358,8 +1381,24 @@ async function standInHome(options: { ownSid?: string; anotherComputer?: boolean
     // runs work (`joinedKind`, docs/devices.md, "Joining").
     ...(options.anotherComputer ? { joinsFromAnotherMac: true } : {}),
   });
+  /** What a window offered `inf:secrets:enroll` while the home asked it to approve secret uses. */
+  const enrolls: unknown[] = [];
   const connection = startConnection({
-    dispatch: (async (channel) => {
+    dispatch: (async (channel, rawArgs) => {
+      // As the captain's switch on its Devices row does (`ask-phone`): the next read answers `asked`.
+      if (options.asksApproval && channel === "inf:secrets:approvals")
+        return {
+          availability: "available",
+          home: "stand-in-home",
+          device: null,
+          offered: false,
+          asked: true,
+          waiting: [],
+        };
+      if (options.asksApproval && channel === "inf:secrets:enroll") {
+        enrolls.push((rawArgs as unknown[])[0]);
+        return null;
+      }
       throw new Error(`Rejected ${channel}`);
     }) as CoreDispatch,
     events: new CoreEventBus(),
@@ -1376,6 +1415,7 @@ async function standInHome(options: { ownSid?: string; anotherComputer?: boolean
     port,
     pairing,
     reached,
+    enrolls,
     connection,
     close: async () => {
       await connection.close();

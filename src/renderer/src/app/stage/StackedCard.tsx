@@ -56,11 +56,12 @@ import {
 import { playCardSound, stopCardSound, useCardSound } from "../../cards/playingSound";
 import { QuestionStepper } from "../../cards/QuestionStepper";
 import { QUESTION_EVENT } from "../../cards/questionEvent";
+import { noteAsking, sendFromQuestion } from "../../cards/questionSend";
 import { revisedLine } from "../../cards/revisedLine";
 import { SecretAskFields } from "../../cards/SecretAskFields";
 import { SecretBringPicks } from "../../cards/SecretBringPicks";
 import { useBodyEntrance } from "../../cards/SurfaceReveal";
-import { CardTaskKey, KeyedText } from "../../cards/TaskKey";
+import { CardProjectParts, CardTaskKey, KeyedText } from "../../cards/TaskKey";
 import { useChoiceAttachmentsHome } from "../../cards/useAnnotationHome";
 import { Button, ResponseCard } from "../../design";
 import { RiskChart, riskBodyInset, riskChartBox } from "../../design/cards/RiskChart";
@@ -70,6 +71,7 @@ import { useConnectionNoticeCovers } from "../../devices/RemoteControl";
 import { changesOff, changesOffWords, doneThereWords, isView } from "../../devices/viewWords";
 import type { CardKindContribution } from "../../plugins/contributions";
 import { startFirstmateMove } from "../../settings/firstmateMove";
+import { settingsPlaceWords } from "../../settings/placeWords";
 import type { CardMount } from "../cardActions";
 import { mainMessageRefusal } from "../composer";
 import { useCommandKeys } from "../keyHints";
@@ -122,6 +124,8 @@ export type StackedCardProps = {
   theme: Theme;
   /** The size the card is shown at, told to its body's document. */
   size: CardWidth;
+  /** The card is maximized, told to its body's document with its size. */
+  maximized?: boolean;
   /** Prepared before it is shown: only its body, drawn at its final width. */
   bare?: boolean;
   /**
@@ -180,6 +184,7 @@ export function StackedCard({
   chrome,
   theme,
   size,
+  maximized = false,
   bare = false,
   active = true,
   reply,
@@ -383,8 +388,9 @@ export function StackedCard({
   });
   // The task the card is about leads its head as the card's door to the
   // task's record (INF-358); a card about no task draws no key. A first mate
-  // card is its own (INF-2714): its head says first mate. Every task key in
-  // the card's words is a link on every card, its own task's included.
+  // card is its own (INF-2714): its head says first mate, after the projects
+  // of the tasks it acts on or names (#311). Every task key in the card's
+  // words is a link on every card, its own task's included.
   const firstmate = firstmateOwnCard(card);
   const found = useCardTask(card);
   const task = firstmate ? null : found;
@@ -533,7 +539,8 @@ export function StackedCard({
                   ? undefined
                   : (actionOff ??
                     (filesFirst ? pendingReplyWords : thereWords(action)) ??
-                    undefined)
+                    // Where in Settings it opens, named before the press.
+                    settingsPlaceWords(action))
               }
               // The notice shows the reason in place of the label; a
               // screen reader on the button still hears it.
@@ -697,14 +704,35 @@ export function StackedCard({
         bodyRef={bodyRef}
         title={shownTitle}
         titleWords={<KeyedText text={shownTitle} />}
-        taskKey={task && !bare ? <CardTaskKey task={task} cardId={card.id} /> : undefined}
+        taskKey={
+          bare ? undefined : task ? (
+            <CardTaskKey task={task} cardId={card.id} />
+          ) : firstmate && card.projects ? (
+            <CardProjectParts projects={card.projects} cardId={card.id} />
+          ) : undefined
+        }
         meta={cardMetaWords(card.meta)}
         reviewFinding={Boolean(card.reviewTaskId)}
         quick={card.quick}
         place={card.place}
         model={card.model}
         revised={card.changes ? revisedLine(card.changes) : undefined}
-        asked={card.asked ? <AskedLine asked={card.asked} /> : undefined}
+        asked={
+          card.asked ? (
+            <AskedLine
+              asked={card.asked}
+              onOpenCard={
+                bare
+                  ? undefined
+                  : (sourceCardId) => {
+                      const shell = useShellStore.getState();
+                      if (shell.focusCard(sourceCardId)) return;
+                      shell.openPastCard(sourceCardId, { cardId: card.id });
+                    }
+              }
+            />
+          ) : undefined
+        }
         unsafeData={card.unsafeData}
         width="100%"
         // One column of the pair's single container (`CardSurface`), which
@@ -840,6 +868,7 @@ export function StackedCard({
             // drawn as it last was and stops updating.
             {...(card.ended ? {} : { reads: card.reads, sql: card.sql })}
             width={size}
+            maximized={maximized}
             marks={marks}
             revisionStart={(start) =>
               split && start > split.at ? start - split.facts.length : start
@@ -864,6 +893,13 @@ export function StackedCard({
                 void draftPickedFirstmateFolder(card.id);
               else shell.beginDraft(text);
             }}
+            // The send key from a question sends Chat's reply, where Chat is drawn
+            // (docs/keyboard.md, "Moving between a card's questions"). Read when
+            // the key lands, so a prepared card sends once it is shown.
+            {...(chat && cardTakesReplies(card)
+              ? { onQuestionSend: () => sendFromQuestion(card.id, collect, bodyElement.current) }
+              : {})}
+            onAsking={(asking: boolean) => noteAsking(card.id, asking)}
             form={{
               fill: () => useShellStore.getState().cardAnswers[card.id]?.answers,
               onDocumentChange: forgetStepReading,
