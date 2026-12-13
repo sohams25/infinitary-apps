@@ -48,6 +48,9 @@ class CardsDraftsJourney : CardFieldJourney() {
         assertTrue("${typed.length} keys sent ${changes.size} changes: $changes", changes.size in 1..2)
         assertEquals("Each change the phone sent moved the draft's revision once", changes.size, after - before)
 
+        // Point at steps aside while the reply holds the keyboard with words in it, so the keyboard goes down first.
+        if (!exists(hasTestTag("point-at"))) device.pressBack()
+        waitFor("Point at back beside the field") { exists(hasTestTag("point-at")) }
         pointAt(fixture.getString("part"))
         queueNote()
         val noted = waitForDraft(JSONObject().put("notes", JSONArray().put("")))

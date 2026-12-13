@@ -7,7 +7,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -64,7 +63,8 @@ class CardsPlaceJourney : CardJourney() {
         // At its foot the thread follows: a reply and the answer are in view and no jump down shows.
         val answer = fixture.getString("replyAnswer")
         val words = "Exchange 1: go ahead with Thursday."
-        compose.onNodeWithTag("card-reply").performScrollTo().performTextInput(words)
+        // The back's reply field sits at its foot under the thread, always in view.
+        compose.onNodeWithTag("card-reply").performTextInput(words)
         compose.onNodeWithTag("card-send").performClick()
         waitFor("the reply in view") { exists(hasText(words)) && runCatching { compose.onNodeWithText(words).assertIsDisplayed() }.isSuccess }
         waitFor("the answer in view") { exists(hasText(answer)) && runCatching { compose.onNodeWithText(answer).assertIsDisplayed() }.isSuccess }
