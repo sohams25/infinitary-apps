@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-closes-line-once",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card says \"Merging closes this task\" once",
+      "body": "When merging a change would also change the project's own settings or rules, its merge card now says once whether merging closes the task, on your computer and on your phone. Before, each time the card's facts were read again, such as its checks, the line was added once more, so the card could fill with the same sentence. A card that already shows it many times shows it once again the next time its facts are read.",
+      "noPicture": "The merge card looks as it always did; this removes the extra copies of its line.",
+      "noDocsSite": "No docs site page describes the line a merge card ends with.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -44,8 +44,11 @@ export type SettleLevel = (typeof SETTLE_LEVELS)[number];
  */
 export const SETTLE_FACT_VALUE_CLASS = "inf-foot-v";
 
-/** How the host opens a settle card's fact strip; its cells hold no `div`, so the next `</div>` closes it. */
+/** How the host opens a settle card's fact strip. */
 export const SETTLE_FACTS_OPEN = '<div class="inf-facts" data-facts>';
+
+/** How the host opens the strip's section saying why its states need the captain. */
+export const SETTLE_FACTS_NEEDS_OPEN = '<section class="inf-foot-needs">';
 
 /**
  * A settle card's body without the host's fact strip, and the strip itself,
@@ -62,8 +65,17 @@ export function splitSettleFacts(
     ...SPELLINGS.map((spelling) => body.lastIndexOf(`<div class="${spelling}-facts" data-facts>`)),
   );
   if (at < 0) return undefined;
-  const close = body.indexOf("</div>", at);
-  if (close < 0) return undefined;
-  const end = close + "</div>".length;
-  return { body: body.slice(0, at) + body.slice(end), facts: body.slice(at, end), at };
+  // The strip's parts may hold a `div` of their own, such as the project files
+  // line, so the strip ends at the `</div>` that balances its opening, never
+  // at the first one after it.
+  const tags = /<(\/?)div\b[^>]*>/g;
+  tags.lastIndex = at;
+  let depth = 0;
+  for (let tag = tags.exec(body); tag; tag = tags.exec(body)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth > 0) continue;
+    const end = tag.index + tag[0].length;
+    return { body: body.slice(0, at) + body.slice(end), facts: body.slice(at, end), at };
+  }
+  return undefined;
 }

@@ -1,5 +1,6 @@
 import {
   type Card,
+  MERGE_CLOSES_WORDS,
   RISK_DIMENSIONS,
   type RiskDeclaration,
   SETTLE_FACT_VALUE_CLASS,
@@ -889,7 +890,7 @@ describe("a merge card's section state", () => {
 // sentence each, from the paths the change touches under `.infinitary/`.
 describe("a merge card's project files line", () => {
   const now = Date.parse("2026-12-01T20:00:00Z");
-  const strip = (
+  const settleFacts = (
     projectFiles: { path: string; change: "add" | "edit" | "remove" }[],
     head = HEAD,
     projectSettings?: ProjectSettingChange[],
@@ -928,7 +929,14 @@ describe("a merge card's project files line", () => {
       } as unknown as CrewSupervisorOptions,
       { now: () => now, taskDelivery: () => "queue-pr", reviewOpen: () => false },
     );
-    const html = facts.strip("t1") ?? "";
+    return facts;
+  };
+  const strip = (
+    projectFiles: { path: string; change: "add" | "edit" | "remove" }[],
+    head = HEAD,
+    projectSettings?: ProjectSettingChange[],
+  ) => {
+    const html = settleFacts(projectFiles, head, projectSettings).strip("t1") ?? "";
     const line = html.match(/<div class="inf-foot-files" data-project-files>(.*?)<\/div>/)?.[1];
     return line === undefined
       ? undefined
@@ -973,6 +981,44 @@ describe("a merge card's project files line", () => {
     expect(
       strip([{ path: ".infinitary/rules/outside-intake.md", change: "edit" }], EARLIER),
     ).toBeUndefined();
+  });
+
+  // A merge card whose change reached the settings file showed "Merging closes
+  // this task" sixteen times on the phone: each refresh cut the strip at the
+  // files line's own `</div>` and left the old strip's merge line behind it.
+  // A card stored that way loses those lines on its next refresh.
+  it("keeps one merge line through refreshes, and drops the ones a refresh stranded before", () => {
+    const facts = settleFacts([{ path: ".infinitary/settings.json", change: "edit" }]);
+    const read = {
+      facts: (part: TaskFactsPart) => facts.strip("t1", part),
+      othersOpen: () => false,
+      followups: () => undefined,
+    };
+    const story = "<h3>Why</h3><p>The intake rule now names the outside request first.</p>";
+    const merge = {
+      id: "merge",
+      label: "Merge",
+      effect: { kind: "merge" as const, after: "close" as const },
+    };
+    const emitted = emittedSettleFacts(
+      { title: "Reword the intake rule", body: story, actions: [merge] },
+      read,
+    );
+    const stranded = `<p class="inf-merge-closes" data-merge-closes>${MERGE_CLOSES_WORDS.closes}</p></div>`;
+    let card = {
+      ...emitted,
+      id: "card-merge-intake",
+      taskId: "t1",
+      author: "crewmate",
+      meta: "crewmate",
+      priority: 30,
+      status: "ready",
+      createdAt: now,
+      body: `${emitted.body}${stranded.repeat(2)}`,
+    } as Card;
+    for (let refresh = 0; refresh < 3; refresh++) card = settleCardFacts(card, read);
+    expect(card.body).toBe(emitted.body);
+    expect(card.body.split(MERGE_CLOSES_WORDS.closes)).toHaveLength(2);
   });
 });
 

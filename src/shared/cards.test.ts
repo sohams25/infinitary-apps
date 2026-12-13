@@ -19,6 +19,7 @@ import {
   splitSettleFacts,
   takesTaskFacts,
   withMergeClosesLine,
+  withoutStrandedStripTails,
 } from "./cards";
 import { legacyActionEffect, migrateLegacyActions } from "./legacyCardActions";
 
@@ -311,6 +312,21 @@ describe("splitSettleFacts", () => {
     });
   });
 
+  // A strip whose merge reaches the project's settings file holds the files
+  // line's own `div`; cutting at its `</div>` left the merge line in the body.
+  it("lifts a strip holding the project files line whole", () => {
+    const author = "<h3>Why</h3><p>The intake rule names the outside request first.</p>";
+    const withFiles =
+      strip.slice(0, -"</div>".length) +
+      '<div class="inf-foot-files" data-project-files><p>Merging changes the project\'s settings file.</p></div>' +
+      `<p class="inf-merge-closes" data-merge-closes>${MERGE_CLOSES_WORDS.closes}</p></div>`;
+    expect(splitSettleFacts(`${author}${withFiles}${followups}`)).toEqual({
+      body: `${author}${followups}`,
+      facts: withFiles,
+      at: author.length,
+    });
+  });
+
   it("leaves a body with no strip alone", () => {
     expect(splitSettleFacts("<p>Ready to merge.</p>")).toBeUndefined();
   });
@@ -378,6 +394,19 @@ describe("the merge card's closes line", () => {
 
   it("leaves a strip that carries no line as it is", () => {
     expect(splitMergeClosesLine(strip)).toEqual({ strip, words: undefined });
+  });
+
+  // While the strip's cut stopped at the project files line's own `</div>`,
+  // each refresh stranded the old strip's tail after the new strip: its needs
+  // section when a state needed the captain, its merge line on a merge card,
+  // and its closing tag. The next refresh drops every such tail.
+  it("drops the strip tails earlier refreshes stranded, keeping what follows", () => {
+    const needs =
+      '<section class="inf-foot-needs"><p class="inf-foot-why" data-why="checks">The app could not read 2 of 9 checks.</p></section>';
+    const line = `<p class="inf-merge-closes" data-merge-closes>${MERGE_CLOSES_WORDS.closes}</p>`;
+    const followups = '<div class="inf-followups" data-followups><div>FM3K-2</div></div>';
+    const stranded = `${needs}${line}</div>${line}</div>${needs}</div></div>`;
+    expect(withoutStrandedStripTails(`${stranded}${followups}`)).toBe(followups);
   });
 });
 
