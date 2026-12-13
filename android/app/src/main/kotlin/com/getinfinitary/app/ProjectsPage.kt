@@ -201,7 +201,7 @@ private fun CostLimit(cost: PhoneProjectsPage.Cost, enabled: Boolean, set: (Json
                 Text("$", style = PhoneFonts.body, color = palette.muted)
                 PhoneField(
                     amount, { amount = it }, cost.amountLabel, Modifier.width(140.dp).onFocusChanged { typing = it.isFocused },
-                    tag = "project-cost-amount", singleLine = true, enabled = enabled,
+                    tag = "project-cost-field", singleLine = true, enabled = enabled,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                 )
