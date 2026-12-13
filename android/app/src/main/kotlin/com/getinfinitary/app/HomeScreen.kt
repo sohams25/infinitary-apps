@@ -360,7 +360,9 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
         // A card past the cap holds its body's last height with no page, so the row keeps its place without a WebView.
         if (!keepsBody) Box(Modifier.fillMaxWidth().height(bodyHeight).testTag("card-body-held"))
         else if (CardBody.supported) key(card.offerId, card.lifecycleId, card.body, card.actions, card.isPast, card.value["changes"], dark, colorTheme) { AndroidView(
-            modifier = Modifier.fillMaxWidth().height(bodyHeight).padding(horizontal = PhoneTheme.space4).testTag("card-body"),
+            modifier = Modifier.fillMaxWidth().height(bodyHeight).padding(horizontal = PhoneTheme.space4)
+                // "N new" counts a card read only once its body has drawn, so a journey tells a drawn body from one still loading.
+                .testTag(if (height > 0) "card-body" else "card-body-drawing"),
             factory = { viewContext ->
                 CardBody(viewContext, card, dark, colorTheme, drafts.fill(card.id), object : CardBody.Events {
                     override fun drawn(height: Int) { bodyDrawn(height) }

@@ -57,8 +57,11 @@ class CardRowEdgesJourney : SampleHomeJourney() {
 
     /** The row has come to rest on `shown`, which is the only card drawn, and the edges beside it stand as tall as it does, within a pixel. */
     private fun verifyEdges(shown: String, after: String) {
-        waitFor("the row to rest on $shown after $after") {
-            shows(shown) && listOf(photoCard, fridayCard, swapCard).filter { it != shown }.none { shows(it) }
+        val cards = listOf(photoCard, fridayCard, swapCard)
+        try {
+            waitFor("the row to rest on $shown after $after") { shows(shown) && cards.filter { it != shown }.none { shows(it) } }
+        } catch (error: AssertionError) {
+            throw AssertionError("${error.message}; it shows ${cards.filter(::shows)}", error)
         }
         compose.waitForIdle()
         val frame = compose.onNodeWithTag("card-shown-frame").fetchSemanticsNode().size.height

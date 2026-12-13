@@ -2,6 +2,7 @@ package com.getinfinitary.app.journeys
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -26,12 +27,14 @@ class CardsNewJourney : SampleHomeJourney() {
         openSample()
         waitFor("N new beside the pager") { exists(hasTestTag("card-new")) }
         compose.onNodeWithTag("card-new").assertTextEquals("2 NEW")
+        waitForBody(photoCard)
         assertTrue("The next chevron carries a dot toward the unread cards", exists(hasTestTag("next-card-dot")))
         assertFalse("Nothing unread lies before the first card", exists(hasTestTag("previous-card-dot")))
 
         // A press shows the first new card in the stack's order, once the shown card's body has drawn.
         compose.onNodeWithTag("card-new").performClick()
         waitFor("the friday card shown by N new") { shows(fridayCard) && !shows(photoCard) }
+        waitForBody(fridayCard)
         // The Mac's chord for the next new card does what a press does.
         waitFor("N new still offering the third card") { exists(hasTestTag("card-new")) }
         key(KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON or KeyEvent.META_ALT_ON)
@@ -40,4 +43,8 @@ class CardsNewJourney : SampleHomeJourney() {
         waitFor("N new to go away") { !exists(hasTestTag("card-new")) }
         assertFalse("The row did not go round again", shows(photoCard))
     }
+
+    /** A press that leaves a card before its body drew comes back to it once more (`PhoneNewCards`), so each press waits for the draw. */
+    private fun waitForBody(card: String) =
+        waitFor("$card's body to draw") { exists(hasTestTag("card-body") and hasAnyAncestor(hasTestTag(card))) }
 }
