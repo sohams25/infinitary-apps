@@ -350,9 +350,9 @@ class PhoneHome(
      * as a notification's tap does, and opens in the workspace; one of a computer no longer kept, the message box and
      * anywhere else open Home. With no kept computer shown there is no workspace to open anything in.
      */
-    fun tapped(link: PhoneGlanceLink) {
-        if (sample != null || _kept.value.shown == null) return
-        scope.launch {
+    fun tapped(link: PhoneGlanceLink): Job? {
+        if (sample != null || _kept.value.shown == null) return null
+        return scope.launch {
             val place = when (link) {
                 is PhoneGlanceLink.Card -> link.takeIf { showing(it.computer) }
                 is PhoneGlanceLink.Task -> link.takeIf { showing(it.computer) }

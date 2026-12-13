@@ -2,12 +2,14 @@ package com.getinfinitary.app
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.getinfinitary.kit.JoinedMac
 import com.getinfinitary.kit.PhoneGlanceLink
 import com.getinfinitary.kit.PhoneWords
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
@@ -19,42 +21,51 @@ import org.robolectric.annotation.Config
 
 /**
  * Where a tap on the widget leads once the app takes it: a link names the computer it was written for, so a card or a task
- * of a computer other than the one shown opens Home instead of a card the phone does not hold, and with no computer shown
- * there is nowhere to open anything.
+ * of another kept computer shows that computer first, one of a computer no longer kept opens Home instead of a card the
+ * phone does not hold, and with no computer shown there is nowhere to open anything.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class GlanceOpeningTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // Unconfined, so the home's work runs in the test's own thread wherever it does not wait on the kept list's file.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val context: Application = ApplicationProvider.getApplicationContext()
-    private val home = PhoneHome(context, scope, "1.0.0")
+    private val home = PhoneHome(context, scope, "1.0.0") { true }
+    private val studio = JoinedMac(listOf("192.168.1.20:47623"), "a".repeat(43), "phone-1", "Studio")
+    private val office = JoinedMac(listOf("192.168.1.21:47623"), "b".repeat(43), "phone-2", "Office")
 
     @Before fun words() { PhoneWords.source = ResourceWords(context.resources, context.packageName) }
 
     @After fun end() = scope.cancel()
 
     @Test fun withNoComputerShownNothingOpens() {
-        home.tapped(PhoneGlanceLink.Message)
+        assertNull(home.tapped(PhoneGlanceLink.Message))
         assertNull(home.opening.value)
     }
 
-    @Test fun aLinkOfTheComputerShownOpensItsPlace() {
-        home.openSample()
-        home.tapped(PhoneGlanceLink.Card("c-1", "sample"))
-        assertEquals(PhoneGlanceLink.Card("c-1", "sample"), home.opening.value)
-        home.taken()
-        home.tapped(PhoneGlanceLink.Task("t-1", "sample"))
-        assertEquals(PhoneGlanceLink.Task("t-1", "sample"), home.opening.value)
-        home.taken()
-        home.tapped(PhoneGlanceLink.Message)
-        assertEquals(PhoneGlanceLink.Message, home.opening.value)
+    @Test fun aLinkOfTheComputerShownOpensItsPlace() = runBlocking {
+        home.joined(studio)
+        for (link in listOf(PhoneGlanceLink.Card("c-1", studio.pin), PhoneGlanceLink.Task("t-1", studio.pin), PhoneGlanceLink.Message)) {
+            home.tapped(link)?.join()
+            assertEquals(link, home.opening.value)
+            home.taken()
+        }
     }
 
-    @Test fun aCardOrTaskOfAnotherComputerOpensHome() {
-        home.openSample()
-        home.tapped(PhoneGlanceLink.Card("c-1", "another"))
+    @Test fun aCardOrTaskOfAComputerNoLongerKeptOpensHome() = runBlocking {
+        home.joined(studio)
+        home.tapped(PhoneGlanceLink.Card("c-1", office.pin))?.join()
         assertEquals(PhoneGlanceLink.Home, home.opening.value)
-        home.tapped(PhoneGlanceLink.Task("t-1", "another"))
+        home.taken()
+        home.tapped(PhoneGlanceLink.Task("t-1", office.pin))?.join()
         assertEquals(PhoneGlanceLink.Home, home.opening.value)
+    }
+
+    @Test fun aTaskOfAnotherKeptComputerShowsThatComputerFirst() = runBlocking {
+        home.joined(office)
+        home.joined(studio)
+        home.tapped(PhoneGlanceLink.Task("t-1", office.pin))?.join()
+        assertEquals(office.pin, home.kept.value.shown?.pin)
+        assertEquals(PhoneGlanceLink.Task("t-1", office.pin), home.opening.value)
     }
 }
