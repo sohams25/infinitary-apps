@@ -45,8 +45,10 @@ class CardsPlaceJourney : CardJourney() {
         waitFor("the card's back") { exists(hasTestTag("thread-count")) }
         assertFalse("The thread opened above its foot", exists(hasTestTag("thread-jump")))
         // Scrolled to its start the thread shows a plain arrow, and its first message is in reach.
-        repeat(8) { if (!exists(hasText(first))) compose.onNodeWithTag("card-thread").performTouchInput { swipeDown() } }
-        waitFor("the thread's first message") { exists(hasText(first)) }
+        // Every message is in the tree while the thread scrolls, so the swipes go on until the first one is on screen.
+        val firstShown = { runCatching { compose.onNodeWithText(first).assertIsDisplayed() }.isSuccess }
+        repeat(8) { if (!firstShown()) compose.onNodeWithTag("card-thread").performTouchInput { swipeDown() } }
+        waitFor("the thread's first message on screen") { firstShown() }
         waitFor("the plain jump down") { exists(hasTestTag("thread-jump") and hasText("↓")) }
         val before = compose.onNodeWithText(first).getUnclippedBoundsInRoot().top
 

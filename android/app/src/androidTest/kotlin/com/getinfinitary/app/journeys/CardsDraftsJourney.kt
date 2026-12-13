@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
@@ -38,8 +39,9 @@ class CardsDraftsJourney : CardFieldJourney() {
 
         // Words typed key by key go once the captain pauses, never one change a key.
         val typed = "Book the launch for Tuesday"
-        compose.onNodeWithTag("card-reply").performScrollTo().performClick()
-        instrumentation.sendStringSync(typed)
+        val reply = compose.onNodeWithTag("card-reply").performScrollTo()
+        reply.performClick()
+        for (key in typed) reply.performTextInput(key.toString())
         val typedIn = waitForDraft(JSONObject().put("words", typed))
         val changes = typedIn.getJSONArray("changes").let { all -> (0 until all.length()).map(all::getJSONObject) }.filter { it.has("words") }
         val after = typedIn.getJSONObject("draft").getInt("revision")
