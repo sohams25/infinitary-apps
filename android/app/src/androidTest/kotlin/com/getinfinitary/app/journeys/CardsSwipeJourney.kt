@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -70,8 +71,9 @@ class CardsSwipeJourney : JoinedJourney() {
         waitFor("the switch to show") { exists(hasTestTag("phone-swipe-to-decide")) }
         compose.onNodeWithTag("phone-swipe-to-decide", useUnmergedTree = true).assertIsOff()
         picture("swipe-settings-off")
-        compose.onNodeWithTag("phone-swipe-to-decide", useUnmergedTree = true).performClick()
-        compose.onNodeWithTag("phone-swipe-to-decide", useUnmergedTree = true).assertIsOn()
+        // The row sits below the fold of Appearance on a small screen: a tap at its centre would land outside the window.
+        compose.onNodeWithTag("phone-swipe-to-decide", useUnmergedTree = true).performScrollTo().performClick()
+        waitFor("the switch to turn on") { runCatching { compose.onNodeWithTag("phone-swipe-to-decide", useUnmergedTree = true).assertIsOn(); true }.getOrDefault(false) }
         picture("swipe-settings-on")
         assertTrue("The switch is saved on this phone", PhoneAppearance(PreferencesSaved(InstrumentationRegistry.getInstrumentation().targetContext)).swipeToDecide.value)
         back()
