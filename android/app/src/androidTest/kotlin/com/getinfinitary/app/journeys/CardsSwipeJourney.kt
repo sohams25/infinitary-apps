@@ -301,7 +301,7 @@ class CardsSwipeJourney : JoinedJourney() {
         // 17. The captain: "if i'm trying to type something the card goes away". With the keyboard up on the reply field a
         //     sideways drag leaves the card where it is.
         device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
-        compose.onNodeWithTag("card-reply").performScrollTo().performClick()
+        compose.onNodeWithTag("card-reply").performClick()
         waitFor("the keyboard to show") { device.executeShellCommand("dumpsys input_method").contains("mInputShown=true") }
         throwCard(right = true)
         Thread.sleep(500)
