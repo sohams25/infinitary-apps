@@ -124,11 +124,12 @@ private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
     val everyCard by session.cards.collectAsState()
     val held = everyCard.map { it.id }.toSet() - ids.toSet()
     val previous = remember { PreviousStage(ids, held) }
-    // The card the stack's rule keeps shown: a marked arrival comes forward unless a text box holds the keyboard, then it
-    // waits as new; and when the shown card leaves, the unread card first, else the card after it, as on the Mac.
-    val resolved = remember(ids, chosen.value, typing) {
+    // The card the stack's rule keeps shown: a marked arrival comes forward unless a text box in the shown card types, then
+    // it waits as new; and when the shown card leaves, the unread card first, else the card after it, as on the Mac.
+    val cardTyping = LocalCardTyping.current.cardTyping
+    val resolved = remember(ids, chosen.value, cardTyping) {
         val arrival = stage.firstOrNull { it.id !in previous.ids && it.id !in previous.held && it.value["holdsPlace"].flag }
-        if (arrival != null && !typing) arrival.id
+        if (arrival != null && !cardTyping) arrival.id
         else chosen.value?.takeIf { it in ids } ?: PhoneCardDeparture.comesUp(chosen.value, previous.ids, ids) { id -> stage.first { it.id == id }.currentUpdateSeen.not() }
     }
     SideEffect {
@@ -224,7 +225,7 @@ private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                 )
             }
         }
-        if (stage.size > 1) CardPager(stage, model.index, model.shown?.id, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew, { model.turn(-1) }, { model.turn(1) }, model::show)
+        if (stage.size > 1 && !LocalCardTyping.current.pagerAside) CardPager(stage, model.index, model.shown?.id, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew, { model.turn(-1) }, { model.turn(1) }, model::show)
     }
 }
 

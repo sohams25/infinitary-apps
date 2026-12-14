@@ -71,6 +71,7 @@ The kit cannot see the app's resources, so it reads words through `PhoneWords.so
 
 A journey that needs a computer joins a disposable test home: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one (`docs/ios.md`, "Disposable verification"), its control address answers `link` with an `infinitary://join` link, and `adb reverse` gives the emulator that link's port and the control address's port at 127.0.0.1.
 The journey reads both as instrumentation arguments, `joinLink` and `control`, and skips itself without them.
+`KeyboardPinnedJourney`, `KeyboardScrollingJourney`, `KeyboardWaysOutJourney` and `BodyFieldJourney` run this way; the Android check's emulator jobs start no test home yet, so there they skip themselves, and the parity ledger marks them run locally, not covered in CI.
 `android/test-home` holds the one copy of the controls (`TestHome`), which both the app's card journeys (`CardJourney` and its parts, under `android/app/src/androidTest`) and the Macrobenchmark journeys compile in.
 A link joins once, so each Gradle run takes a fresh test home and a fresh link, and starts with the app uninstalled (`adb uninstall com.getinfinitary.app`): an app still joined to an earlier test home opens that home out of reach without asking to join.
 A card journey runs alone by its class:

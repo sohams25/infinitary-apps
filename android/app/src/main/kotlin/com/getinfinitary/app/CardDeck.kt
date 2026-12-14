@@ -139,7 +139,8 @@ internal fun CardDeck(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val typing = WindowInsets.isImeVisible
+    val cardTyping = LocalCardTyping.current.cardTyping
+    val typing = WindowInsets.isImeVisible || cardTyping
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reduceMotion = rememberReduceMotion()
     val ids = stage.map { it.id }
@@ -255,7 +256,7 @@ internal fun CardDeck(
             if (reduceMotion) SwipeChip(state)
         }
         // As the row's, a lone card has no pager, unless a held choice or a not-sent line takes the count's place.
-        if (visible.size > 1 || state.heldEntry != null || state.notSent != null) DeckPager(model, visible, if (unshown.isEmpty()) 0 else newCards.fresh(visible, shown).size, ::showNew, reduceMotion, ::page)
+        if ((visible.size > 1 || state.heldEntry != null || state.notSent != null) && !LocalCardTyping.current.pagerAside) DeckPager(model, visible, if (unshown.isEmpty()) 0 else newCards.fresh(visible, shown).size, ::showNew, reduceMotion, ::page)
         // The popover opens above the deck's foot whether or not a pager stands under it, so a lone card's throw shows it too.
         if (state.menuOpen) state.menuVersion?.cardId?.let { id -> stackNow.firstOrNull { it.id == id } }?.let { card ->
             val foot = placed.coordinates?.takeIf { it.isAttached }?.boundsInWindow()

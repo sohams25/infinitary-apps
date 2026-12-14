@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -44,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -53,10 +56,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.focusable
@@ -78,6 +83,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -449,7 +455,11 @@ internal fun NewCardNotice(notice: PhoneNotice, haze: HazeState, frosted: Boolea
     }
 }
 
-/** Home: the stage's row of cards and, under it, the message box with its last two rounds. */
+/**
+ * Home: the stage's row of cards and, under it, the message box with its last two rounds. While a box in the shown card
+ * holds the keyboard the pager, the last turn and the message box step aside, the message box keeping its draft in the
+ * workspace, and the card grows down to its own 8 dp of room above the keyboard (INF-3468).
+ */
 @Composable
 private fun HomeColumn(
     session: PhoneSession,
@@ -468,9 +478,19 @@ private fun HomeColumn(
     openTask: (String) -> Unit,
     modifier: Modifier,
 ) {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val windowHeight by rememberUpdatedState(LocalConfiguration.current.screenHeightDp)
+    val typing = remember { CardTyping(keyboardUp = { ime.getBottom(density) > 0 }, compactHeight = { PhoneLayout.compactHeight(windowHeight) }) }
     Column(modifier.fillMaxHeight().imePadding()) {
-        HomeStage(session, stage, bodies, paging, swipeToDecide, reason, scene, focus, Modifier.weight(1f), openTask)
-        MessageBox(session, draft, haze, frosted, over, openConversation)
+        CompositionLocalProvider(LocalCardTyping provides typing) {
+            HomeStage(session, stage, bodies, paging, swipeToDecide, reason, scene, focus, Modifier.weight(1f), openTask)
+        }
+        // Composed but unplaced while a card types, so a send still in flight keeps its scope and its restore.
+        Box(Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            if (typing.cardTyping) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }) { MessageBox(session, draft, haze, frosted, over, openConversation, onFocus = { typing.messageBoxFocused = it }) }
     }
 }
 

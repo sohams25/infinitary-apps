@@ -51,6 +51,8 @@ abstract class CardJourney {
 
     @Before fun joinTheTestHome() {
         TestHome.require()
+        // The first join asks Android for notifications once; its system dialog would hold the window until the journey gave up.
+        JourneyHome.allowNotifications()
         if (exists(hasTestTag("settings-button"))) return
         compose.runOnUiThread {
             compose.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TestHome.joinLink)).setClass(compose.activity, MainActivity::class.java))

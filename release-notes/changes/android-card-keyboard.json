@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-card-keyboard",
+      "reason": "Keeps a card's reply and the text boxes in its body in view above the keyboard in the Android app, the way the iPhone app does; no Android build is released to anyone until the Play release workflow lands, so nobody using Infinitary can see it yet."
+    }
+  ]
+}

@@ -57,6 +57,12 @@ export const ANDROID_PARTS = [
   { name: "cards-drafts", test: "com.getinfinitary.app.journeys.CardsDraftsJourney", iphone: "cards-drafts" },
   // A choice carries the field's photos and notes, or waits on a computer that cannot take them (docs/android.md, "Home").
   { name: "cards-carried", test: "com.getinfinitary.app.journeys.CardsCarriedJourney", iphone: "cards-carried" },
+  // A card under the keyboard (docs/android.md, "Typing in a card"). Each joins a disposable test home named by the
+  // `joinLink` and `control` instrumentation arguments and skips itself without them (docs/android-build.md, "Test homes").
+  { name: "keyboard-pinned", test: "com.getinfinitary.app.journeys.KeyboardPinnedJourney", iphone: "keyboard-pinned" },
+  { name: "keyboard-scrolling", test: "com.getinfinitary.app.journeys.KeyboardScrollingJourney", iphone: "keyboard-scrolling" },
+  { name: "keyboard-ways-out", test: "com.getinfinitary.app.journeys.KeyboardWaysOutJourney", iphone: "keyboard-ways-out" },
+  { name: "body-field", test: "com.getinfinitary.app.journeys.BodyFieldJourney", iphone: "body-field" },
   // Swipe to decide (docs/android.md, "Swipe to decide"): the switch, the deck, throws, the popover menu, the 4-second Undo
   // hold and Critique, against the test home's swipe fixtures, so it runs locally like the other journeys that join a test home.
   { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe" },

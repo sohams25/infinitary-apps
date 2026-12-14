@@ -9,6 +9,7 @@ import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import androidx.compose.ui.geometry.Rect
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -113,6 +114,8 @@ class CardBody(
         fun annotationIdle() {}
         /** The body left Point at on its own, as the Mac's does. */
         fun pointExit() {}
+        /** The body's text box that holds the focus, in dp inside this view, or null once none does (INF-3468). */
+        fun typing(box: Rect?) {}
     }
 
     /** The reads a crewmate card's body may subscribe to (`docs/ui-plugins.md`, "A card's reads"), and what it hears of the computer. */
@@ -201,10 +204,22 @@ class CardBody(
             }
             WebViewCompat.addDocumentStartJavaScript(this, CLAIMS_SCRIPT, setOf("*"))
             seen += this
+            // The focused text box's rectangle comes the same way; it only moves the card's scroller (`typing`).
+            WebViewCompat.addWebMessageListener(this, FOCUS_BRIDGE, setOf("*")) { _, message, _, isMainFrame, _ ->
+                if (!isMainFrame) events.typing(box(message.data))
+            }
+            WebViewCompat.addDocumentStartJavaScript(this, FOCUS_SCRIPT, setOf("*"))
         }
         loadDataWithBaseURL("$ORIGIN/card/", page(dark), "text/html", "utf-8", null)
         // Only a card's own body is watched: a fact strip or a cover has no Retry of its own to fall back on.
         if (!strip && covering == null) main.postDelayed(looking, PhoneCardWatchdog.LOOK_MS)
+    }
+
+    /** The focused box's left, top, width and height in dp, or none. */
+    private fun box(reported: String?): Rect? {
+        val parts = reported?.let { runCatching { PhoneJson.parse(it).list.mapNotNull { part -> part.numeric } }.getOrNull() }
+        if (parts == null || parts.size != 4 || parts.any { !it.isFinite() }) return null
+        return Rect(parts[0].toFloat(), parts[1].toFloat(), (parts[0] + parts[2]).toFloat(), (parts[1] + parts[3]).toFloat())
     }
 
     fun close() {
@@ -625,6 +640,47 @@ class CardBody(
               }
               if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
               addEventListener("load", queue);
+            })();
+        """.trimIndent()
+
+        private const val FOCUS_BRIDGE = "cardFocusAndroid"
+
+        /**
+         * Reports the rectangle of the text box that holds the focus, from every frame but the top one: an input that
+         * takes typed words, a text area or an editable element. The rectangle is rounded outward, so its foot is never
+         * above the edge the screen draws, which the margin under it counts from.
+         */
+        private val FOCUS_SCRIPT = """
+            (function(){
+              if (window === window.top || !window.$FOCUS_BRIDGE) return;
+              var untyped = {button:1,checkbox:1,color:1,file:1,hidden:1,image:1,radio:1,range:1,reset:1,submit:1};
+              var queued = false, last = "";
+              function typed(element) {
+                return !!element && (element.localName === "textarea" || element.isContentEditable ||
+                  (element.localName === "input" && !untyped[element.type]));
+              }
+              function measure() {
+                queued = false;
+                var element = document.activeElement, box = [];
+                if (typed(element)) {
+                  var rect = element.getBoundingClientRect();
+                  if (rect.width > 0 && rect.height > 0) {
+                    var left = Math.floor(rect.left), top = Math.floor(rect.top);
+                    box = [left, top, Math.ceil(rect.right) - left, Math.ceil(rect.bottom) - top];
+                  }
+                }
+                var said = JSON.stringify(box);
+                if (said === last) return;
+                last = said;
+                window.$FOCUS_BRIDGE.postMessage(said);
+              }
+              function queue() { if (!queued) { queued = true; requestAnimationFrame(measure); } }
+              // WebView.clearFocus() blurs the window but leaves document.activeElement on the box, so the box would never leave.
+              addEventListener("blur", function(event) { if (event.target === window && typed(document.activeElement)) document.activeElement.blur(); });
+              addEventListener("focusin", queue, true);
+              addEventListener("focusout", queue, true);
+              addEventListener("input", queue, true);
+              addEventListener("DOMContentLoaded", function() { new ResizeObserver(queue).observe(document.documentElement); });
             })();
         """.trimIndent()
 
