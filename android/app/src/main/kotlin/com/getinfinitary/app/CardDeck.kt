@@ -113,9 +113,14 @@ import com.getinfinitary.kit.PhoneSwipeSide
 import com.getinfinitary.kit.PhoneSwipeCardVersion
 import com.getinfinitary.kit.flag
 import com.getinfinitary.kit.get
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private const val FRAME_MILLIS = 16L
 
 /** The gutter on each side of the deck, as the row's: the cards take the stage's width less it. */
 private val GUTTER = PhoneTheme.space4
@@ -534,7 +539,9 @@ private fun UndoCapsule(label: String, startedAt: Long, reduceMotion: Boolean, u
         if (reduceMotion) return@LaunchedEffect
         val seconds = PhoneSwipeDecideMotion.UNDO_HOLD_SECONDS
         while (remaining > 0f) {
-            androidx.compose.runtime.withFrameNanos { }
+            // Ticks on the wall clock, not a frame-callback loop: a Compose test counts a pending frame callback as busy and
+            // would wait out the whole hold before it could look at the capsule.
+            withContext(Dispatchers.Default) { delay(FRAME_MILLIS) }
             remaining = max(0.0, min(1.0, 1 - (SystemClock.uptimeMillis() - startedAt) / 1000.0 / max(seconds, 0.01))).toFloat()
         }
     }
