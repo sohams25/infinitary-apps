@@ -190,7 +190,7 @@ Critique on a ready plan card answers nothing: no throw or menu offers it, and i
 Under Remove animations the card stays still and darkens while a chip at the choice's side carries the label and the reason, with no bookmark.
 `PhoneSwipeToDecideTest`, `PhoneCardDeckOrderTest` and `PhoneSwipeBookmarkTest` are the iPhone's three suites on the JVM, and the `cards-swipe` journey (`CardsSwipeJourney`) drives the switch, deck, throws, Undo, menus, required question, note, deck order, held deck and Critique against the test home's swipe fixtures.
 A card's Secrets approval, save and bring buttons are read as typed facts (`PhoneSecretAsk`, `PhoneSecretBring`) so a throw never presses them.
-The deck keeps the bodies of the shown card and, on a phone whose memory class is 192 MB or more, the card under it; the card held for Undo and the card before the shown one are built again when they come back.
+The deck keeps the body of the shown card alone; the cards under it are plain edges, and a card that comes up, or comes back from Undo, builds its body again.
 
 ### Typing in a card
 

@@ -1,6 +1,5 @@
 package com.getinfinitary.app
 
-import android.app.ActivityManager
 import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -181,7 +180,6 @@ internal fun CardDeck(
     val commanded = command?.let { it.card in ids } == true
     LaunchedEffect(command, commanded) { if (commanded) command?.let { if (!model.waits(it.card)) chosen.value = it.card } }
 
-    val neighbours = remember { context.getSystemService(ActivityManager::class.java).memoryClass >= 192 }
     val newCards = remember { PhoneNewCards() }
     var newVersion by remember { mutableIntStateOf(0) }
     val shown = model.shown
@@ -250,7 +248,7 @@ internal fun CardDeck(
             Box(Modifier.fillMaxSize().padding(top = (PhoneSwipeDecideMotion.PEEK * peek).dp)) {
                 val slots = (under.mapIndexed { index, card -> card to index + 1 }.reversed() + listOfNotNull(shown?.let { it to 0 }))
                 for ((card, depth) in slots) key(card.id) {
-                    DeckSlot(session, card, panes.getOrPut(card.id) { CardPaneState() }, depth, state, bridge, cardWidth, rtl, reduceMotion, neighbours, bodies, atRest, paging, openTask)
+                    DeckSlot(session, card, panes.getOrPut(card.id) { CardPaneState() }, depth, state, bridge, cardWidth, rtl, reduceMotion, bodies, atRest, paging, openTask)
                 }
             }
             if (reduceMotion) SwipeChip(state)
@@ -269,14 +267,13 @@ internal fun CardDeck(
 }
 
 /**
- * One card of the deck. Under the shown card it is drawn smaller and higher, a plain edge two cards down and a real card
- * one down, so the card that comes up keeps its page; on top it takes the throw: its offset, its tap fly-off, a lean about
+ * One card of the deck. Under the shown card it is a plain edge, drawn smaller and higher; on top it takes the throw: its offset, its tap fly-off, a lean about
  * the foot of its unmoved place, Reduce Motion's darkening, and the bookmark behind its face and above the next card.
  */
 @Composable
 private fun DeckSlot(
     session: PhoneSession, card: PhoneCard, pane: CardPaneState, depth: Int, state: DeckState, bridge: DeckBridge, cardWidth: androidx.compose.ui.unit.Dp,
-    rtl: Boolean, reduceMotion: Boolean, neighbours: Boolean, bodies: MutableMap<String, Int>, atRest: Boolean,
+    rtl: Boolean, reduceMotion: Boolean, bodies: MutableMap<String, Int>, atRest: Boolean,
     paging: CardPaging, openTask: ((String) -> Unit)?,
 ) {
     val density = LocalDensity.current.density
@@ -310,9 +307,10 @@ private fun DeckSlot(
     ) {
         Box(Modifier.fillMaxSize().then(inner).padding(horizontal = GUTTER)) {
             if (moves) Bookmark(state, size, density)
-            if (depth >= 2) DeckEdge()
+            // A card under the shown one is a plain edge: a real page there draws its whole height below a shown card that is shorter.
+            if (depth >= 1) DeckEdge()
             else CardPage(
-                session, card, pane, shown = isShown && atRest, keepsBody = isShown || neighbours, bodies = bodies, paging = paging, openTask = openTask,
+                session, card, pane, shown = isShown && atRest, keepsBody = true, bodies = bodies, paging = paging, openTask = openTask,
                 deck = if (isShown) bridge else null,
             )
             // Reduce Motion darkens the shown card where the bookmark would sit.
