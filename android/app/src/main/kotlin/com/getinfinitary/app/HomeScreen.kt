@@ -22,8 +22,6 @@ import com.getinfinitary.kit.PhoneChoiceCarry
 import com.getinfinitary.kit.PhoneLimits
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +37,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -138,9 +137,10 @@ internal fun HomeStage(
     LaunchedEffect(past, stageIds) { if (past in stageIds) past = null }
     LaunchedEffect(past, pasts) { past?.let { id -> if (pasts.none { it.id == id }) runCatching { session.readPast(id) } } }
     val standing = pasts.firstOrNull { it.id == past }
+    val standingPane = remember(past) { CardPaneState() }
     when {
         standing != null -> Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 576.dp).fillMaxSize()) { CardPage(session, standing, shown = true, keepsBody = true, bodies, paging, openTask) { past = null } }
+            Box(Modifier.widthIn(max = 576.dp).fillMaxSize()) { CardPage(session, standing, standingPane, shown = true, keepsBody = true, bodies, paging, openTask) { past = null } }
         }
         // An empty stage is the crew's: the scene draws under the whole window and this frame lines it up (`CrewStage`).
         // While composed the stage counts the crew as seen (`CharacterReactions.shown`), so a Home kept under another tab drops it.
