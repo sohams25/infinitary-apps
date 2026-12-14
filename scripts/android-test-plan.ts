@@ -49,6 +49,14 @@ export const ANDROID_PARTS = [
   { name: "cards-reads", test: "com.getinfinitary.app.journeys.CardsReadsJourney", iphone: "cards-reads" },
   { name: "cards-run", test: "com.getinfinitary.app.journeys.CardsRunJourney", iphone: "cards-run" },
   { name: "cards-diagram", test: "com.getinfinitary.app.journeys.CardsDiagramJourney", iphone: "cards-diagram" },
+  // A card's thread on its back keeps the captain's place (docs/android.md, "Home").
+  { name: "cards-place", test: "com.getinfinitary.app.journeys.CardsPlaceJourney", iphone: "cards-place" },
+  // Notes on a card's body, by Point at and by a selection's Annotate, queued and sent with a reply (docs/android.md, "Home").
+  { name: "cards-notes", test: "com.getinfinitary.app.journeys.CardsNotesJourney", iphone: "cards-notes" },
+  // A card's picks, words and notes kept with the computer and shared with its other screens (docs/android.md, "Home").
+  { name: "cards-drafts", test: "com.getinfinitary.app.journeys.CardsDraftsJourney", iphone: "cards-drafts" },
+  // A choice carries the field's photos and notes, or waits on a computer that cannot take them (docs/android.md, "Home").
+  { name: "cards-carried", test: "com.getinfinitary.app.journeys.CardsCarriedJourney", iphone: "cards-carried" },
 ] as const satisfies readonly AndroidPartRow[];
 
 export type AndroidPart = (typeof ANDROID_PARTS)[number]["name"];

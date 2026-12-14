@@ -1,8 +1,5 @@
 package com.getinfinitary.app
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +52,6 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -629,24 +625,12 @@ private fun SteerBox(
     send: (PhoneIntent.Kind, List<JsonElement>, () -> Unit) -> Unit,
 ) {
     val palette = LocalPalette.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val sets by session.homeTakesPictureSets.collectAsState()
     var draft by rememberSaveable(task.id) { mutableStateOf("") }
     val photos = remember(task.id) { mutableStateListOf<PhonePhoto>() }
-    var loading by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(
-        PhonePictureBudget.selectionLimit(photos.map { it.data.size }, sets)
-            ?.let { ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, it)) } ?: ActivityResultContracts.PickMultipleVisualMedia(),
-    ) { picked ->
-        if (picked.isEmpty()) return@rememberLauncherForActivityResult
-        scope.launch {
-            loading = true
-            problem = addPickedPhotos(context.contentResolver, picked, { photos }, { photos.add(it) }, sets, PhoneMessages.`phoneComposerPhotoFailed`())
-            loading = false
-        }
-    }
+    val picker = rememberPhotoPicker(photos, sets, PhoneMessages.`phoneComposerPhotoFailed`()) { problem = it }
+    val loading = picker.loading
     val sendable = (draft.isNotBlank() || photos.isNotEmpty()) && !busy && !loading && canChange
 
     fun steer() {
@@ -672,7 +656,7 @@ private fun SteerBox(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onClick = picker::open,
                 enabled = !loading && !busy && canChange && PhonePictureBudget.hasRoom(photos.map { it.data.size }, sets),
                 modifier = Modifier.size(44.dp).testTag("steer-photos").semantics { contentDescription = PhoneMessages.`phoneComposerPhotos`() },
             ) { Icon(PhoneIcons.image, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp)) }

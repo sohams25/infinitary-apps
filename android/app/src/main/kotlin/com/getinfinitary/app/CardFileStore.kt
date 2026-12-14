@@ -10,14 +10,13 @@ import java.io.File
 import java.util.UUID
 
 /**
- * The cache's `card-files` folder, which the app's one FileProvider shares (`card_file_paths.xml`): a card's file the
- * captain opens is handed to the system's viewer from it, and a reply's photo comes back from the camera into it. Each
- * copy waits in a folder of its own; the cache is never backed up, and each start of the app removes the whole folder.
+ * The cache's `card-files` folder, which the app's one FileProvider shares (`card_file_paths.xml`): a reply's photo comes
+ * back from the camera into it. Each copy waits in a folder of its own, under a kind such as `reply-photos`; the cache
+ * is never backed up, and each start of the app removes what has waited longer than a day.
  */
 internal object CardFileStore {
     private const val FOLDER = "card-files"
-    /** A left folder on its way out; one a removal never finished goes at the next start. */
-    private const val GONE = "card-files-gone-"
+    private const val KEEP_MS = 24L * 60 * 60 * 1000
 
     /** A new, empty folder of its own under `card-files/`, under `kind` when given, such as `reply-photos`. */
     fun folder(context: Context, kind: String? = null): File {
@@ -29,13 +28,26 @@ internal object CardFileStore {
     fun uri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.cardfiles", file)
 
     /**
-     * Removes every copy a closed app left. The folder moves aside at once, so a copy made from here on is never caught
-     * by the removal, which runs on `scope` off the main thread, since the folder may hold a gigabyte.
+     * Removes what a closed app left more than a day ago, off the main thread on `scope`. A copy newer than that stays,
+     * since Android may start the app again while the camera is open and the photo it takes is read then
+     * (`rememberReplyCamera`).
      */
     fun clearLeftovers(context: Context, scope: CoroutineScope) {
-        val cache = context.cacheDir
-        root(context).renameTo(File(cache, "$GONE${UUID.randomUUID()}"))
-        scope.launch(Dispatchers.IO) { cache.listFiles { file -> file.name.startsWith(GONE) }?.forEach { it.deleteRecursively() } }
+        val cutoff = System.currentTimeMillis() - KEEP_MS
+        scope.launch(Dispatchers.IO) { sweep(root(context), cutoff) }
+    }
+
+    /** Removes files and then folders last changed before `cutoff`; a folder's time is read before its files go, which changes it. */
+    private fun sweep(dir: File, cutoff: Long) {
+        dir.listFiles()?.forEach { entry ->
+            val old = entry.lastModified() < cutoff
+            if (entry.isDirectory) {
+                sweep(entry, cutoff)
+                if (old && entry.list().isNullOrEmpty()) entry.delete()
+            } else if (old) {
+                entry.delete()
+            }
+        }
     }
 
     private fun root(context: Context) = File(context.cacheDir, FOLDER)

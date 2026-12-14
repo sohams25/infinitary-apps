@@ -96,6 +96,18 @@ class PhoneCard private constructor(val value: JsonObject) {
             return ending["at"].numeric?.let { "$words · ${PhoneFormats.dateTime(it)}" } ?: words
         }
 
+    /** Whether its field takes a reply: the first mate's own cards and a crewmate's with a task to answer, as the Mac's `cardAnswerer` reads. */
+    val takesReplies: Boolean
+        get() = value["replies"] != JsonPrimitive(false) && (author == "firstmate" || value["answeredBy"].text == "firstmate" ||
+            ((author == "crewmate" || value["answeredBy"].text == "crewmate") && taskId != null))
+
+    /** Its answerer is at work on it, as the Mac's `entryWorking`: the first mate's turn on a card it answers, otherwise its task's crewmate running. */
+    fun working(firstmateBusy: Boolean, taskActivity: String?): Boolean {
+        if (isPast) return false
+        val firstmateAnswers = value["replies"] != JsonPrimitive(false) && value["answeredBy"].text == "firstmate"
+        return if (author == "firstmate" || firstmateAnswers) firstmateBusy else taskActivity == "running" || taskActivity == "starting"
+    }
+
     /** A copy with one field the intent layer folded in, never one the computer sent. */
     fun with(key: String, field: JsonElement): PhoneCard = PhoneCard(JsonObject(value + (key to field)))
 
@@ -140,8 +152,6 @@ class PhoneCard private constructor(val value: JsonObject) {
         }
 
         fun list(value: JsonElement): List<PhoneCard> = (value as? JsonArray ?: throw PhoneError.InvalidReply).map(::read)
-
-        fun canSendReply(text: String): Boolean = text.isNotBlank() && text.length <= PhoneLimits.reply
 
         /**
          * A plan card's Critique (#426): its press starts a critique and leaves the card up for its choice, so it is

@@ -142,7 +142,12 @@ While a required question in the body has no answer, the default is drawn muted,
 A choice, a note's button, a reply and Put aside are shown at the tap, as on the iPhone: the card leaves the row before the computer answers, and a refusal brings it back with the computer's words in the change notice.
 A change runs on the session's own scope, so a card that leaves at the tap still hears its outcome.
 Critique on a ready plan card (#426) answers nothing, as on the Mac: its tap sends the choice with no intent (`PhoneSession.pressInPlace`), so the card stays on the row and the computer redraws it in place, and a refusal shows in the change notice.
-Replies keep their drafts per card, threads show under the card, and changes are off with the session's words while the computer is out of reach or lets the phone only read.
+A card's picks, reply words and queued notes are kept with the computer (`PhoneCardDrafts`), so every other screen shows them and a pick made out of reach goes once the computer is back; changes are off with the session's words while the computer is out of reach or lets the phone only read.
+A card's thread is on its back, as on the iPhone (`docs/ios.md`, "Threads and replies"): the latest line under the face turns the card over with a half turn, a cut under Remove animations, and Card or Ctrl+\ turns it back; a line that lands while the face shows lights the latest line and a dot on Card, and never turns the card.
+The back opens at its foot and follows new lines there; read above, it holds its place and counts new lines on a jump down (`PhoneThreadPlace`).
+A reply shows at once with Sending until the computer has it, and links in a line open in the browser when they are web addresses.
+The reply field takes photos from the picker or the camera and notes: Point at, then a press on a part of the body, or Annotate in a selection's menu, opens the note editor under that part, which queues the note with or without a comment; a sent note in the thread lights its part on the face again.
+While photos or notes wait in the field the footer says what goes with whichever choice is pressed, in the Mac's words; a computer that cannot take them holds every choice and says why (`PhoneChoiceCarry`).
 The shown card reads its thread and is marked seen once the computer is in reach, again each time it comes back.
 A card's pictures, project fonts, recordings, sound clips and proof logs come through the pinned connection by their minted names alone, as the iPhone's `CardAssets` reads them (`PhoneCardAssets`); any other address a body asks for loads nothing.
 A read waits until the computer is in reach and asks again after a reconnect, so a card drawn before its pictures could be read still shows them.
@@ -333,14 +338,16 @@ The Keystore and the prompt are tried on the emulators, where `adb shell lockset
 | Ctrl+Alt+Shift+] | The next new card |
 | Ctrl+J, Ctrl+Shift+J | The next, the previous question of the card in front |
 | Ctrl+Shift+M | Put the card in front aside |
+| Ctrl+\ | Turn the shown card over to its thread, and back |
 | Ctrl+, | Settings |
 | Ctrl+I | Your computer |
-| Ctrl+Enter | Send the message box or the Steer box |
+| Ctrl+Enter | Send the message box or the Steer box, or queue the note and send the reply from the note editor |
+| Return in the note editor | Queue the note |
 | Ctrl+C in the Crewmate tab | Stop |
 | Context-menu key on a row | Open record, Pin and the row's moves |
 | Arrow keys on the theme tiles | Pick a theme |
 | Left and right arrows on a Settings page's choices | Step the choice |
-| Escape | Close the record or the sheet on top |
+| Escape | Close the record or the sheet on top; in the note editor, cancel an empty note, or show the discard hint when it holds words |
 
 The Meta key works in place of Ctrl, except for Stop and the card chords with Shift and a bracket, which Android 15 keeps from the app, and every control is reached with Tab and pressed with Enter or Space.
 
@@ -464,7 +471,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney` and `SettingsPagesJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home", and "Test homes" for the four card journeys).
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |
@@ -498,12 +505,12 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-reader` | `testReaderCardUnsafeLine` | Phase 1 |
 | `cards-edges` | `testCardRowEdges` | `CardRowEdgesJourney` |
 | `cards-swipe` | `testCardsSwipeToDecide` | Phase 3 |
-| `cards-place` | `testThreadKeepsItsPlace` | Phase 1 |
-| `cards-notes` | `testCardNotes` | Phase 1 |
+| `cards-place` | `testThreadKeepsItsPlace` | `CardsPlaceJourney` |
+| `cards-notes` | `testCardNotes` | `CardsNotesJourney` |
 | `cards-diagram` | `testCardDiagramCover` | `CardsDiagramJourney` |
 | `cards-secret` | `testSecretAskKeptFromPhone` | Phase 2 |
 | `cards-secret-bring` | `testSecretBringFromPhone` | Phase 2 |
-| `cards-drafts` | `testCardDrafts` | Phase 1 |
+| `cards-drafts` | `testCardDrafts` | `CardsDraftsJourney` |
 | `cards-run` | `testRunCard` | `CardsRunJourney` |
 | `cards-reads` | `testCardLiveReads` | `CardsReadsJourney` |
 | `keyboard-pinned` | `testKeyboardOverPinnedCard` | Phase 1 |
@@ -526,10 +533,10 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `sent-rows` | `testSentPicturesAndFiles` | Phase 2 |
 | `tailscale` | `testTailscaleInApp` | Phase 2 |
 | `talk-tasks` | `testTasksAndSteer` | Phase 1 |
-| `cards-carried` | `testCardChoiceCarries` | Phase 1 |
+| `cards-carried` | `testCardChoiceCarries` | `CardsCarriedJourney` |
 | `talk-compose` | `testComposeAndSend` | Phase 1 |
 | `rest` | `testCharacterAndPastChoices` | Phase 1 |
 
-A journey that joins a test home (`CardJourney`'s parts: `CardQuestionsJourney`, `CardsMergeJourney`, `CardsFormJourney`, `CardsMediaJourney`, `CardsReadsJourney`, `CardsRunJourney` and `CardsDiagramJourney`) is run locally against one (`docs/android-build.md`, "Test homes") and is not covered in CI: the fork's GitHub Actions are off, and the Android check starts no test home, so there it skips.
+A journey that joins a test home (`CardJourney`'s parts: `CardQuestionsJourney`, `CardsMergeJourney`, `CardsFormJourney`, `CardsMediaJourney`, `CardsReadsJourney`, `CardsRunJourney`, `CardsDiagramJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney`) is run locally against one (`docs/android-build.md`, "Test homes") and is not covered in CI: the fork's GitHub Actions are off, and the Android check starts no test home, so there it skips.
 
 The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests, `PhoneGlanceTest`, `GlanceWriterTest`, `GlanceWidgetTest` and `PhoneShortcutTest`, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.

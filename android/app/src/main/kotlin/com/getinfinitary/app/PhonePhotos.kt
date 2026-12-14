@@ -17,7 +17,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,6 +137,37 @@ suspend fun addPickedPhotos(
         add(photo)
     }
     return problem
+}
+
+/** A box's way to add photos: the system Photo Picker, and the photos it read, each weighed as [addPickedPhotos] weighs them. */
+class PhotoPicker internal constructor(private val launch: () -> Unit, val add: suspend (List<Uri>) -> Unit, private val reading: State<Boolean>) {
+    /** Photos picked are being read into the box. */
+    val loading: Boolean get() = reading.value
+    fun open() = launch()
+}
+
+/**
+ * The Photo Picker for a box holding `photos`: what the picked photos leave to say, or null once they all went in,
+ * reaches `problem`. The picker takes no fewer than two; one more than the room left is weighed and refused like any other.
+ */
+@Composable
+fun rememberPhotoPicker(photos: MutableList<PhonePhoto>, sets: Boolean, failed: String, problem: (String?) -> Unit): PhotoPicker {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val reading = remember { mutableStateOf(false) }
+    val say = rememberUpdatedState(problem)
+    // The picker outlives this composition, so it adds through the newest box and limits, never the first ones.
+    val add = rememberUpdatedState<suspend (List<Uri>) -> Unit> { picked ->
+        reading.value = true
+        try { say.value(addPickedPhotos(context.contentResolver, picked, { photos }, { photos.add(it) }, sets, failed)) } finally { reading.value = false }
+    }
+    val launcher = rememberLauncherForActivityResult(
+        PhonePictureBudget.selectionLimit(photos.map { it.data.size }, sets)
+            ?.let { ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, it)) } ?: ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { picked -> if (picked.isNotEmpty()) scope.launch { add.value(picked) } }
+    return remember(launcher, reading) {
+        PhotoPicker({ launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { add.value(it) }, reading)
+    }
 }
 
 /** A box's photos as removable chips in one row that scrolls sideways, as the message box draws them. */
