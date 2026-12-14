@@ -249,8 +249,8 @@ internal fun since(context: Context, at: Long): String {
 internal fun CardPage(
     session: PhoneSession, card: PhoneCard, pane: CardPaneState, shown: Boolean, keepsBody: Boolean, bodies: MutableMap<String, Int>, paging: CardPaging,
     openTask: ((String) -> Unit)?,
-    hidePast: () -> Unit = {},
     deck: DeckBridge? = null,
+    hidePast: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
     val dark = LocalDark.current
