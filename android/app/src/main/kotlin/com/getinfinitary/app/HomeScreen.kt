@@ -423,9 +423,10 @@ internal fun CardPage(
         val fly = if (PhoneCard.isCritique(action)) null else PhoneSwipeDecision.tapDirection(action, card)
         session.launch {
             try {
-                if (!flyOffForTap(fly)) { restore(); return@launch }
+                // The body's answers are read before the card flies off: its page leaves the screen with the flight.
                 val (read, fresh) = collected()
                 if (default && card.waitsOnAnswers(read)) { session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); restore(); return@launch }
+                if (!flyOffForTap(fly)) { restore(); return@launch }
                 val args = listOf(JsonPrimitive(card.id), JsonPrimitive(id), JsonPrimitive("chrome"), held.value(answersOf(read, words)), card.submission(read, fresh))
                 if (PhoneCard.isCritique(action)) session.pressInPlace(PhoneCardRequest.`act`, args, card.id, taps = true)
                 else session.change(PhoneIntent.Kind.Choose(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`act`, args, restore = restore, taps = true)
@@ -450,8 +451,8 @@ internal fun CardPage(
         val restore = takeHeld(words, held)
         session.launch {
             try {
-                if (!flyOffForTap(PhoneSwipeTapDirection.TowardMain)) { restore(); return@launch }
                 val (read, fresh) = collected()
+                if (!flyOffForTap(PhoneSwipeTapDirection.TowardMain)) { restore(); return@launch }
                 val args = mutableListOf<JsonElement>(JsonPrimitive(card.id), card.submission(read, fresh))
                 if (words.isNotEmpty() || !held.isEmpty) args += held.value(if (words.isEmpty()) emptyList() else listOf(CardHeld.written(words)))
                 session.change(PhoneIntent.Kind.Close(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`noteDone`, args, restore = restore, taps = true)
