@@ -340,11 +340,11 @@ class CardsSwipeJourney : JoinedJourney() {
 
     /** Under Reduce Motion the card stays where it is while a chip names the choice, and the throw still decides. */
     private fun reduceMotion() {
-        val fixture = JourneyHome.call("swipe-decide-fixture")
-        val direct = fixture.getString("direct")
+        val reduce = JourneyHome.call("swipe-reduce-fixture").getString("reduce")
         device.executeShellCommand("settings put global animator_duration_scale 0")
         try {
-            showCard(direct); waitForBody()
+            waitFor("the card to show") { shows(heading(reduce)) }
+            waitForBody()
             compose.onNodeWithTag("card-deck").performTouchInput {
                 down(Offset(width * 0.15f, height * 0.5f))
                 moveTo(Offset(width * 0.55f, height * 0.5f))
@@ -353,7 +353,7 @@ class CardsSwipeJourney : JoinedJourney() {
             picture("swipe-reduce-motion")
             compose.onNodeWithTag("card-deck").performTouchInput { up() }
             waitFor("the throw to hold its choice with Undo") { shows("swipe-undo") }
-            waitForAction("swipe-direct", "send-notice")
+            waitForAction("swipe-reduce", "post-rota")
         } finally {
             device.executeShellCommand("settings put global animator_duration_scale 1")
         }
