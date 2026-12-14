@@ -278,6 +278,17 @@ private fun AppearancePage(appearance: PhoneAppearance, computer: String) {
             context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
+
+    // This phone's own switch (INF-9611's approved plan): off until turned on, never sent to the computer.
+    val swipeToDecide by appearance.swipeToDecide.collectAsState()
+    Spacer(Modifier.height(PhoneTheme.space2))
+    SwitchRow(swipeToDecide, enabled = true, tag = "phone-swipe-to-decide", set = appearance::chooseSwipeToDecide) {
+        Text(PhoneMessages.`phoneSettingsSwipeToDecide`(), style = PhoneFonts.headline, color = palette.text)
+        Text(
+            PhoneMessages.`phoneSettingsSwipeToDecideScope`(`device` = device), style = PhoneFonts.callout, color = palette.secondary,
+            modifier = Modifier.testTag("phone-swipe-to-decide-scope"),
+        )
+    }
 }
 
 /**

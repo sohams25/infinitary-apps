@@ -63,6 +63,9 @@ export const ANDROID_PARTS = [
   { name: "keyboard-scrolling", test: "com.getinfinitary.app.journeys.KeyboardScrollingJourney", iphone: "keyboard-scrolling" },
   { name: "keyboard-ways-out", test: "com.getinfinitary.app.journeys.KeyboardWaysOutJourney", iphone: "keyboard-ways-out" },
   { name: "body-field", test: "com.getinfinitary.app.journeys.BodyFieldJourney", iphone: "body-field" },
+  // Swipe to decide (docs/android.md, "Swipe to decide"): the switch, the deck, throws, the popover menu, the 4-second Undo
+  // hold and Critique, against the test home's swipe fixtures, so it runs locally like the other journeys that join a test home.
+  { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe" },
 ] as const satisfies readonly AndroidPartRow[];
 
 export type AndroidPart = (typeof ANDROID_PARTS)[number]["name"];

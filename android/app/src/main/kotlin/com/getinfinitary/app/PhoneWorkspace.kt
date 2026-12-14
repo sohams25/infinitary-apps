@@ -68,14 +68,17 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -171,6 +174,9 @@ fun PhoneWorkspace(
     }
     val bodies = remember { mutableStateMapOf<String, Int>() }
     val paging = remember { CardPaging() }
+    // Swipe to decide is this phone's own switch; a held throw's reason shows in the tab strip's place while it resists.
+    val swipeToDecide = appearance?.swipeToDecide?.collectAsState()?.value ?: false
+    val reason = remember { SwipeReason() }
     val largest by produceState(PhoneGpu.PROMISED_TEXTURE) { value = withContext(Dispatchers.Default) { PhoneGpu.largestTexture } }
     DisposableEffect(scene) { onDispose { scene.release() } }
     // The captain's glass answer: frost while the scene keeps Full or Light, the solid panel at Lean.
@@ -266,7 +272,14 @@ fun PhoneWorkspace(
                 event.key == Key.Back && record != null && (wideWindow || tab != PhoneTab.Home) && sheet == PhoneSheet.None -> { record = null; true }
                 else -> false
             }
-        }.focusRequester(keys).focusable(),
+        }
+            // Undo while a thrown choice is held. It rides the bubble pass, so a focused text field, which takes Ctrl+Z for its
+            // own typing first, never has it taken by the deck, soft keyboard up or not.
+            .onKeyEvent { event ->
+                event.type == KeyEventType.KeyDown && (event.isCtrlPressed || event.isMetaPressed) && !event.isShiftPressed &&
+                    event.key == Key.Z && paging.undo?.invoke() == true
+            }
+            .focusRequester(keys).focusable(),
     ) {
         val wide = PhoneLayout.wide(maxWidth.value.toInt(), maxHeight.value.toInt())
         val shown = if (wide) PhoneTab.Home else tab
@@ -274,7 +287,7 @@ fun PhoneWorkspace(
         val recordShown = record != null && (wide || tab != PhoneTab.Home)
         // An empty stage on a shown Home draws the crew scene under the whole window, as on the iPhone; a card on stage,
         // or another tab on a compact window, takes its place. A wide window's sidebar keeps its own panel over it.
-        val sceneShown = stage.isEmpty() && shown == PhoneTab.Home
+        val sceneShown = (stage.isEmpty() || stage.all { it.id in reason.hidden }) && shown == PhoneTab.Home
         fun over(key: String, radius: androidx.compose.ui.unit.Dp) = if (sceneShown) OverScene(scene, key, radius) else null
         if (sceneShown) SceneSurface(scene.renderer, Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().background(palette.background))
@@ -325,12 +338,12 @@ fun PhoneWorkspace(
                             RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
                         }
                     }
-                    HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, ::openTask, Modifier.weight(1f))
+                    HomeColumn(session, draft, stage, bodies, paging, swipeToDecide, reason, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, ::openTask, Modifier.weight(1f))
                 }
             } else Box(Modifier.weight(1f).fillMaxWidth()) {
                 KeptTabs(shown, PhoneTab.entries) { tab ->
                     if (tab == PhoneTab.Home) CompositionLocalProvider(LocalHomeShown provides (shown == PhoneTab.Home)) {
-                        HomeColumn(session, draft, stage, bodies, paging, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, ::openTask, Modifier.fillMaxSize())
+                        HomeColumn(session, draft, stage, bodies, paging, swipeToDecide, reason, scene, focus.focus, haze, frosted, over("message-box", 24.dp), { sheet = PhoneSheet.Conversation }, ::openTask, Modifier.fillMaxSize())
                     } else list(tab)
                 }
                 RecordOver(session, record.takeIf { recordShown }, focus, onClose = { record = null })
@@ -350,10 +363,12 @@ fun PhoneWorkspace(
                 Icon(PhoneIcons.settings, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (!wide) TabStrip(tab, haze, frosted, over("tabs", 24.dp)) { picked ->
+                // A held throw's reason pill fades in over the strip, which fades under it.
+                if (!wide) TabStrip(tab, haze, frosted, over("tabs", 24.dp), Modifier.graphicsLayer { alpha = 1f - reason.opacity.toFloat() }) { picked ->
                     tab = picked
                     if (picked != PhoneTab.Home) rail = picked
                 }
+                reason.shown?.let { SwipeReasonPill(it) { reason.opacity } }
             }
             if (focus.offered) {
                 IconButton(
@@ -452,6 +467,8 @@ private fun HomeColumn(
     stage: List<com.getinfinitary.kit.PhoneCard>,
     bodies: MutableMap<String, Int>,
     paging: CardPaging,
+    swipeToDecide: Boolean,
+    reason: SwipeReason,
     scene: CrewSceneHost,
     focus: String?,
     haze: HazeState,
@@ -467,7 +484,7 @@ private fun HomeColumn(
     val typing = remember { CardTyping(keyboardUp = { ime.getBottom(density) > 0 }, compactHeight = { PhoneLayout.compactHeight(windowHeight) }) }
     Column(modifier.fillMaxHeight().imePadding()) {
         CompositionLocalProvider(LocalCardTyping provides typing) {
-            HomeStage(session, stage, bodies, paging, scene, focus, Modifier.weight(1f), openTask)
+            HomeStage(session, stage, bodies, paging, swipeToDecide, reason, scene, focus, Modifier.weight(1f), openTask)
         }
         // Composed but unplaced while a card types, so a send still in flight keeps its scope and its restore.
         Box(Modifier.layout { measurable, constraints ->
@@ -483,10 +500,10 @@ private fun HomeColumn(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TabStrip(selected: PhoneTab, haze: HazeState, frosted: Boolean, over: OverScene?, pick: (PhoneTab) -> Unit) {
+private fun TabStrip(selected: PhoneTab, haze: HazeState, frosted: Boolean, over: OverScene?, modifier: Modifier, pick: (PhoneTab) -> Unit) {
     val palette = LocalPalette.current
     Row(
-        Modifier.floating(haze, RoundedCornerShape(24.dp), palette, frosted, over).padding(4.dp).testTag("phone-tabs")
+        modifier.floating(haze, RoundedCornerShape(24.dp), palette, frosted, over).padding(4.dp).testTag("phone-tabs")
             .semantics { contentDescription = PhoneMessages.`phoneWorkspaceTabs`() },
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {

@@ -30,6 +30,9 @@ object PhoneIcons {
     val chevronLeft = lucide("chevron-left", "m15 18-6-6 6-6")
     val settings = lucide("settings-2", "M20 7h-9", "M14 17H5", "M20 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0z", "M10 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0z")
     val minus = lucide("minus", "M5 12h14")
+    val arrowLeft = lucide("arrow-left", "m12 19-7-7 7-7", "M19 12H5")
+    val arrowRight = lucide("arrow-right", "M5 12h14", "m12 5 7 7-7 7")
+    val undo = lucide("undo-2", "M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11")
     val camera = lucide(
         "camera", "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.004 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
         "M16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0z",

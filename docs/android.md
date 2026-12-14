@@ -171,6 +171,27 @@ The app gives one soft haptic when the computer accepts a footer choice, a note'
 A trip away keeps the connection for 30 seconds after the app's last window stops (`PhoneSession.AWAY_KEEP_MS`), about the background time iOS gives the iPhone app (`docs/ios.md`, INF-1528), so a short trip comes back in reach on the same connection with what changed meanwhile already read, and a longer one closes it and catches up on the return.
 The app counts its windows' starts and stops (`PhoneOnScreen`), since Android can start a window made again, such as a relaunch over the shown one, before the old one stops; only the last stop sends the connection away.
 
+### Swipe to decide
+
+With **Swipe to decide** on under Settings, Appearance (the iPhone's INF-9611 plan: off by default, kept on this phone alone in `PhoneSwipeToDecide`, never sent to the computer), Home draws the cards as a deck (`CardDeck`, `CardDeckModel`; the iPhone's `PhoneCards` deck) in place of the row.
+Up to two peeking card edges show 8 dp apart above the shown card at 97% scale, and the chevrons, the count's menu and the paging keys change cards.
+The deck has one order (`PhoneCardDeckOrder`): the cards drawn under the shown card are the ones after it in stack order, going round, less the card held for Undo and the cards whose choice went to be sent, and when the shown card leaves by a throw, a menu pick, a tapped button, putting it aside or closing on the computer, the card drawn under it comes up; an unread card elsewhere waits for "N new".
+From the touch that starts a drag until the deck rests again, a finger, a throw in flight or the parked menu holds the deck: the cards underneath stay the ones drawn at the touch and a card asked for meanwhile waits and flies in once the deck rests.
+A sideways throw on the shown card uses the same recognizer as the row (`phoneSwipe`) and leans the card up to 8 degrees about its foot, deciding past 40% of the card's width (160 dp at most) or after a flick of 800 dp a second with 10% travel.
+A bookmark behind the card's face (`PhoneSwipeBookmark.slide` keeps its label on screen through the lean) shows the choice's label, outlined while dragging and filled at the decide line with one haptic tick; right-to-left layouts mirror the sides.
+`PhoneSwipeDecision` resolves each side from typed facts only: toward the main button presses the `default` action or a note's one button; the other way puts a note aside, presses a lone non-danger other button, or opens a popover menu above the deck's foot (a lone card has no pager) when there are two or more other buttons or a lone `danger` one (danger rows first and set apart, the card's no last; rows wake 300 ms after let-go; an outside tap, Escape, a changed card or a lost computer closes it and glides the card back).
+A throw alone never presses a `danger` choice, an `onMac` choice, a Secrets approval, save or bring, or a default with a required question unanswered: on the main side the card moves 30% as far as the finger, its reason shows in a dashed pill in the tab strip's place, and it glides back; on the other side the menu opens.
+A thrown choice or menu pick waits 4 seconds in `PhoneSwipeHold` with an Undo capsule and Ctrl+Z in the count's place; the next throw, a button tap, opening the menu, leaving the app or turning the switch off sends it at once, and Undo, a changed or closed card, or losing reach drops it unsent and flies the card back from the side it left, saying why for 4 seconds.
+Each throw and tapped fly-off carries a token (`PhoneSwipeFlights`): Undo, a chevron, the count's menu, turning the switch off and the shown card closing cancel it, and a flight that lands cancelled neither holds nor sends.
+A throw on a card that cannot take a press right now says why in the reason pill (`PhoneSwipeWait`): still loading, sending, or out of reach.
+A tap on a footer choice that happens on the computer says "Do this on" the computer's name and sends nothing, with the switch on or off, as the iPhone's `PhoneCardActions` does.
+With the keyboard up a sideways drag leaves the card where it is, and a card under the shown one takes no touch and no focus.
+Critique on a ready plan card answers nothing: no throw or menu offers it, and its tap sends it with no choice intent and no fly-off.
+Under Remove animations the card stays still and darkens while a chip at the choice's side carries the label and the reason, with no bookmark.
+`PhoneSwipeToDecideTest`, `PhoneCardDeckOrderTest` and `PhoneSwipeBookmarkTest` are the iPhone's three suites on the JVM, and the `cards-swipe` journey (`CardsSwipeJourney`) drives the switch, deck, throws, Undo, menus, required question, note, deck order, held deck and Critique against the test home's swipe fixtures.
+A card's Secrets approval, save and bring buttons are read as typed facts (`PhoneSecretAsk`, `PhoneSecretBring`) so a throw never presses them.
+The deck keeps the body of the shown card alone; the cards under it are plain edges, and a card that comes up, or comes back from Undo, builds its body again.
+
 ### Typing in a card
 
 A card keeps its text boxes in view under the keyboard by the iPhone's rules (`docs/ios.md`, "Cards"), which `CardKeyboardLayout` and `CardKeyboard` word in pixels.
@@ -282,7 +303,7 @@ With no computer joined, or only the sample, each action says to open Infinitary
 Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, Devices, and the app's version.
 Devices shows whether notifications are on and names this phone with its Secrets approvals ("Secrets approvals").
 A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
-Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only.
+Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only, and Swipe to decide.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
 Integrations shows once the computer has answered its connections, so a computer that refuses the read keeps it off the list.
 General shows the app's version and, where the computer answers its own update, the update's row ("Updating the computer").
@@ -355,6 +376,7 @@ The Keystore and the prompt are tried on the emulators, where `adb shell lockset
 | Ctrl+Shift+P | The project filter |
 | Ctrl+Shift+[ and Ctrl+Shift+] | The previous and next card, going round past either end |
 | Ctrl+Alt+Shift+] | The next new card |
+| Ctrl+Z | Undo a thrown choice while it is held (Swipe to decide); a focused text field takes Ctrl+Z for its own typing first |
 | Ctrl+J, Ctrl+Shift+J | The next, the previous question of the card in front |
 | Ctrl+Shift+M | Put the card in front aside |
 | Ctrl+\ | Turn the shown card over to its thread, and back |
@@ -490,7 +512,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home", and "Test homes" for the four card journeys).
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` and `CardsSwipeJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home", and "Test homes" for the four card journeys).
 `KeyboardPinnedJourney`, `KeyboardScrollingJourney`, `KeyboardWaysOutJourney` and `BodyFieldJourney` are run locally the same way, against a test home joined by link (`docs/android-build.md`, "Test homes").
 
 | iPhone part | iPhone test | Android |
@@ -524,7 +546,7 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-new` | `testNewCardsWalk` | `CardsNewJourney` |
 | `cards-reader` | `testReaderCardUnsafeLine` | Phase 1 |
 | `cards-edges` | `testCardRowEdges` | `CardRowEdgesJourney` |
-| `cards-swipe` | `testCardsSwipeToDecide` | Phase 3 |
+| `cards-swipe` | `testCardsSwipeToDecide` | `CardsSwipeJourney` |
 | `cards-place` | `testThreadKeepsItsPlace` | `CardsPlaceJourney` |
 | `cards-notes` | `testCardNotes` | `CardsNotesJourney` |
 | `cards-diagram` | `testCardDiagramCover` | `CardsDiagramJourney` |

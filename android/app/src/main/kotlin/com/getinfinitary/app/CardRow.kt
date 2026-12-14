@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -78,16 +79,31 @@ internal class CardPaging {
     var previous: (() -> Unit)? = null
     var next: (() -> Unit)? = null
     var fresh: (() -> Unit)? = null
+    /** Ctrl or Meta with Z presses Undo while a thrown choice is held; it answers whether the key was taken. */
+    var undo: (() -> Boolean)? = null
     /** The keys of the card in front, which only that card sets, so a key never reaches a card behind another. */
     var front: CardKeys? = null
 
-    fun clear() { previous = null; next = null; fresh = null }
+    fun clear() { previous = null; next = null; fresh = null; undo = null }
 }
 
-private class Placed { var coordinates: LayoutCoordinates? = null }
+internal class Placed { var coordinates: LayoutCoordinates? = null }
 
 /** The stage as it stood when the row last drew, which the stack's departure and arrival rules read the change against. */
 private class PreviousStage(var ids: List<String>, var held: Set<String>)
+
+/** Home's cards: the paging row, or the deck Swipe to decide throws when that switch is on; either keeps the card the person left shown. */
+@Composable
+internal fun CardRow(
+    session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging,
+    swipeToDecide: Boolean, shared: SwipeReason, crew: @Composable (Modifier) -> Unit, modifier: Modifier,
+    openTask: ((String) -> Unit)? = null,
+) {
+    // The card the person or the stack's rule keeps shown, which switching Swipe to decide on or off keeps.
+    val chosen = rememberSaveable { mutableStateOf<String?>(null) }
+    if (swipeToDecide) CardDeck(session, stage, paging, shared, chosen, bodies, crew, modifier, openTask)
+    else CardRing(session, stage, bodies, paging, chosen, modifier, openTask)
+}
 
 /**
  * Home's row of cards (the iPhone's, INF-3110 "Row with a lean"): one card shown, the neighbours going round beside it as
@@ -100,10 +116,7 @@ private class PreviousStage(var ids: List<String>, var held: Set<String>)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CardRow(
-    session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, modifier: Modifier,
-    openTask: ((String) -> Unit)? = null,
-) {
+private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, chosen: MutableState<String?>, modifier: Modifier, openTask: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val typing = WindowInsets.isImeVisible
@@ -111,7 +124,6 @@ internal fun CardRow(
     val everyCard by session.cards.collectAsState()
     val held = everyCard.map { it.id }.toSet() - ids.toSet()
     val previous = remember { PreviousStage(ids, held) }
-    val chosen = rememberSaveable { mutableStateOf<String?>(null) }
     // The card the stack's rule keeps shown: a marked arrival comes forward unless a text box in the shown card types, then
     // it waits as new; and when the shown card leaves, the unread card first, else the card after it, as on the Mac.
     val cardTyping = LocalCardTyping.current.cardTyping
@@ -213,36 +225,45 @@ internal fun CardRow(
                 )
             }
         }
-        if (stage.size > 1 && !LocalCardTyping.current.pagerAside) CardPager(model, stage, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew)
+        if (stage.size > 1 && !LocalCardTyping.current.pagerAside) CardPager(stage, model.index, model.shown?.id, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew, { model.turn(-1) }, { model.turn(1) }, model::show)
     }
 }
 
 /** The gutter on each side of the row: a neighbour's edge shows in what the gap leaves of it. */
 private val EDGE = PhoneTheme.space4
 
-/** The pager under the row: the chevrons, which go round and carry a dot toward unread cards, the count and its menu of titles, and "N new", whose `fresh` count is 0 while it has nothing left to show. */
+/**
+ * The pager under the row or the deck: the chevrons, which go round and carry a dot toward unread cards, the count and its
+ * menu of titles, and "N new", whose `fresh` count is 0 while it has nothing left to show. `instead` draws in the count's
+ * place, such as the deck's Undo capsule.
+ */
 @Composable
-private fun CardPager(model: CardRowModel, stack: List<PhoneCard>, fresh: Int, onNew: () -> Unit) {
+internal fun CardPager(
+    stack: List<PhoneCard>, at: Int, shownId: String?, fresh: Int, onNew: () -> Unit,
+    previous: () -> Unit, next: () -> Unit, show: (String) -> Unit, countModifier: Modifier = Modifier, instead: (@Composable () -> Unit)? = null,
+) {
     val palette = LocalPalette.current
-    val at = model.index
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.height(48.dp).testTag("card-pager"), verticalAlignment = Alignment.CenterVertically) {
-        Chevron(PhoneIcons.chevronLeft, PhoneMessages.`uiCardStackPrevious`(), "previous-card", stack.take(at).any { !it.currentUpdateSeen }) { model.turn(-1) }
-        Box {
-            Text(
-                PhoneMessages.`phoneCardsPagerPosition`(`position` = (at + 1).toString(), `total` = stack.size.toString()),
-                style = PhoneFonts.mono, color = palette.secondary,
-                modifier = Modifier.clickable(role = Role.Button) { menu = true }.padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space3).testTag("card-count"),
-            )
-            DropdownMenu(menu, { menu = false }) {
-                for (card in stack) DropdownMenuItem(
-                    text = { Text(card.title, maxLines = 1, color = if (card.id == model.shown?.id) palette.accent else palette.text) },
-                    onClick = { menu = false; model.show(card.id) },
-                    modifier = Modifier.testTag("card-menu-${card.id}"),
+        Chevron(PhoneIcons.chevronLeft, PhoneMessages.`uiCardStackPrevious`(), "previous-card", stack.take(at).any { !it.currentUpdateSeen }, previous)
+        Box(countModifier) {
+            if (instead != null) instead()
+            else {
+                Text(
+                    PhoneMessages.`phoneCardsPagerPosition`(`position` = (at + 1).toString(), `total` = stack.size.toString()),
+                    style = PhoneFonts.mono, color = palette.secondary,
+                    modifier = Modifier.clickable(role = Role.Button) { menu = true }.padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space3).testTag("card-count"),
                 )
+                DropdownMenu(menu, { menu = false }) {
+                    for (card in stack) DropdownMenuItem(
+                        text = { Text(card.title, maxLines = 1, color = if (card.id == shownId) palette.accent else palette.text) },
+                        onClick = { menu = false; show(card.id) },
+                        modifier = Modifier.testTag("card-menu-${card.id}"),
+                    )
+                }
             }
         }
-        Chevron(PhoneIcons.chevronRight, PhoneMessages.`uiCardStackNext`(), "next-card", stack.drop(at + 1).any { !it.currentUpdateSeen }) { model.turn(1) }
+        Chevron(PhoneIcons.chevronRight, PhoneMessages.`uiCardStackNext`(), "next-card", stack.drop(at + 1).any { !it.currentUpdateSeen }, next)
         // The Mac's badge look, 48 dp tall to press.
         if (fresh > 0) Box(Modifier.height(48.dp).clickable(role = Role.Button, onClick = onNew).testTag("card-new"), contentAlignment = Alignment.Center) {
             Text(
@@ -255,7 +276,7 @@ private fun CardPager(model: CardRowModel, stack: List<PhoneCard>, fresh: Int, o
 
 /** A chevron: never greyed with two cards or more, and dotted while a new card lies that way. */
 @Composable
-private fun Chevron(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, dot: Boolean, onClick: () -> Unit) {
+internal fun Chevron(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, dot: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
     IconButton(onClick, Modifier.testTag(tag).semantics { contentDescription = label }) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
