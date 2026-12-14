@@ -1,10 +1,8 @@
 package com.getinfinitary.app.journeys
 
-import android.Manifest
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -54,8 +52,7 @@ abstract class CardJourney {
     @Before fun joinTheTestHome() {
         TestHome.require()
         // The first join asks Android for notifications once; its system dialog would hold the window until the journey gave up.
-        if (Build.VERSION.SDK_INT >= 33)
-            instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        JourneyHome.allowNotifications()
         if (exists(hasTestTag("settings-button"))) return
         compose.runOnUiThread {
             compose.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TestHome.joinLink)).setClass(compose.activity, MainActivity::class.java))
