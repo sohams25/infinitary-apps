@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.stateDescription
 import com.getinfinitary.kit.PhoneCardNotes
@@ -39,10 +40,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -67,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -327,7 +327,8 @@ internal fun CardPage(
     val takesReply = card.takesReplies && !card.isPast
     val takesNotes = takesReply && session.cardNotes
     val carry = if (card.isPast) PhoneChoiceCarry.Nothing else PhoneChoiceCarry.reading(photos.size, notes.size, homeCarries)
-    var replyFocused by remember { mutableStateOf(false) }
+    val fields = rememberCardFields(clearBody = { drawnBody.get()?.clearFocus() })
+    val replyFocused = fields.replyFocused
     var pendingFocus by remember { mutableStateOf<Boolean?>(null) }
     val keyboardUp = WindowInsets.isImeVisible
     // The reply types while its field has the keyboard and holds words or a photo: the choices draw quiet in place, and a
@@ -558,9 +559,9 @@ internal fun CardPage(
             })
             CardReplyField(
                 words = reply, photos = photos, refusal = refusal, canSend = replyFits(notes) && !picker.loading, takesNotes = takesNotes, pointAt = pointAt,
-                typing = replyTyping, focusing = pendingFocus == (side == "back"),
+                typing = replyTyping, focusing = pendingFocus == (side == "back"), modifier = if (side == "face") Modifier.onGloballyPositioned { fields.replyBounds = it } else Modifier,
                 onWords = { drafts.type(card.id, it); problem = null },
-                onFocus = { replyFocused = it }, onFocused = { pendingFocus = null },
+                onFocus = { fields.replyFocused = it }, onFocused = { pendingFocus = null },
                 onRemovePhoto = { photos.remove(it) }, onLibrary = picker::open, onCamera = camera,
                 onPointAt = { pointAt = !pointAt }, onSend = ::send,
             )
@@ -568,11 +569,16 @@ internal fun CardPage(
     }
     val links = if (card.isPast) emptyList() else approvalLinks(session, card)
     val chosenId = card.value["ending"].takeIf { card.isPast && it["how"].text != "closed" }?.get("actionId").text
-    val foot: @Composable (String) -> Unit = { side ->
+    // The face's foot is two parts the frame places apart: the field stays whole at the foot and the choices pin or follow the body.
+    val footReply: @Composable (String) -> Unit = { side ->
         problem?.let { Text(it, style = PhoneFonts.caption, color = palette.warning, modifier = Modifier.padding(horizontal = PhoneTheme.space4).testTag("card-problem")) }
         if (pick == null) {
             if (takesReply) fieldOf(side)
             CardCarryLine(carry)
+        }
+    }
+    val footChoices: @Composable (String) -> Unit = { side ->
+        if (pick == null) {
             if (!card.isPast) ApprovalFoot(session, card, links, enabled = !busy && refusal == null, onChoose = ::choose)
             CardChoices(
                 card, reading, enabled = !busy && refusal == null && !card.isPast && !carry.holds, quiet = replyTyping, onChoose = ::choose,
@@ -584,23 +590,28 @@ internal fun CardPage(
             if (card.isPast) PastSent(card)
         }
     }
+    val foot: @Composable (String) -> Unit = { side -> footReply(side); footChoices(side) }
 
     val shape = RoundedCornerShape(PhoneTheme.cardRadius)
     val shadow = PhoneTheme.cardShadows(dark).firstOrNull()
     val surface = Modifier.fillMaxSize().padding(vertical = PhoneTheme.space2)
         .shadow(shadow?.blur?.div(2) ?: 8.dp, shape, ambientColor = shadow?.color ?: palette.background, spotColor = shadow?.color ?: palette.background)
         .clip(shape).background(palette.raised).border(1.dp, palette.line, shape)
-    CardTurn(showsBack, Modifier.fillMaxSize(), face = {
-    Column(surface.verticalScroll(rememberScrollState()).testTag("card-${card.id}")) {
-        Box(Modifier.fillMaxWidth().height(PhoneTheme.cardEdgeHeight(dark)).background(PhoneTheme.cardEdge(dark)))
-        CardBar(card, cardTask, openTask) {
-            // The card's one leave control; its label and rest words come from the core's `corner`, which an older core lacks.
-            IconButton(onClick = { leave() }, enabled = card.isPast || refusal == null, modifier = Modifier.size(48.dp).testTag("card-aside")
-                .semantics { contentDescription = if (card.isPast) PhoneCardWords.panelLeave else card.cornerLabel ?: PhoneMessages.`phoneRecordCardAside`() }) {
-                Icon(PhoneIcons.minus, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
+    val typing = LocalCardTyping.current
+    val bar: @Composable () -> Unit = {
+        Column {
+            Box(Modifier.fillMaxWidth().height(PhoneTheme.cardEdgeHeight(dark)).background(PhoneTheme.cardEdge(dark)))
+            CardBar(card, cardTask, openTask) {
+                // The card's one leave control; its label and rest words come from the core's `corner`, which an older core lacks.
+                IconButton(onClick = { leave() }, enabled = card.isPast || refusal == null, modifier = Modifier.size(48.dp).testTag("card-aside")
+                    .semantics { contentDescription = if (card.isPast) PhoneCardWords.panelLeave else card.cornerLabel ?: PhoneMessages.`phoneRecordCardAside`() }) {
+                    Icon(PhoneIcons.minus, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
+                }
             }
         }
-        CardHeadRest(card)
+    }
+    val scrolled: @Composable () -> Unit = {
+        Box(Modifier.fillMaxWidth().then(fields.closesOnTap(typing.keyboardUp))) { CardHeadRest(card) }
         Column(Modifier.fillMaxWidth().padding(horizontal = PhoneTheme.space4), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space4)) {
             if (card.isPast) Text(card.endingWords, style = PhoneFonts.caption, color = palette.secondary, modifier = Modifier.testTag("past-ending"))
             // A card that merges nothing leads its body with the steps only the captain can do; a merge card's follow its body.
@@ -620,7 +631,7 @@ internal fun CardPage(
                     PhoneButton(PhoneMessages.`phoneCommonRetry`(), enabled = !busy, tag = "retry-card") { failure = null; retries += 1 }
                 } else if (!keepsBody) Box(Modifier.fillMaxWidth().height(bodyHeight).testTag("card-body-held"))
                 else if (CardBody.supported) key(retries, card.offerId, card.lifecycleId, card.body, card.actions, card.isPast, card.value["changes"], dark, colorTheme) { AndroidView(
-                    modifier = Modifier.fillMaxWidth().height(bodyHeight).bringIntoViewRequester(bodySpot)
+                    modifier = Modifier.fillMaxWidth().height(bodyHeight).bringIntoViewRequester(bodySpot).then(fields.bodyView)
                         // "N new" counts a card read only once its body has drawn, so a journey tells a drawn body from one still loading.
                         .testTag(if (height > 0) "card-body" else "card-body-drawing"),
                     factory = { viewContext ->
@@ -638,6 +649,7 @@ internal fun CardPage(
                                 if (front && !card.isPast) CardSound.play(context, card.id, clip, CardBody.assets(context, session))
                             }
                             override fun expand(place: PhoneCardPlace) { expands(place) }
+                            override fun typing(box: Rect?) { fields.bodyBox = box }
                             override suspend fun action(id: String, value: JsonElement): JsonElement {
                                 CharacterReactions.pressed(card.id)
                                 return session.change(
@@ -684,9 +696,21 @@ internal fun CardPage(
         card.files.takeIf { it.isNotEmpty() }?.let { CardFiles(card.id, it, session) }
         facts?.let { FactStrip(card, it, session) }
         if (messages.isNotEmpty() && pick == null) LatestLine(messages, working, unread) { turnOver(true) }
-        Column(Modifier.padding(top = PhoneTheme.space2), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) { foot("face") }
-        Spacer(Modifier.height(PhoneTheme.space3))
     }
+    val replyRow: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) { footReply("face") }
+    }
+    val choices: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) { footChoices("face") }
+    }
+    val after: @Composable () -> Unit = { Spacer(Modifier.height(PhoneTheme.space3)) }
+    CardTurn(showsBack, Modifier.fillMaxSize(), face = {
+        CardKeyboardLayout(
+            fields, shown,
+            surface = Modifier.shadow(shadow?.blur?.div(2) ?: 8.dp, shape, ambientColor = shadow?.color ?: palette.background, spotColor = shadow?.color ?: palette.background)
+                .clip(shape).background(palette.raised).border(1.dp, palette.line, shape).testTag("card-${card.id}"),
+            bar, scrolled, replyRow, choices, after,
+        )
     }, behind = {
     Column(surface.testTag("card-${card.id}")) {
         Row(Modifier.fillMaxWidth().padding(start = PhoneTheme.space3, end = PhoneTheme.space2, top = PhoneTheme.space2), verticalAlignment = Alignment.CenterVertically) {
