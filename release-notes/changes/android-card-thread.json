@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-card-thread",
+      "reason": "Puts a card's thread on its back in the Android app as on the iPhone, with the latest line, the Sending mark, links, reply photos from the camera, notes by Point at or Annotate and the line saying what a choice carries; no Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}

@@ -139,6 +139,7 @@ class PhoneHome(
                 notices.deliver(mac.pin, session.mac.value.name, news, quiet, _kept.value.all.size > 1)
             }
         }
+        session.approveSecrets(KeystoreVault(context), deviceName())
         return session
     }
 

@@ -39,6 +39,24 @@ export const ANDROID_PARTS = [
   // row moves, and "N new" shows each new card once. Both run in the sample, as the check has no computer to join.
   { name: "cards-edges", test: "com.getinfinitary.app.journeys.CardRowEdgesJourney", iphone: "cards-edges" },
   { name: "cards-new", test: "com.getinfinitary.app.journeys.CardsNewJourney", iphone: "cards-new" },
+  // A card's answers stepper and default count, and a merge card's head and foot, on cards a test home raised
+  // (docs/android-build.md, "Test homes").
+  { name: "card-questions", test: "com.getinfinitary.app.journeys.CardQuestionsJourney", iphone: "card-questions" },
+  { name: "cards-merge", test: "com.getinfinitary.app.journeys.CardsMergeJourney", iphone: "cards-merge" },
+  // A card's form, media and proof log, live reads, run rows and diagram cover, on cards a test home raised.
+  { name: "cards-form", test: "com.getinfinitary.app.journeys.CardsFormJourney", iphone: "cards-form" },
+  { name: "cards-media", test: "com.getinfinitary.app.journeys.CardsMediaJourney", iphone: "cards-media" },
+  { name: "cards-reads", test: "com.getinfinitary.app.journeys.CardsReadsJourney", iphone: "cards-reads" },
+  { name: "cards-run", test: "com.getinfinitary.app.journeys.CardsRunJourney", iphone: "cards-run" },
+  { name: "cards-diagram", test: "com.getinfinitary.app.journeys.CardsDiagramJourney", iphone: "cards-diagram" },
+  // A card's thread on its back keeps the captain's place (docs/android.md, "Home").
+  { name: "cards-place", test: "com.getinfinitary.app.journeys.CardsPlaceJourney", iphone: "cards-place" },
+  // Notes on a card's body, by Point at and by a selection's Annotate, queued and sent with a reply (docs/android.md, "Home").
+  { name: "cards-notes", test: "com.getinfinitary.app.journeys.CardsNotesJourney", iphone: "cards-notes" },
+  // A card's picks, words and notes kept with the computer and shared with its other screens (docs/android.md, "Home").
+  { name: "cards-drafts", test: "com.getinfinitary.app.journeys.CardsDraftsJourney", iphone: "cards-drafts" },
+  // A choice carries the field's photos and notes, or waits on a computer that cannot take them (docs/android.md, "Home").
+  { name: "cards-carried", test: "com.getinfinitary.app.journeys.CardsCarriedJourney", iphone: "cards-carried" },
   // Swipe to decide (docs/android.md, "Swipe to decide"): the switch, the deck, throws, the popover menu, the 4-second Undo
   // hold and Critique, against the test home's swipe fixtures, so it runs locally like the other journeys that join a test home.
   { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe" },

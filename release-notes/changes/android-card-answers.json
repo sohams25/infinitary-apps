@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-card-answers",
+      "reason": "Brings the iPhone's card head, answers stepper, fact strip, ended and past cards, live reads, stalled-body Retry and files to the Android app; no Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}

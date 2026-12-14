@@ -15,6 +15,8 @@ okhttp = "5.5.1"
 kotlinx-serialization = "1.13.0"
 kotlinx-coroutines = "1.11.0"
 activity-compose = "1.13.0"
+# Confirms each Secrets approval; its Fragment dependency lets MainActivity be the FragmentActivity the prompt needs.
+biometric = "1.4.0"
 lifecycle = "2.11.1"
 webkit = "1.18.0"
 camera = "1.7.0"
@@ -48,6 +50,7 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
+biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }

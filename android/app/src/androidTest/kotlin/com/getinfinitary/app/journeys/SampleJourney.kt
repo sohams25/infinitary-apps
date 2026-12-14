@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -91,10 +90,9 @@ class SampleJourney : SampleHomeJourney() {
             exists(hasAnyAncestor(photo) and hasText("This is a sample, so your message stayed on this phone.", substring = true))
         }
 
-        // Answering a card takes it off the stack, and its task moves to Done. The card scrolls its own content, and on the
-        // check's 320 by 640 emulator the thread the reply opened leaves the choices scrolled out of view, so the journey
-        // scrolls to the choice as a person would.
-        compose.onNode(hasTestTag("card-action-sunflowers") and hasAnyAncestor(photo)).performScrollTo().performClick()
+        // Answering a card takes it off the stack, and its task moves to Done. The reply turned the card to its back, as on
+        // the iPhone, whose choices stay at its foot under the thread, so the journey presses the choice there.
+        compose.onNode(hasTestTag("card-action-sunflowers") and hasAnyAncestor(photo)).performClick()
         waitFor("the answered card to leave") { !exists(photo) }
         key(KeyEvent.KEYCODE_2, KeyEvent.META_CTRL_ON)
         waitFor("Tasks with the newsletter task") { exists(hasTestTag("task-sample-3")) }

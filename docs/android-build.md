@@ -24,7 +24,7 @@ The same run draws each screen's pictures into `android/app/build/outputs/robora
 `HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney` and `CardsSwipeJourney` join a disposable test home, so they need a computer: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one, and its control address goes to the journeys as the instrumentation argument `control`; a journey without it skips itself.
 `SettingsPagesJourney` needs a home started with `--settings` after the file, which gives it the accounts, projects, usage and automations the Settings pages read.
 The emulator reaches the computer's own loopback at 10.0.2.2, so the journeys reach the control address, a second home started mid-journey and the home's SSH server there, with no `adb reverse` (`JourneyHome`).
-The frame-timing journeys reach their home through `adb reverse` instead ("Frame timing"): they also run on a phone, where 10.0.2.2 reaches nothing, and open no port mid-run, while these run only on an emulator and reach ports the home opens as they go.
+The card journeys (`CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney`, `CardsCarriedJourney`) and the frame-timing journeys reach their home through `adb reverse` instead ("Test homes", "Frame timing"): they also run on a phone, where 10.0.2.2 reaches nothing, and open no port mid-run, while the journeys above run only on an emulator and reach ports the home opens as they go.
 `AddressJourney` signs in to the home's own `sshd` (`tests/helpers/sshServer.ts`), which needs the system's OpenSSH server, `/usr/sbin/sshd`, on the computer that runs the home.
 The Android check's emulator jobs start no test home yet, so there these journeys skip themselves, and the parity ledger marks them run locally, not covered in CI; they run by hand:
 
@@ -67,13 +67,25 @@ Every message reaches Android as a string resource, compiled and checked by Andr
 The kit cannot see the app's resources, so it reads words through `PhoneWords.source`, which the app sets to `ResourceWords`; `PhoneMessageFills.generated.tsv` gives each message's fills and count in the order the format numbers them, kept out of Kotlin because a table of every message passes the JVM's limit on one method's size.
 `android/app/src/test/kotlin/com/getinfinitary/app/PhoneMessagesTest.kt` words every message in every language from the compiled resources and holds it to the catalog, and words every saved fact of the desktop's fixture as the desktop does.
 
+## Test homes
+
+A journey that needs a computer joins a disposable test home: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one (`docs/ios.md`, "Disposable verification"), its control address answers `link` with an `infinitary://join` link, and `adb reverse` gives the emulator that link's port and the control address's port at 127.0.0.1.
+The journey reads both as instrumentation arguments, `joinLink` and `control`, and skips itself without them.
+`android/test-home` holds the one copy of the controls (`TestHome`), which both the app's card journeys (`CardJourney` and its parts, under `android/app/src/androidTest`) and the Macrobenchmark journeys compile in.
+A link joins once, so each Gradle run takes a fresh test home and a fresh link, and starts with the app uninstalled (`adb uninstall com.getinfinitary.app`): an app still joined to an earlier test home opens that home out of reach without asking to join.
+A card journey runs alone by its class:
+
+```sh
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.getinfinitary.app.journeys.CardsPlaceJourney \
+  -Pandroid.testInstrumentationRunnerArguments.joinLink='infinitary://join?...' \
+  -Pandroid.testInstrumentationRunnerArguments.control=http://127.0.0.1:<port>
+```
+
 ## Frame timing
 
 `android/benchmark` holds the app's Macrobenchmark journeys and the generator of its Baseline Profile.
-Each journey joins a disposable test home, so it needs a computer: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one (`docs/ios.md`, "Disposable verification"), its control address answers `link` with an `infinitary://join` link, and `adb reverse` gives the emulator that link's port and the control address's port at 127.0.0.1.
-The journeys read both as instrumentation arguments, `joinLink` and `control`, and skip themselves without them.
-A link joins once and `revised-scroll-card` raises its cards once, so each Gradle run takes a fresh test home and a fresh link.
-It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`): an app still joined to an earlier test home opens that home out of reach without asking to join, so the first join of a run fails unless the app asks:
+Each journey joins a disposable test home ("Test homes" above); `revised-scroll-card` raises its cards once, which is one more reason each run takes a fresh one:
 
 ```sh
 ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest \

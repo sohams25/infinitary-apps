@@ -135,7 +135,7 @@ private val GUTTER = PhoneTheme.space4
 @Composable
 internal fun CardDeck(
     session: PhoneSession, stage: List<PhoneCard>, paging: CardPaging, shared: SwipeReason, chosen: MutableState<String?>,
-    bodies: MutableMap<String, Int>, crew: @Composable (Modifier) -> Unit, modifier: Modifier,
+    bodies: MutableMap<String, Int>, crew: @Composable (Modifier) -> Unit, modifier: Modifier, openTask: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -226,6 +226,8 @@ internal fun CardDeck(
     DisposableEffect(shared) { onDispose { shared.shown = null; shared.opacity = 0.0 } }
 
     val placed = remember { Placed() }
+    val panes = remember { mutableMapOf<String, CardPaneState>() }
+    LaunchedEffect(ids) { panes.keys.retainAll(ids.toSet()) }
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (visible.isEmpty()) {
             crew(Modifier.weight(1f))
@@ -247,7 +249,7 @@ internal fun CardDeck(
             Box(Modifier.fillMaxSize().padding(top = (PhoneSwipeDecideMotion.PEEK * peek).dp)) {
                 val slots = (under.mapIndexed { index, card -> card to index + 1 }.reversed() + listOfNotNull(shown?.let { it to 0 }))
                 for ((card, depth) in slots) key(card.id) {
-                    DeckSlot(session, card, depth, state, bridge, cardWidth, rtl, reduceMotion, neighbours, bodies, atRest)
+                    DeckSlot(session, card, panes.getOrPut(card.id) { CardPaneState() }, depth, state, bridge, cardWidth, rtl, reduceMotion, neighbours, bodies, atRest, paging, openTask)
                 }
             }
             if (reduceMotion) SwipeChip(state)
@@ -272,8 +274,9 @@ internal fun CardDeck(
  */
 @Composable
 private fun DeckSlot(
-    session: PhoneSession, card: PhoneCard, depth: Int, state: DeckState, bridge: DeckBridge, cardWidth: androidx.compose.ui.unit.Dp,
+    session: PhoneSession, card: PhoneCard, pane: CardPaneState, depth: Int, state: DeckState, bridge: DeckBridge, cardWidth: androidx.compose.ui.unit.Dp,
     rtl: Boolean, reduceMotion: Boolean, neighbours: Boolean, bodies: MutableMap<String, Int>, atRest: Boolean,
+    paging: CardPaging, openTask: ((String) -> Unit)?,
 ) {
     val density = LocalDensity.current.density
     val isShown = depth == 0
@@ -308,7 +311,8 @@ private fun DeckSlot(
             if (moves) Bookmark(state, size, density)
             if (depth >= 2) DeckEdge()
             else CardPage(
-                session, card, shown = isShown && atRest, keepsBody = isShown || neighbours, bodies = bodies, deck = if (isShown) bridge else null,
+                session, card, pane, shown = isShown && atRest, keepsBody = isShown || neighbours, bodies = bodies, paging = paging, openTask = openTask,
+                deck = if (isShown) bridge else null,
             )
             // Reduce Motion darkens the shown card where the bookmark would sit.
             if (isShown && reduceMotion) Box(Modifier.fillMaxSize().graphicsLayer { alpha = state.dim.toFloat() }.background(LocalPalette.current.background, RoundedCornerShape(PhoneTheme.cardRadius)))

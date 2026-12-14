@@ -33,6 +33,11 @@ object PhoneIcons {
     val arrowLeft = lucide("arrow-left", "m12 19-7-7 7-7", "M19 12H5")
     val arrowRight = lucide("arrow-right", "M5 12h14", "m12 5 7 7-7 7")
     val undo = lucide("undo-2", "M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11")
+    val camera = lucide(
+        "camera", "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.004 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
+        "M16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0z",
+    )
+    val pointer = lucide("mouse-pointer-2", "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.495.495 0 0 1-.063.945l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.495.495 0 0 1-.947.063z")
     val send = lucide("arrow-up", "m5 12 7-7 7 7", "M12 19V5")
     val play = lucide("play", "M6 3l14 9-14 9V3z")
     val pause = lucide("pause", "M6 4h4v16H6z", "M14 4h4v16h-4z")

@@ -6,15 +6,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -49,8 +53,10 @@ fun PhoneButton(
     primary: Boolean = false,
     danger: Boolean = false,
     muted: Boolean = false,
+    chosen: Boolean = false,
     enabled: Boolean = true,
     tag: String? = null,
+    pending: Boolean = false,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -64,6 +70,7 @@ fun PhoneButton(
         contentAlignment = Alignment.Center,
     ) {
         val face = when {
+            chosen -> Modifier.border(1.5.dp, palette.accent, shape)
             muted -> Modifier.border(1.dp, palette.line, shape)
             primary -> Modifier.background(palette.accent, shape)
             danger -> Modifier.border(1.dp, palette.danger, shape)
@@ -71,15 +78,20 @@ fun PhoneButton(
         }
         // A label wider than the row wraps inside a taller button, as the iPhone's choice does, instead of being cut.
         Box(
-            Modifier.clip(shape).indication(press, ripple()).then(face).heightIn(min = 37.dp).alpha(if (enabled) 1f else 0.45f).padding(horizontal = PhoneTheme.space4, vertical = PhoneTheme.space2),
+            Modifier.clip(shape).indication(press, ripple()).then(face).heightIn(min = 37.dp).alpha(if (enabled || chosen) 1f else 0.45f).padding(horizontal = PhoneTheme.space4, vertical = PhoneTheme.space2),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = PhoneFonts.callout, color = when {
+            val color = when {
                 muted -> palette.muted
                 primary -> palette.onAccent
                 danger -> palette.danger
                 else -> palette.text
-            }, textAlign = TextAlign.Center)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = PhoneFonts.callout, color = color, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                // A choice sent shows a mark while its answers are read from the body and the computer answers.
+                if (pending) CircularProgressIndicator(Modifier.size(14.dp), color = color, strokeWidth = 2.dp)
+            }
         }
     }
 }

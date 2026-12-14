@@ -77,6 +77,14 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/glance_widget" />
         </receiver>
+        <!-- The one provider for the cache's card-files folder: a reply's photo comes back from the camera through it alone. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.cardfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/card_file_paths" />
+        </provider>
     </application>
 
 </manifest>

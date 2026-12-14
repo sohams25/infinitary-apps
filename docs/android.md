@@ -142,7 +142,12 @@ While a required question in the body has no answer, the default is drawn muted,
 A choice, a note's button, a reply and Put aside are shown at the tap, as on the iPhone: the card leaves the row before the computer answers, and a refusal brings it back with the computer's words in the change notice.
 A change runs on the session's own scope, so a card that leaves at the tap still hears its outcome.
 Critique on a ready plan card (#426) answers nothing, as on the Mac: its tap sends the choice with no intent (`PhoneSession.pressInPlace`), so the card stays on the row and the computer redraws it in place, and a refusal shows in the change notice.
-Replies keep their drafts per card, threads show under the card, and changes are off with the session's words while the computer is out of reach or lets the phone only read.
+A card's picks, reply words and queued notes are kept with the computer (`PhoneCardDrafts`), so every other screen shows them and a pick made out of reach goes once the computer is back; changes are off with the session's words while the computer is out of reach or lets the phone only read.
+A card's thread is on its back, as on the iPhone (`docs/ios.md`, "Threads and replies"): the latest line under the face turns the card over with a half turn, a cut under Remove animations, and Card or Ctrl+\ turns it back; a line that lands while the face shows lights the latest line and a dot on Card, and never turns the card.
+The back opens at its foot and follows new lines there; read above, it holds its place and counts new lines on a jump down (`PhoneThreadPlace`).
+A reply shows at once with Sending until the computer has it, and links in a line open in the browser when they are web addresses.
+The reply field takes photos from the picker or the camera and notes: Point at, then a press on a part of the body, or Annotate in a selection's menu, opens the note editor under that part, which queues the note with or without a comment; a sent note in the thread lights its part on the face again.
+While photos or notes wait in the field the footer says what goes with whichever choice is pressed, in the Mac's words; a computer that cannot take them holds every choice and says why (`PhoneChoiceCarry`).
 The shown card reads its thread and is marked seen once the computer is in reach, again each time it comes back.
 A card's pictures, project fonts, recordings, sound clips and proof logs come through the pinned connection by their minted names alone, as the iPhone's `CardAssets` reads them (`PhoneCardAssets`); any other address a body asks for loads nothing.
 A read waits until the computer is in reach and asks again after a reconnect, so a card drawn before its pictures could be read still shows them.
@@ -154,6 +159,13 @@ The cover is a second host of the same body, with no choices, draft or sound, op
 A recording plays in its sheet with Android's media player from memory, writing nothing to disk.
 A sound clip plays in the strip under the body (Play, Pause or Replay, a seek slider and the time), pauses when the app leaves the screen, and stops when its card leaves the front or can no longer be answered.
 A proof log opens in a sheet of its own, in the mono face and selectable, drawn in blocks of whole lines so a half-megabyte log scrolls.
+A card's head is the Mac's: its kind (Decision, Note, Attention, Ended or Past), its task key, which opens the task, where it runs, its model, a revised line, and for a crewmate's card seven risk dots whose press opens a sheet naming each dimension, its level and the crewmate's why; the minus puts a live card aside, closes an ended card with the words in its field, and hides a past one.
+A merge card's facts, split off its body by the page, stand over the choices in a second read-only body (`CardBody`'s strip), and what happens after the merge, the captain's own steps first, follows its body; a card that merges nothing leads with the steps only the captain can do.
+The footer's count reads the body's picks (`1 to answer · 1 default`) between a previous and a next arrow once the body has questions (`PhoneCardWords.answersLine`): a press on the count goes to the next question with no answer and an arrow goes to the previous or next, round past either end, each bringing the question into the card's view; Ctrl+J and Ctrl+Shift+J step the same way from a hardware keyboard, and Ctrl+Shift+M puts the card in front aside.
+A card ended after the captain had seen it stays as a note with one Close button; a past card (`inf:cards:past`, read for a card that departed and on `past_card_shown`) shows its last-seen body with inert choices, the chosen one at full contrast, and the words sent with it.
+A body's `inf.subscribe` reads reach the computer only when it serves panels, only on the card read channels (`PhonePanelRequest.cardReads`), and a body hears a push on its channel while it shows and asks again when the computer comes back in reach (`PhoneSession.hearReads`).
+The host looks at a shown, loaded card's body every two seconds and pings it; three silent looks in a row stall it (`PhoneCardWatchdog`), and the card drops the body for Retry while its native choices stay.
+A card's files, open or past, show as rows with Open, folding at five into three rows and a counting row with Show all and Show fewer, and no Save all: Open reads the file from the computer a piece of 1 MB at a time (`inf:cards:file`), checks each piece and the whole against the card's sha256 (`PhoneCardFileFetch`), shows a progress bar and Cancel, then hands the copy to the system's viewer through a content provider limited to the app's cache folder; a mismatch, a refusal or Cancel removes what was written, a file over 1 GB is refused before any read, the copy goes when its rows go, and each start of the app removes the folder.
 Home says Out of reach and Catching up as the iPhone does.
 The app gives one soft haptic when the computer accepts a footer choice, a note's button, a reply, a message from the message box or a change from a task's record, or comes back after Out of reach, on whichever tab is shown; a choice made inside a card's body plays none, and neither does a refusal.
 A trip away keeps the connection for 30 seconds after the app's last window stops (`PhoneSession.AWAY_KEEP_MS`), about the background time iOS gives the iPhone app (`docs/ios.md`, INF-1528), so a short trip comes back in reach on the same connection with what changed meanwhile already read, and a longer one closes it and catches up on the return.
@@ -269,7 +281,8 @@ With no computer joined, or only the sample, each action says to open Infinitary
 
 ### Settings
 
-Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, and the app's version.
+Settings opens from the bar's leading button: your computer with Leave and Forget, Appearance, Devices, and the app's version.
+Devices shows whether notifications are on and names this phone with its Secrets approvals ("Secrets approvals").
 A page slides in from the trailing edge over `--dur-med` and Back brings the list in from the leading edge; with Android's animations removed, each move is a cut.
 Appearance offers Device, Dark, Light, the built-in color themes and the computer's own themes, set on this phone only, and Swipe to decide.
 Text size follows the system font scale into cards through `text-scale`, and the language is Android's per-app language on Android 13 and later and the phone's language before that.
@@ -311,6 +324,30 @@ Under the message box a line shows while the versions differ, the update moves o
 A connection that ends while the update is saving or restarting is the restart: the line says Restarting, never Out of reach, and says the computer has not come back once `PhoneHomeUpdate.RESTART_PATIENCE_MS` has passed; coming back ends it and the update is read again.
 `PhoneHomeUpdateTest` and the session's update tests in `PhoneSessionTest` hold the steps, the confirmation, the read-only gate and the restart.
 
+### Secrets approvals
+
+The phone approves a secret's use the way the iPhone does (`docs/secrets.md`, "Remote decisions"; `PhoneSecrets.swift` and `ApprovalKey.swift`), with Android's own pieces.
+The kit's `PhoneSecrets` reads `inf:secrets:approvals` on each reach and each `inf:secrets:changed` push, offers the phone's key through `inf:secrets:enroll` when the person turns on Approves secret uses in Settings, Devices or the computer asks (`asked`), and decides through `inf:secrets:decide`.
+It keeps the iPhone's standings (unavailable, none, damaged, offered, enrolled, replaced) and its refusal words.
+The hello lists `phone-secret-approvals`, which says this app can offer a key and sign a decision; it says `android` to every computer already.
+
+- **The key** is an EC P-256 key in Android Keystore, in StrongBox where the phone has one and otherwise its trusted environment (`KeystoreVault`).
+  It is usable only after the person confirms each signature: a strong biometric or the screen lock on Android 11 and later, a strong biometric on Android 10.
+  A key in software is refused on a phone, and a phone with no screen lock keeps none; only a debuggable build on an emulator, which has no secure hardware, may keep one, as the iPhone simulator does.
+  A record that names a key the Keystore dropped, as when the screen lock was removed, is damaged: Settings offers Set up approvals again, which replaces only that record, under a new device name the computer confirms like a first key.
+- **The signature** is ECDSA P-256 over SHA-256, DER, base64, over the bytes of the generated `PhoneDecision.message`.
+  `BiometricPrompt` signs through a `CryptoObject` for each decision, with a fresh prompt that names what the Allow gives; a prompt that is cancelled or fails sends nothing.
+- **Approval cards.**
+  A card the computer holds a waiting use for answers by its choices' passes: `allow-once:` confirms and signs, `deny:` refuses with no key, and any other choice says to do it on the computer and is drawn as a small link after the card's note, so the choices made here keep one row.
+  On a phone that is not enrolled, Only this time says to turn on Approves secret uses.
+  A card that lists several uses is one decision the phone's signature cannot cover, so Not now is the card's own choice, which refuses every row, and Only this time is made on the computer.
+  Typing a secret's value on the phone, Bring into Secrets and Allow for this task stay on the computer.
+- **Settings, Devices** shows Secrets approvals while the computer offers Secrets: the Approves secret uses switch, the eight-digit code to compare with the computer's card, that this phone can allow uses, and Set up approvals again for a damaged record.
+  Turning it off is the computer's, which confirms that too.
+
+`PhoneSecretsTest` holds the rules: the bytes of the iPhone kit's `secrets.json` challenge, the standings, which choice signs, refuses or says where to go, and the replacement of a damaged or refused key; `KeystoreVaultTest` holds that a key the Keystore invalidated reads as damaged.
+The Keystore and the prompt are tried on the emulators, where `adb shell locksettings set-pin` gives the screen lock that confirms each Allow.
+
 ### Keyboard
 
 | Keys | Does |
@@ -321,14 +358,18 @@ A connection that ends while the update is saving or restarting is the restart: 
 | Ctrl+Shift+[ and Ctrl+Shift+] | The previous and next card, going round past either end |
 | Ctrl+Alt+Shift+] | The next new card |
 | Ctrl+Z | Undo a thrown choice while it is held (Swipe to decide); a focused text field takes Ctrl+Z for its own typing first |
+| Ctrl+J, Ctrl+Shift+J | The next, the previous question of the card in front |
+| Ctrl+Shift+M | Put the card in front aside |
+| Ctrl+\ | Turn the shown card over to its thread, and back |
 | Ctrl+, | Settings |
 | Ctrl+I | Your computer |
-| Ctrl+Enter | Send the message box or the Steer box |
+| Ctrl+Enter | Send the message box or the Steer box, or queue the note and send the reply from the note editor |
+| Return in the note editor | Queue the note |
 | Ctrl+C in the Crewmate tab | Stop |
 | Context-menu key on a row | Open record, Pin and the row's moves |
 | Arrow keys on the theme tiles | Pick a theme |
 | Left and right arrows on a Settings page's choices | Step the choice |
-| Escape | Close the record or the sheet on top |
+| Escape | Close the record or the sheet on top; in the note editor, cancel an empty note, or show the discard hint when it holds words |
 
 The Meta key works in place of Ctrl, except for Stop and the card chords with Shift and a bracket, which Android 15 keeps from the app, and every control is reached with Tab and pressed with Enter or Space.
 
@@ -452,7 +493,7 @@ A part the iPhone gains adds a row in the same change, and a part the Android ap
 If the journey needs a feature another task has not built, keep the phase first in the Android cell, then write `pending` and the owning task's key.
 That task adds the passing emulator journey with its feature and replaces the pending entry with the journey's class name.
 The ledger is empty when every row names a journey, which is the Phase 3 gate.
-`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney` and `CardsSwipeJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home").
+`HomesJourney`, `AddressJourney`, `PushJourney`, `GoogleJourney`, `SettingsPagesJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney` and `CardsSwipeJourney` run locally against a test home, not covered in CI: the Android check's emulator jobs start no test home yet, and these journeys skip themselves without one (`docs/android-build.md`, "Journeys that join a test home", and "Test homes" for the four card journeys).
 
 | iPhone part | iPhone test | Android |
 | --- | --- | --- |
@@ -468,11 +509,11 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `task-updates-short` | `testTaskListShortListKeepsPosition` | Phase 1 |
 | `task-updates-finish-short` | `testTaskListFamilyFinishesToFit` | Phase 1 |
 | `talk-drafts` | `testDraftsAcrossHomes` | Phase 1 |
-| `cards-merge` | `testMergeCard` | Phase 1 |
+| `cards-merge` | `testMergeCard` | `CardsMergeJourney` |
 | `cards-files` | `testCardFiles` | Phase 2 |
 | `task-files` | `testTaskFiles` | Phase 2 |
-| `cards-form` | `testCardForm` | Phase 1 |
-| `cards-media` | `testCardMediaAndBody` | Phase 1 |
+| `cards-form` | `testCardForm` | `CardsFormJourney` |
+| `cards-media` | `testCardMediaAndBody` | `CardsMediaJourney` |
 | `address` | `testJoinByAddress` | `AddressJourney` |
 | `pick` | `testMenuPickSurvivesAWorkspaceRedraw` | Phase 1 |
 | `cards-revise` | `testRevisionKeepsTheThreadShowing` | Phase 1 |
@@ -486,19 +527,19 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `cards-reader` | `testReaderCardUnsafeLine` | Phase 1 |
 | `cards-edges` | `testCardRowEdges` | `CardRowEdgesJourney` |
 | `cards-swipe` | `testCardsSwipeToDecide` | `CardsSwipeJourney` |
-| `cards-place` | `testThreadKeepsItsPlace` | Phase 1 |
-| `cards-notes` | `testCardNotes` | Phase 1 |
-| `cards-diagram` | `testCardDiagramCover` | Phase 1 |
+| `cards-place` | `testThreadKeepsItsPlace` | `CardsPlaceJourney` |
+| `cards-notes` | `testCardNotes` | `CardsNotesJourney` |
+| `cards-diagram` | `testCardDiagramCover` | `CardsDiagramJourney` |
 | `cards-secret` | `testSecretAskKeptFromPhone` | Phase 2 |
 | `cards-secret-bring` | `testSecretBringFromPhone` | Phase 2 |
-| `cards-drafts` | `testCardDrafts` | Phase 1 |
-| `cards-run` | `testRunCard` | Phase 1 |
-| `cards-reads` | `testCardLiveReads` | Phase 1 |
+| `cards-drafts` | `testCardDrafts` | `CardsDraftsJourney` |
+| `cards-run` | `testRunCard` | `CardsRunJourney` |
+| `cards-reads` | `testCardLiveReads` | `CardsReadsJourney` |
 | `keyboard-pinned` | `testKeyboardOverPinnedCard` | Phase 1 |
 | `keyboard-scrolling` | `testKeyboardOverScrollingCard` | Phase 1 |
 | `keyboard-ways-out` | `testKeyboardWaysOut` | Phase 1 |
 | `body-field` | `testCardBodyFieldKeyboard` | Phase 1 |
-| `card-questions` | `testCardQuestionSteps` | Phase 1 |
+| `card-questions` | `testCardQuestionSteps` | `CardQuestionsJourney` |
 | `google` | `testGoogleSignInAndOut` | `GoogleJourney` |
 | `settings-pages` | `testSettingsPages` | `SettingsPagesJourney` |
 | `languages` | `testLanguages` | Phase 1 |
@@ -514,8 +555,10 @@ The ledger is empty when every row names a journey, which is the Phase 3 gate.
 | `sent-rows` | `testSentPicturesAndFiles` | Phase 2 |
 | `tailscale` | `testTailscaleInApp` | Phase 2 |
 | `talk-tasks` | `testTasksAndSteer` | Phase 1 |
-| `cards-carried` | `testCardChoiceCarries` | Phase 1 |
+| `cards-carried` | `testCardChoiceCarries` | `CardsCarriedJourney` |
 | `talk-compose` | `testComposeAndSend` | Phase 1 |
 | `rest` | `testCharacterAndPastChoices` | Phase 1 |
+
+A journey that joins a test home (`CardJourney`'s parts: `CardQuestionsJourney`, `CardsMergeJourney`, `CardsFormJourney`, `CardsMediaJourney`, `CardsReadsJourney`, `CardsRunJourney`, `CardsDiagramJourney`, `CardsPlaceJourney`, `CardsNotesJourney`, `CardsDraftsJourney` and `CardsCarriedJourney`) is run locally against one (`docs/android-build.md`, "Test homes") and is not covered in CI: the fork's GitHub Actions are off, and the Android check starts no test home, so there it skips.
 
 The approved exceptions have no part in `PHONE_PARTS` beyond `sample` and `cards-swipe`: the widget and app shortcuts are checked by their own tests, `PhoneGlanceTest`, `GlanceWriterTest`, `GlanceWidgetTest` and `PhoneShortcutTest`, as `PhoneGlanceTests` and `PhoneShortcutTests` check them on the iPhone.

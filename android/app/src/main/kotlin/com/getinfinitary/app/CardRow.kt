@@ -81,6 +81,8 @@ internal class CardPaging {
     var fresh: (() -> Unit)? = null
     /** Ctrl or Meta with Z presses Undo while a thrown choice is held; it answers whether the key was taken. */
     var undo: (() -> Boolean)? = null
+    /** The keys of the card in front, which only that card sets, so a key never reaches a card behind another. */
+    var front: CardKeys? = null
 
     fun clear() { previous = null; next = null; fresh = null; undo = null }
 }
@@ -95,11 +97,12 @@ private class PreviousStage(var ids: List<String>, var held: Set<String>)
 internal fun CardRow(
     session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging,
     swipeToDecide: Boolean, shared: SwipeReason, crew: @Composable (Modifier) -> Unit, modifier: Modifier,
+    openTask: ((String) -> Unit)? = null,
 ) {
     // The card the person or the stack's rule keeps shown, which switching Swipe to decide on or off keeps.
     val chosen = rememberSaveable { mutableStateOf<String?>(null) }
-    if (swipeToDecide) CardDeck(session, stage, paging, shared, chosen, bodies, crew, modifier)
-    else CardRing(session, stage, bodies, paging, chosen, modifier)
+    if (swipeToDecide) CardDeck(session, stage, paging, shared, chosen, bodies, crew, modifier, openTask)
+    else CardRing(session, stage, bodies, paging, chosen, modifier, openTask)
 }
 
 /**
@@ -113,7 +116,7 @@ internal fun CardRow(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, chosen: MutableState<String?>, modifier: Modifier) {
+private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, chosen: MutableState<String?>, modifier: Modifier, openTask: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val typing = WindowInsets.isImeVisible
@@ -141,6 +144,9 @@ private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
     }
     val row = model.row
     LaunchedEffect(ids) { model.restacked(ids) }
+    // Each card's side, read count and field photos outlive its pane, which a revision or a swipe builds again.
+    val panes = remember { mutableMapOf<String, CardPaneState>() }
+    LaunchedEffect(ids) { panes.keys.retainAll(ids.toSet()) }
     // A card another screen showed, such as a Tasks row's, turns Home to it; one brought back at the tap joins the stage a moment later.
     val command by session.shownCard.collectAsState()
     val commanded = command?.let { it.card in ids } == true
@@ -204,8 +210,8 @@ private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                             },
                     ) {
                         CardPage(
-                            session, card, shown = isShown && atRest,
-                            keepsBody = isShown || neighbours || card.id in model.built, bodies,
+                            session, card, panes.getOrPut(card.id) { CardPaneState() }, shown = isShown && atRest,
+                            keepsBody = isShown || neighbours || card.id in model.built, bodies, paging, openTask,
                         )
                     }
                 }

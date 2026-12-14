@@ -2916,6 +2916,8 @@
 "phoneAppHideKeyboard" = "Masquer le clavier";
 "phoneAppYourComputer" = "Votre ordinateur";
 "phoneApprovalChanged" = "L’approbation des secrets enregistrée sur ce téléphone a changé, donc rien n’a été remplacé.";
+"phoneApprovalConfirmAndroid" = "votre empreinte, votre visage ou le verrouillage de l’écran";
+"phoneApprovalConfirmAndroidBiometric" = "votre empreinte ou votre visage";
 "phoneApprovalConfirmFaceId" = "Face ID ou le code";
 "phoneApprovalConfirmOpticId" = "Optic ID ou le code";
 "phoneApprovalConfirmPasscode" = "le code";
@@ -2923,7 +2925,10 @@
 "phoneApprovalDamaged" = "L’approbation des secrets enregistrée sur ce téléphone est endommagée. Choisissez « Reconfigurer les approbations » dans Réglages.";
 "phoneApprovalNotConfirmed" = "Non confirmé. Rien n’a été autorisé.";
 "phoneApprovalNotKept" = "Impossible de conserver l’approbation des secrets de ce téléphone. Déverrouillez votre téléphone et réessayez.";
+"phoneApprovalPromptTitle" = "Autoriser cette utilisation de vos secrets";
 "phoneApprovalUnsupported" = "Cet appareil ne peut pas conserver d’approbation des secrets. Définissez un code, puis réessayez.";
+"phoneApprovalUnsupportedAndroid" = "Ce téléphone ne peut pas conserver d’approbation des secrets dans son matériel sécurisé. Définissez un verrouillage d’écran, puis réessayez.";
+"phoneApprovalUnsupportedAndroid10" = "Ce téléphone ne peut pas conserver d’approbation des secrets dans son matériel sécurisé. Définissez un verrouillage d’écran et ajoutez une empreinte digitale, puis réessayez.";
 "phoneApprovalUnusable" = "L’approbation des secrets enregistrée sur ce téléphone ne peut pas être utilisée. Réactivez « Approuve l’utilisation des secrets » dans Réglages.";
 "phoneAskedAsked" = "Vous avez demandé";
 "phoneAskedAutomation" = "Lancé par une automatisation";

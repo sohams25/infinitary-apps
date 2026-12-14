@@ -7,7 +7,6 @@ import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import android.graphics.Color as AndroidColor
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,9 +16,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.getinfinitary.kit.PhoneGlanceLink
+import androidx.fragment.app.FragmentActivity
 
 /** The one window: joining, Home or the removed screen, as PhoneHome says. */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val home get() = (application as PhoneApp).home
     // Android 13 and later ask once, after the first computer is joined, whether card notifications may show.
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { keepListening() }
