@@ -11,7 +11,9 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -196,6 +198,12 @@ abstract class JoinedJourney {
         try {
             compose.waitUntil(waitMs, condition)
         } catch (error: ComposeTimeoutException) {
+            // What the screen and its semantics showed when the wait ran out, for the run's reader.
+            runCatching {
+                picture("failed-wait")
+                File(File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "pictures"), "failed-wait.txt")
+                    .writeText("Waited for $what\n" + compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 40))
+            }
             throw AssertionError("Waited for $what", error)
         }
     }
