@@ -136,7 +136,6 @@ internal fun CardDeck(
     session: PhoneSession, stage: List<PhoneCard>, paging: CardPaging, shared: SwipeReason, chosen: MutableState<String?>,
     bodies: MutableMap<String, Int>, crew: @Composable (Modifier) -> Unit, modifier: Modifier, openTask: ((String) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cardTyping = LocalCardTyping.current.cardTyping
     val typing = WindowInsets.isImeVisible || cardTyping
