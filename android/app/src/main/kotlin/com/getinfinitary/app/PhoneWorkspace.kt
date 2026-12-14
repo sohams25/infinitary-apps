@@ -68,10 +68,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -243,8 +245,6 @@ fun PhoneWorkspace(
                     record = null
                     true
                 }
-                // Undo while a thrown choice is held; a text field keeps its own, so with the keyboard up it is the field's.
-                command && !event.isShiftPressed && event.key == Key.Z && paging.undo?.invoke() == true -> true
                 command && event.isShiftPressed && event.key == Key.F -> { find(); true }
                 command && event.isShiftPressed && event.key == Key.P && focus.offered -> { sheet = PhoneSheet.Filter; true }
                 // The Mac's paging chords: a sheet is its own window, so it keeps them from the cards behind it.
@@ -261,7 +261,14 @@ fun PhoneWorkspace(
                 event.key == Key.Back && record != null && (wideWindow || tab != PhoneTab.Home) && sheet == PhoneSheet.None -> { record = null; true }
                 else -> false
             }
-        }.focusRequester(keys).focusable(),
+        }
+            // Undo while a thrown choice is held. It rides the bubble pass, so a focused text field, which takes Ctrl+Z for its
+            // own typing first, never has it taken by the deck, soft keyboard up or not.
+            .onKeyEvent { event ->
+                event.type == KeyEventType.KeyDown && (event.isCtrlPressed || event.isMetaPressed) && !event.isShiftPressed &&
+                    event.key == Key.Z && paging.undo?.invoke() == true
+            }
+            .focusRequester(keys).focusable(),
     ) {
         val wide = PhoneLayout.wide(maxWidth.value.toInt(), maxHeight.value.toInt())
         val shown = if (wide) PhoneTab.Home else tab
@@ -346,11 +353,11 @@ fun PhoneWorkspace(
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 // A held throw's reason pill fades in over the strip, which fades under it.
-                if (!wide) TabStrip(tab, haze, frosted, over("tabs", 24.dp), Modifier.alpha(1f - reason.opacity.toFloat())) { picked ->
+                if (!wide) TabStrip(tab, haze, frosted, over("tabs", 24.dp), Modifier.graphicsLayer { alpha = 1f - reason.opacity.toFloat() }) { picked ->
                     tab = picked
                     if (picked != PhoneTab.Home) rail = picked
                 }
-                reason.shown?.let { SwipeReasonPill(it, reason.opacity) }
+                reason.shown?.let { SwipeReasonPill(it) { reason.opacity } }
             }
             if (focus.offered) {
                 IconButton(

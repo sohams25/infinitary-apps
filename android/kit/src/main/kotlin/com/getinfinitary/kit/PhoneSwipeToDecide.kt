@@ -32,8 +32,6 @@ object PhoneSwipeDecideMotion {
     const val FLY_SECONDS = 0.30
     const val PEEK = 8.0
     const val PEEK_SCALE = 0.97
-    const val START = 10.0
-    const val FADE_SECONDS = 0.16
     const val MENU_WAKE_SECONDS = 0.30
 
     /** The horizontal travel in dp that arms and decides a throw on a card `cardWidth` wide. */

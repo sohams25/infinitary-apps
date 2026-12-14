@@ -90,15 +90,7 @@ internal class Placed { var coordinates: LayoutCoordinates? = null }
 /** The stage as it stood when the row last drew, which the stack's departure and arrival rules read the change against. */
 private class PreviousStage(var ids: List<String>, var held: Set<String>)
 
-/**
- * Home's row of cards (the iPhone's, INF-3110 "Row with a lean"): one card shown, the neighbours going round beside it as
- * plain edges while it is still and real panes while it moves, and a pager under it. A sideways swipe anywhere on the
- * shown card, outside its body's own controls, moves the row with the finger and leans every card; the chevrons and the
- * paging keys slide it one card, and the count's menu shows any card with no slide.
- *
- * A card keeps its body only while it is shown or, where the phone's memory class allows, one of its neighbours; the row
- * composes the neighbours whose edges show either way, so the cap is held here, not by the cards.
- */
+/** Home's cards: the paging row, or the deck Swipe to decide throws when that switch is on; either keeps the card the person left shown. */
 @Composable
 internal fun CardRow(
     session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging,
@@ -110,6 +102,15 @@ internal fun CardRow(
     else CardRing(session, stage, bodies, paging, chosen, modifier)
 }
 
+/**
+ * Home's row of cards (the iPhone's, INF-3110 "Row with a lean"): one card shown, the neighbours going round beside it as
+ * plain edges while it is still and real panes while it moves, and a pager under it. A sideways swipe anywhere on the
+ * shown card, outside its body's own controls, moves the row with the finger and leans every card; the chevrons and the
+ * paging keys slide it one card, and the count's menu shows any card with no slide.
+ *
+ * A card keeps its body only while it is shown or, where the phone's memory class allows, one of its neighbours; the row
+ * composes the neighbours whose edges show either way, so the cap is held here, not by the cards.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: MutableMap<String, Int>, paging: CardPaging, chosen: MutableState<String?>, modifier: Modifier) {
@@ -217,36 +218,45 @@ private fun CardRing(session: PhoneSession, stage: List<PhoneCard>, bodies: Muta
                 )
             }
         }
-        if (stage.size > 1) CardPager(model, stage, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew)
+        if (stage.size > 1) CardPager(stage, model.index, model.shown?.id, if (unshown.isEmpty()) 0 else newCards.fresh(stage, shown).size, ::showNew, { model.turn(-1) }, { model.turn(1) }, model::show)
     }
 }
 
 /** The gutter on each side of the row: a neighbour's edge shows in what the gap leaves of it. */
 private val EDGE = PhoneTheme.space4
 
-/** The pager under the row: the chevrons, which go round and carry a dot toward unread cards, the count and its menu of titles, and "N new", whose `fresh` count is 0 while it has nothing left to show. */
+/**
+ * The pager under the row or the deck: the chevrons, which go round and carry a dot toward unread cards, the count and its
+ * menu of titles, and "N new", whose `fresh` count is 0 while it has nothing left to show. `instead` draws in the count's
+ * place, such as the deck's Undo capsule.
+ */
 @Composable
-private fun CardPager(model: CardRowModel, stack: List<PhoneCard>, fresh: Int, onNew: () -> Unit) {
+internal fun CardPager(
+    stack: List<PhoneCard>, at: Int, shownId: String?, fresh: Int, onNew: () -> Unit,
+    previous: () -> Unit, next: () -> Unit, show: (String) -> Unit, countModifier: Modifier = Modifier, instead: (@Composable () -> Unit)? = null,
+) {
     val palette = LocalPalette.current
-    val at = model.index
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.height(48.dp).testTag("card-pager"), verticalAlignment = Alignment.CenterVertically) {
-        Chevron(PhoneIcons.chevronLeft, PhoneMessages.`uiCardStackPrevious`(), "previous-card", stack.take(at).any { !it.currentUpdateSeen }) { model.turn(-1) }
-        Box {
-            Text(
-                PhoneMessages.`phoneCardsPagerPosition`(`position` = (at + 1).toString(), `total` = stack.size.toString()),
-                style = PhoneFonts.mono, color = palette.secondary,
-                modifier = Modifier.clickable(role = Role.Button) { menu = true }.padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space3).testTag("card-count"),
-            )
-            DropdownMenu(menu, { menu = false }) {
-                for (card in stack) DropdownMenuItem(
-                    text = { Text(card.title, maxLines = 1, color = if (card.id == model.shown?.id) palette.accent else palette.text) },
-                    onClick = { menu = false; model.show(card.id) },
-                    modifier = Modifier.testTag("card-menu-${card.id}"),
+        Chevron(PhoneIcons.chevronLeft, PhoneMessages.`uiCardStackPrevious`(), "previous-card", stack.take(at).any { !it.currentUpdateSeen }, previous)
+        Box(countModifier) {
+            if (instead != null) instead()
+            else {
+                Text(
+                    PhoneMessages.`phoneCardsPagerPosition`(`position` = (at + 1).toString(), `total` = stack.size.toString()),
+                    style = PhoneFonts.mono, color = palette.secondary,
+                    modifier = Modifier.clickable(role = Role.Button) { menu = true }.padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space3).testTag("card-count"),
                 )
+                DropdownMenu(menu, { menu = false }) {
+                    for (card in stack) DropdownMenuItem(
+                        text = { Text(card.title, maxLines = 1, color = if (card.id == shownId) palette.accent else palette.text) },
+                        onClick = { menu = false; show(card.id) },
+                        modifier = Modifier.testTag("card-menu-${card.id}"),
+                    )
+                }
             }
         }
-        Chevron(PhoneIcons.chevronRight, PhoneMessages.`uiCardStackNext`(), "next-card", stack.drop(at + 1).any { !it.currentUpdateSeen }) { model.turn(1) }
+        Chevron(PhoneIcons.chevronRight, PhoneMessages.`uiCardStackNext`(), "next-card", stack.drop(at + 1).any { !it.currentUpdateSeen }, next)
         // The Mac's badge look, 48 dp tall to press.
         if (fresh > 0) Box(Modifier.height(48.dp).clickable(role = Role.Button, onClick = onNew).testTag("card-new"), contentAlignment = Alignment.Center) {
             Text(

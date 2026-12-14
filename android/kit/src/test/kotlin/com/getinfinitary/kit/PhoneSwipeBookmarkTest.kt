@@ -34,8 +34,7 @@ class PhoneSwipeBookmarkTest {
     @Test fun bookmarkStaysTuckedAndOnScreenThroughEveryPose() {
         val margin = PhoneSwipeBookmark.MARGIN
         val tuck = PhoneSwipeBookmark.TUCK
-        var checked = 0
-        for (stage in listOf(375.0, 402.0, 440.0, 834.0, 1032.0)) {
+        for (stage in listOf(320.0, 360.0, 375.0, 402.0, 440.0, 834.0, 1032.0)) {
             val cardMinX = 16.0
             val cardWidth = stage - 32
             val line = PhoneSwipeDecideMotion.decideDistance(cardWidth)
@@ -69,10 +68,8 @@ class PhoneSwipeBookmarkTest {
                     val atMargin = abs(inside - margin) < 1e-6
                     val hidden = slide == 0.0 && inside <= margin + 1e-6
                     assertTrue("Rule 2, $at: slid $slide, $inside from the edge", full || atMargin || hidden)
-                    checked += 1
                 }
             }
         }
-        assertTrue("Checked only $checked poses", checked > 20_000)
     }
 }

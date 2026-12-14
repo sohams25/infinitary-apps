@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +64,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -143,6 +146,8 @@ internal fun CardDeck(
         CardDeckModel(scope, session, bridge, { stackNow }, { chosen.value }, { chosen.value = it }, { reduceNow }, { rtlNow })
     }
     val state = model.state
+    // The tapped footer button's side of the bridge: the held choice goes first, the card flies off, and the card is let go once the press settles.
+    SideEffect { bridge.flushBeforeTap = model::flushHeld; bridge.tapFlyOff = model::tapFlyOff; bridge.tapSettled = model::tapSettled }
     val everyCard by session.cards.collectAsState()
     val held = everyCard.map { it.id }.toSet() - ids.toSet()
     val previousHeld = remember { arrayOf(held) }
@@ -192,8 +197,8 @@ internal fun CardDeck(
         paging.previous = { page(-1) }
         paging.next = { page(1) }
         paging.fresh = if (unshown.isEmpty()) null else ::showNew
-        // Undo with a thrown choice held; a text field keeps Ctrl+Z for its own typing.
-        paging.undo = if (state.heldEntry != null) ({ if (typingNow) false else { model.undoHeld(); true } }) else null
+        // Undo with a thrown choice held. The workspace asks after the focused text field has had Ctrl+Z, so typing keeps its own.
+        paging.undo = if (state.heldEntry != null) ({ model.undoHeld(); true }) else null
     }
     DisposableEffect(paging) { onDispose { paging.clear() } }
 
@@ -244,6 +249,14 @@ internal fun CardDeck(
         }
         // As the row's, a lone card has no pager, unless a held choice or a not-sent line takes the count's place.
         if (visible.size > 1 || state.heldEntry != null || state.notSent != null) DeckPager(model, visible, if (unshown.isEmpty()) 0 else newCards.fresh(visible, shown).size, ::showNew, reduceMotion, ::page)
+        // The popover opens above the deck's foot whether or not a pager stands under it, so a lone card's throw shows it too.
+        if (state.menuOpen) state.menuVersion?.cardId?.let { id -> stackNow.firstOrNull { it.id == id } }?.let { card ->
+            val foot = placed.coordinates?.takeIf { it.isAttached }?.boundsInWindow()
+            if (foot != null) {
+                val at = IntRect(foot.center.x.roundToInt(), foot.bottom.roundToInt(), foot.center.x.roundToInt(), foot.bottom.roundToInt())
+                SwipeMenu(card, state, at, dismiss = { model.dismissMenu(glideBack = true) }) { row -> model.pickMenuRow(row, card) }
+            }
+        }
     }
 }
 
@@ -284,7 +297,7 @@ private fun DeckSlot(
     Box(
         Modifier.fillMaxSize().zIndex(if (isShown) 4f else (3 - depth).toFloat()).then(outer).onSizeChanged { size = it }
             .then(if (isShown) Modifier.testTag("card-shown-frame") else Modifier)
-            .then(if (isShown) Modifier else Modifier.clearAndSetSemantics { testTag = "card-edge" }.blockTouches()),
+            .then(if (isShown) Modifier else Modifier.clearAndSetSemantics { testTag = "card-edge" }.focusProperties { canFocus = false }.blockTouches()),
     ) {
         Box(Modifier.fillMaxSize().then(inner).padding(horizontal = GUTTER)) {
             if (moves) Bookmark(state, size, density)
@@ -300,7 +313,8 @@ private fun DeckSlot(
 
 /** Takes the touches that land on a card the deck holds underneath, so only the shown card's controls are reachable. */
 private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+    // The Initial pass reaches this node before its children, so a card under the shown one never gets a touch.
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
 /** A peeking card edge two cards down: a plain raised surface, drawn as the card's own. */
@@ -342,7 +356,7 @@ private fun Bookmark(state: DeckState, slot: IntSize, density: Float) {
     val tint = if (armed || !isMain) Color.Transparent else palette.accentDim
     val ink = if (armed) (if (isMain) palette.onAccent else palette.background) else (if (isMain) palette.accent else palette.text)
     val border = if (isMain) palette.accent else if (armed) palette.text else palette.secondary
-    val tailLeft = state.offset > 0
+    val tailLeft by remember { derivedStateOf { state.offset > 0 } }
     val shape = remember(tailLeft) { BookmarkShape(tailLeft) }
     val inner = (PhoneSwipeBookmark.TAIL + 3).dp
     val direction = if (tailLeft) 1.0 else -1.0
@@ -420,10 +434,10 @@ private fun Modifier.dashedOutline(color: Color, width: androidx.compose.ui.unit
 
 /** What the reason pill says while a held throw resists, drawn where the tab strip is and fading in over it. */
 @Composable
-internal fun SwipeReasonPill(reason: SwipeReasonShown, opacity: Double) {
+internal fun SwipeReasonPill(reason: SwipeReasonShown, opacity: () -> Double) {
     val palette = LocalPalette.current
     Row(
-        Modifier.graphicsLayer { alpha = opacity.toFloat(); scaleX = 0.9f + 0.1f * opacity.toFloat(); scaleY = scaleX }
+        Modifier.graphicsLayer { val shown = opacity().toFloat(); alpha = shown; scaleX = 0.9f + 0.1f * shown; scaleY = scaleX }
             .height(PhoneSwipeBookmark.REASON_PILL.dp).background(palette.surface, CircleShape)
             .dashedOutline(palette.muted, 2.dp, 6.dp, 4.dp).padding(horizontal = 20.dp).testTag("swipe-stamp"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
@@ -435,55 +449,25 @@ internal fun SwipeReasonPill(reason: SwipeReasonShown, opacity: Double) {
 }
 
 /**
- * The deck's pager: the chevrons, which go round, the count and its menu of titles, or while a choice is held the Undo
- * capsule in the count's place, or why a held choice did not go, and "N new". The popover menu of a throw's other choices
- * opens above the count.
+ * The deck's pager: the shared one, with, while a choice is held, the Undo capsule in the count's place, or why a held
+ * choice did not go.
  */
 @Composable
 private fun DeckPager(model: CardDeckModel, stack: List<PhoneCard>, fresh: Int, onNew: () -> Unit, reduceMotion: Boolean, page: (Int) -> Unit) {
     val palette = LocalPalette.current
     val state = model.state
-    val at = model.visibleIndex
-    var menu by remember { mutableStateOf(false) }
-    var anchor by remember { mutableStateOf(IntRect.Zero) }
-    Row(Modifier.height(48.dp).testTag("card-pager"), verticalAlignment = Alignment.CenterVertically) {
-        Chevron(PhoneIcons.chevronLeft, PhoneMessages.`uiCardStackPrevious`(), "previous-card", stack.take(at).any { !it.currentUpdateSeen }) { page(-1) }
-        Box(Modifier.onGloballyPositioned { anchor = it.boundsInWindow().let { r -> IntRect(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt()) } }) {
-            val held = state.heldEntry
-            val notSent = state.notSent
-            when {
-                held != null -> UndoCapsule(held.label, state.holdStartedAt, reduceMotion) { model.undoHeld() }
-                notSent != null -> Box(Modifier.heightIn(min = 48.dp).padding(horizontal = PhoneTheme.space3), contentAlignment = Alignment.Center) {
-                    Text(notSent, style = PhoneFonts.mono, color = palette.muted, maxLines = 1, modifier = Modifier.testTag("swipe-not-sent"))
-                }
-                else -> {
-                    Text(
-                        PhoneMessages.`phoneCardsPagerPosition`(`position` = (at + 1).toString(), `total` = stack.size.toString()),
-                        style = PhoneFonts.mono, color = palette.secondary,
-                        modifier = Modifier.clickable(role = Role.Button) { menu = true }.padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space3).testTag("card-count"),
-                    )
-                    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
-                        for (card in stack) androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(card.title, maxLines = 1, color = if (card.id == model.shown?.id) palette.accent else palette.text) },
-                            onClick = { menu = false; model.pageTo(card.id) },
-                            modifier = Modifier.testTag("card-menu-${card.id}"),
-                        )
-                    }
-                }
+    val held = state.heldEntry
+    val notSent = state.notSent
+    val instead: (@Composable () -> Unit)? = when {
+        held != null -> ({ UndoCapsule(held.label, state.holdStartedAt, reduceMotion) { model.undoHeld() } })
+        notSent != null -> ({
+            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = PhoneTheme.space3), contentAlignment = Alignment.Center) {
+                Text(notSent, style = PhoneFonts.mono, color = palette.muted, maxLines = 1, modifier = Modifier.testTag("swipe-not-sent"))
             }
-            if (state.menuOpen) state.menuVersion?.cardId?.let { id -> stack.firstOrNull { it.id == id } }?.let { card ->
-                SwipeMenu(card, state, anchor, dismiss = { model.dismissMenu(glideBack = true) }) { row -> model.pickMenuRow(row, card) }
-            }
-        }
-        Chevron(PhoneIcons.chevronRight, PhoneMessages.`uiCardStackNext`(), "next-card", stack.drop(at + 1).any { !it.currentUpdateSeen }) { page(1) }
-        // The Mac's badge look, 48 dp tall to press.
-        if (fresh > 0) Box(Modifier.height(48.dp).clickable(role = Role.Button, onClick = onNew).testTag("card-new"), contentAlignment = Alignment.Center) {
-            Text(
-                PhoneMessages.`uiCardStackNew`(`count` = fresh).uppercase(), style = PhoneFonts.micro, color = palette.accent, maxLines = 1,
-                modifier = Modifier.background(palette.accentDim, RoundedCornerShape(6.dp)).padding(horizontal = PhoneTheme.space2, vertical = 3.dp),
-            )
-        }
+        })
+        else -> null
     }
+    CardPager(stack, model.visibleIndex, model.shown?.id, fresh, onNew, { page(-1) }, { page(1) }, model::pageTo, instead = instead)
 }
 
 /**
@@ -514,7 +498,8 @@ private fun SwipeMenu(card: PhoneCard, state: DeckState, anchor: IntRect, dismis
                     when (event.key) {
                         Key.DirectionUp -> { focused = focused?.let { max(0, it - 1) } ?: (rows.size - 1); true }
                         Key.DirectionDown -> { focused = focused?.let { min(rows.size - 1, it + 1) } ?: 0; true }
-                        Key.Enter, Key.NumPadEnter -> { focused?.let { if (state.menuReady) rows.getOrNull(it)?.let(pick) }; true }
+                        // With no row chosen by the arrows, Enter is left to the row Tab reached.
+                        Key.Enter, Key.NumPadEnter -> focused?.let { index -> if (state.menuReady) rows.getOrNull(index)?.let(pick); true } ?: false
                         Key.Escape -> { dismiss(); true }
                         else -> false
                     }

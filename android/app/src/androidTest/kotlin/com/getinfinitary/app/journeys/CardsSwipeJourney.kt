@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
  * one, a tap elsewhere closes the menu without sending, a choice on the computer and an unanswered required question resist
  * without sending, and a note thrown left is put aside; INF-11143, the card that comes up after a throw is the card drawn
  * under it, going round past the last, and a card changed on the computer during the hold comes back with a not-sent line
- * and sends nothing; #426, a plan card's Critique answers nothing. Data: the test home's swipe fixtures
+ * and sends nothing; #426, a plan card's Critique answers nothing; with the keyboard up a sideways drag leaves the card where it is, a lone card's throw left still opens its menu and a throw under Reduce Motion still decides. Data: the test home's swipe fixtures
  * (`tests/helpers/phoneSwipeFixture.ts`), real cards written by the computer. Completion: each throw shows its Undo or its
  * resistance and the computer's own record (`swipe-decide-state`) holds exactly the actions sent. The iPhone's Command-Z and
  * its touch trace have the same Android forms, Ctrl+Z and a swipe through the system's input.
@@ -173,6 +173,7 @@ class CardsSwipeJourney : JoinedJourney() {
         deckOrder()
         heldDeck()
         planCritique()
+        loneMenu()
         reduceMotion()
     }
 
@@ -297,10 +298,44 @@ class CardsSwipeJourney : JoinedJourney() {
         assertNull("A Critique tap does not answer the card", afterTap.pastActions["swipe-plan"])
         assertTrue("A Critique tap leaves the card open on the computer", "swipe-plan" in afterTap.openIds)
 
-        // 17. A throw right presses the plan's default, never Critique.
+        // 17. The captain: "if i'm trying to type something the card goes away". With the keyboard up on the reply field a
+        //     sideways drag leaves the card where it is.
+        device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
+        compose.onNodeWithTag("card-reply").performScrollTo().performClick()
+        waitFor("the keyboard to show") { device.executeShellCommand("dumpsys input_method").contains("mInputShown=true") }
+        throwCard(right = true)
+        Thread.sleep(500)
+        assertFalse("A drag while typing never holds a choice", shows("swipe-undo"))
+        assertTrue("The card stays under the keyboard", shows(heading(plan)))
+        assertNull("A drag while typing sends nothing", state().pastActions["swipe-plan"])
+        device.pressBack()
+        waitFor("the keyboard to close") { !device.executeShellCommand("dumpsys input_method").contains("mInputShown=true") }
+
+        // 18. A throw right presses the plan's default, never Critique.
         waitForBody()
         throwCard(right = true)
         waitForAction("swipe-plan", "approve")
+    }
+
+    /** A lone card has no pager, yet its throw left still shows the menu of its other choices, and a pick holds with Undo. */
+    private fun loneMenu() {
+        val lone = JourneyHome.call("swipe-lone-fixture").getString("lone")
+        waitFor("the lone card to show") { shows(heading(lone)) }
+        waitForBody()
+        assertFalse("A lone card has no pager", shows("card-pager"))
+        throwCard(right = false)
+        waitFor("the menu of a lone card") { shows("swipe-menu-row-defer") }
+        picture("swipe-menu-lone")
+        tapAway()
+        waitFor("the lone card's menu to close") { !shows("swipe-menu-row-defer") }
+        assertNull("A dismissed menu sends nothing", state().pastActions["swipe-lone"])
+        waitForBody()
+        throwCard(right = false)
+        waitFor("the menu again") { shows("swipe-menu-row-defer") }
+        Thread.sleep(400)
+        compose.onNodeWithTag("swipe-menu-row-defer").performClick()
+        waitFor("Undo after the lone card's pick") { shows("swipe-undo") }
+        waitForAction("swipe-lone", "defer")
     }
 
     /** Under Reduce Motion the card stays where it is while a chip names the choice, and the throw still decides. */
@@ -317,6 +352,8 @@ class CardsSwipeJourney : JoinedJourney() {
             waitFor("the chip that carries the choice") { shows("swipe-chip") }
             picture("swipe-reduce-motion")
             compose.onNodeWithTag("card-deck").performTouchInput { up() }
+            waitFor("the throw to hold its choice with Undo") { shows("swipe-undo") }
+            waitForAction("swipe-direct", "send-notice")
         } finally {
             device.executeShellCommand("settings put global animator_duration_scale 1")
         }

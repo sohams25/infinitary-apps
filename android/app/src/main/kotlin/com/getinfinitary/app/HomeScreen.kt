@@ -277,7 +277,7 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
             else if (target.action["default"].flag && card.waitsOnAnswers(reading)) {
                 session.say(PhoneMessages.`phoneCardsAnswerRequiredFirst`(), card.id); null
             } else PreparedSend(
-                card.id, target.label, PhoneIntent.Kind.Choose(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`act`,
+                card.id, PhoneIntent.Kind.Choose(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`act`,
                 listOf(JsonPrimitive(card.id), JsonPrimitive(id), JsonPrimitive("chrome"), PhoneJson.obj("answers" to JsonArray(answers())), submission()),
                 words = reply, clearsDraft = true,
             )
@@ -288,10 +288,10 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
                 "name" to JsonPrimitive(PhoneCardWords.anythingElse), "values" to JsonArray(emptyList()),
                 "changed" to JsonPrimitive(true), "written" to JsonPrimitive(reply),
             ))))
-            PreparedSend(card.id, target.label, PhoneIntent.Kind.Close(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`noteDone`, args, reply, clearsDraft = true)
+            PreparedSend(card.id, PhoneIntent.Kind.Close(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`noteDone`, args, reply, clearsDraft = true)
         }
         is SwipeTarget.PutAside -> PreparedSend(
-            card.id, target.label, PhoneIntent.Kind.PutAside(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`minimize`,
+            card.id, PhoneIntent.Kind.PutAside(card.id, card.lifecycleId, card.offerId), PhoneCardRequest.`minimize`,
             listOf(JsonPrimitive(card.id), JsonPrimitive(true)), words = "", clearsDraft = false,
         )
     }
@@ -299,26 +299,18 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
     /**
      * Sends a tap's press the way the session shows it at once. With Swipe to decide on, the shown card flies off the deck
      * first, and a flight that Undo, a chevron, the menu or a close took over sends nothing; the tap's press goes on the
-     * session's own scope, since the card leaves this page at the tap.
+     * session's own scope, since the card leaves this page at the tap. A choice and a note's Done disable the footer while
+     * out (`tap`); putting a card aside does not, as before.
      */
-    fun dispatch(prepared: PreparedSend, fly: PhoneSwipeTapDirection?) {
-        busy = true
+    fun dispatch(prepared: PreparedSend, fly: PhoneSwipeTapDirection?, tap: Boolean = true) {
+        if (tap) busy = true
         session.launch {
             try {
                 val flyOff = deck?.tapFlyOff
                 val flew = if (fly != null && flyOff != null) withContext(Dispatchers.Main) { flyOff(card.id, fly) } else true
-                if (flew) {
-                    CharacterReactions.pressed(card.id)
-                    try {
-                        change(prepared.intent, prepared.channel, prepared.args,
-                            restore = if (prepared.clearsDraft) { { drafts.type(card.id, prepared.words) } } else null, taps = true)
-                        if (prepared.clearsDraft) drafts.type(card.id, "")
-                    } catch (_: Exception) {
-                        // The session took the card back and said why.
-                    }
-                }
+                if (flew) press(prepared, taps = tap)
             } finally {
-                withContext(Dispatchers.Main) { busy = false; deck?.tapSettled?.invoke(card.id) }
+                withContext(Dispatchers.Main) { if (tap) busy = false; deck?.tapSettled?.invoke(card.id) }
             }
         }
     }
@@ -370,10 +362,10 @@ internal fun CardPage(session: PhoneSession, card: PhoneCard, shown: Boolean, ke
 
     fun putAside() {
         deck?.flushBeforeTap?.invoke()
-        prepare(SwipeTarget.PutAside(card.value["corner"]["label"].text ?: PhoneMessages.`cardLeaveAside`()))?.let { dispatch(it, PhoneSwipeTapDirection.Downward) }
+        prepare(SwipeTarget.PutAside(card.value["corner"]["label"].text ?: PhoneMessages.`cardLeaveAside`()))?.let { dispatch(it, PhoneSwipeTapDirection.Downward, tap = false) }
     }
 
-    // The deck reads this page's live state, gets the exact send a tap would make, and steps to the unanswered question.
+    // The deck reads this page's live state, gets the exact send a tap would make, and scrolls to the top where an unanswered question waits.
     val scroll = rememberScrollState()
     if (deck != null) SideEffect {
         deck.cardId = card.id

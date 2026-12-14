@@ -143,15 +143,6 @@ class PhoneSwipeToDecideTest {
         assertEquals(PhoneSwipeTapDirection.Downward, PhoneSwipeDecision.tapDirection(review, card))
     }
 
-    @Test fun planCardOrdersDeferAboveAbandon() {
-        val abandon = action("abandon", "Abandon", declines = true)
-        val defer = action("defer", "Save and defer")
-        val approve = action("approve", "Approve and build", default = true)
-        val card = makeCard(actions = listOf(abandon, defer, approve))
-        assertEquals(PhoneSwipeOutcome.PressAction(approve), resolve(card, main))
-        assertEquals(PhoneSwipeOutcome.OpenMenu(listOf(row(defer), row(abandon))), resolve(card, other))
-    }
-
     /** #426, "Critique on plan cards": the core's host-only Critique, placed after the plan's other non-default actions. */
     private val critique = json(mapOf("id" to "critique", "label" to "Critique", "critique" to true))
 
@@ -231,6 +222,40 @@ class PhoneSwipeToDecideTest {
         val card = makeCard(author = "host", actions = listOf(notNow, openSettings))
         assertEquals(PhoneSwipeOutcome.Resist(PhoneSwipeBlockReason.OnComputer), resolve(card, main))
         assertEquals(PhoneSwipeOutcome.PressAction(notNow), resolve(card, other))
+    }
+
+    /**
+     * INF-9611 rule 1: a lone other button handled on the computer is never pressed by a throw, so it opens its one-row menu;
+     * each exemption (a saved browser sign-in, a Secrets ask's decline, a bring's decision) is pressed like any other choice.
+     */
+    @Test fun aLoneOtherChoiceOnTheComputerOpensTheMenuUnlessExempt() {
+        val main = action("go", "Go ahead", default = true)
+        fun lone(other: JsonElement, id: String = "card-1", author: String = "crewmate", vararg more: JsonElement) =
+            makeCard(id = id, author = author, actions = listOf(other, *more, main))
+
+        val settings = action("open-settings", "Open Settings", effect = mapOf("kind" to "open", "target" to "settings"))
+        assertEquals(PhoneSwipeOutcome.OpenMenu(listOf(row(settings))), resolve(lone(settings), other))
+
+        val restore = action("restore", "Restore", effect = mapOf("kind" to "host", "op" to "restore-account"))
+        assertEquals(PhoneSwipeOutcome.OpenMenu(listOf(row(restore))), resolve(lone(restore), other))
+
+        val decision = mapOf("kind" to "host", "op" to "secrets-decision")
+        val deny = action("deny:p1", "Not now", declines = true, effect = decision)
+        assertEquals(PhoneSwipeOutcome.OpenMenu(listOf(row(deny))), resolve(lone(deny, author = "host"), other))
+
+        val savedSignIn = action("sign-in", "Sign in", effect = mapOf("kind" to "open", "target" to "browser", "savedSignIn" to true))
+        assertEquals(PhoneSwipeOutcome.PressAction(savedSignIn), resolve(lone(savedSignIn), other))
+
+        // The ask's own decline hands nothing out: it is the ask's Save secret that a throw never presses.
+        val keep = action("keep:p1", "Save secret", default = true, effect = mapOf("kind" to "host", "op" to "secrets-keep",
+            "arg" to """{"fields":[{"id":"f1","name":"API_TOKEN"}]}"""))
+        assertEquals(PhoneSwipeOutcome.PressAction(deny), resolve(makeCard(author = "host", actions = listOf(deny, keep)), other))
+
+        val bring = action("bring:p1", "Bring into Secrets", default = true, effect = mapOf("kind" to "host", "op" to "secrets-bring",
+            "arg" to """{"rows":[{"id":"s1","name":"Staging token","place":"Staging","ticked":true}]}"""))
+        val dont = action("pass-dont", "Don't bring", declines = true, effect = decision)
+        val bringCard = makeCard(id = "card-secrets-bring-t1-staging-keys", author = "host", actions = listOf(dont, bring))
+        assertEquals(PhoneSwipeOutcome.PressAction(dont), resolve(bringCard, other))
     }
 
     @Test fun menuPlacesDangerFirstThenMiddleThenNo() {

@@ -46,7 +46,6 @@ import kotlin.math.min
 /** What a thrown choice, menu pick or footer tap sends: the exact request, its arguments and the words it carried. */
 internal class PreparedSend(
     val cardId: String,
-    val label: String,
     val intent: PhoneIntent.Kind,
     val channel: PhoneCardRequest,
     val args: List<JsonElement>,
@@ -54,6 +53,18 @@ internal class PreparedSend(
     val words: String,
     val clearsDraft: Boolean,
 )
+
+/** The one press of a prepared send, for a tap and for a throw's send: the reaction, the change with its reply put back on a refusal, then the reply cleared. */
+internal suspend fun PhoneSession.press(prepared: PreparedSend, taps: Boolean) {
+    com.getinfinitary.app.scene.CharacterReactions.pressed(prepared.cardId)
+    try {
+        change(prepared.intent, prepared.channel, prepared.args,
+            restore = if (prepared.clearsDraft) { { drafts.type(prepared.cardId, prepared.words) } } else null, taps = taps)
+        if (prepared.clearsDraft) drafts.type(prepared.cardId, "")
+    } catch (_: Exception) {
+        // The session took the card back and said why.
+    }
+}
 
 /** What a throw, a menu pick or a footer tap asks the card to build into one send. */
 internal sealed interface SwipeTarget {
@@ -63,8 +74,8 @@ internal sealed interface SwipeTarget {
 }
 
 /**
- * Joins the shown card's page with the deck, so the deck reads the page's live state, steps to its unanswered required
- * question, gets the exact send a tap would make, and flies the card off before a tapped button's press goes (the iPhone's
+ * Joins the shown card's page with the deck, so the deck reads the page's live state, scrolls the page to the top where its required
+ * question waits, gets the exact send a tap would make, and flies the card off before a tapped button's press goes (the iPhone's
  * `PhoneDeckBridge`).
  */
 internal class DeckBridge {
@@ -102,7 +113,7 @@ internal class DeckLanding {
 /**
  * The deck's state while Swipe to decide is on: the drag, the tap fly-off, the choice's label on its bookmark, the
  * haptic tick, the popover menu and the 4-second Undo hold (the iPhone's `PhoneCardDeckState`). Distances are dp. The
- * cards read it in their draw step only, so a finger's every move redraws them and recomposes nothing.
+ * cards read the drag in their draw and layout steps, so a finger's every move redraws them without recomposing the stack.
  */
 internal class DeckState {
     var offset by mutableDoubleStateOf(0.0)
@@ -146,7 +157,6 @@ internal class DeckState {
     var pendingShow: String? = null
 
     val inFlight: Boolean get() = flights.flying
-    val menuCardId: String? get() = menuVersion?.cardId
     /** True while a finger, a flight or the parked menu holds the deck: nothing changes the shown card or the cards underneath. */
     val holdsDeck: Boolean get() = grabbed || inFlight || menuOpen
 
@@ -183,7 +193,8 @@ internal class CardDeckModel(
     private var holdTask: Job? = null
     private var notSentTask: Job? = null
     private var menuWake: Job? = null
-    var previousIds: List<String> = emptyList()
+    /** Seeded with the stack as it stands, so a card already there on the deck's first draw is not taken for an arrival. */
+    var previousIds: List<String> = stack().map { it.id }
 
     private val rtl get() = rightToLeft()
     private val ids get() = stack().map { it.id }
@@ -810,16 +821,8 @@ internal class CardDeckModel(
 
     /** Dispatches a prepared send through the session, as a tap on its button does. */
     private fun execute(prepared: PreparedSend) {
-        val drafts = session.drafts
-        com.getinfinitary.app.scene.CharacterReactions.pressed(prepared.cardId)
         session.launch {
-            try {
-                change(prepared.intent, prepared.channel, prepared.args,
-                    restore = if (prepared.clearsDraft) { { drafts.type(prepared.cardId, prepared.words) } } else null, taps = true)
-                if (prepared.clearsDraft) drafts.type(prepared.cardId, "")
-            } catch (_: Exception) {
-                // The session took the card back and said why.
-            }
+            press(prepared, taps = true)
             // The session now holds the card back while its change is out, or brings it back on a refusal.
             withContext(Dispatchers.Main) { tapSettled(prepared.cardId) }
         }

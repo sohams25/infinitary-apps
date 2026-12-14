@@ -106,6 +106,27 @@ export async function seedSwipeDecideFixture(core: Core): Promise<Record<string,
   };
 }
 
+/** One card alone on the deck, with two other choices, so a throw left has a menu and no pager stands under the deck. */
+export async function seedSwipeLoneFixture(core: Core): Promise<Record<string, string>> {
+  await clearPhoneCards(core);
+  const title = "Settle the evening roster";
+  const cards = core.services.supervisor;
+  const id = cards.addFirstmateCard({
+    id: "swipe-lone",
+    title,
+    body: "<p>The evening roster waits for a decision before the tide turns.</p>",
+    actions: [
+      { id: "abandon", label: "Abandon", declines: true },
+      { id: "defer", label: "Save and defer" },
+      { id: "approve", label: "Approve roster", default: true },
+    ],
+  });
+  seededCardIds.set(core, new Map([["swipe-lone", id]]));
+  cards.cards.closeOut({ kind: "firstmate" }, "turn-end");
+  cards.cards.flushBroadcast();
+  return { lone: title };
+}
+
 /**
  * INF-11143: five real cards in stack order for the deck-order steps of the `cards-swipe` journey part. The second
  * carries a diagram, which a tap opens full screen. Each throws right to its one main choice.
@@ -338,7 +359,7 @@ function swipePlanCritique(core: Core): { critique: string | null } {
 
 /**
  * Handles `POST swipe-decide-fixture`, `POST swipe-deck-order-fixture`, `POST swipe-held-deck-fixture`,
- * `POST swipe-held-arrival`, `POST swipe-held-change`, `POST swipe-plan-fixture`, `GET swipe-plan-critique` and
+ * `POST swipe-held-arrival`, `POST swipe-held-change`, `POST swipe-plan-fixture`, `POST swipe-lone-fixture`, `GET swipe-plan-critique` and
  * `GET swipe-decide-state` for the `cards-swipe` journey part.
  */
 export async function phoneSwipeCommand(core: Core, route: string): Promise<unknown> {
@@ -354,6 +375,7 @@ export async function phoneSwipeCommand(core: Core, route: string): Promise<unkn
   if (route === "POST swipe-held-arrival") return raiseHeldDeckArrival(core);
   if (route === "POST swipe-held-change") return changeHeldDeckFirst(core);
   if (route === "POST swipe-plan-fixture") return await seedSwipePlanFixture(core);
+  if (route === "POST swipe-lone-fixture") return await seedSwipeLoneFixture(core);
   if (route === "GET swipe-plan-critique") return swipePlanCritique(core);
   if (route === "GET swipe-decide-state") {
     const cards = core.services.supervisor.cards;
