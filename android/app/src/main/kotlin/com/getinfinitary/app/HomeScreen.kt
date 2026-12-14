@@ -578,8 +578,7 @@ internal fun CardPage(
         }
     }
 
-    val scroll = rememberScrollState()
-    // The deck reads this page's live state, gets the exact send a tap would make, and scrolls to the top where an unanswered question waits.
+    // The deck reads this page's live state, gets the exact send a tap would make, and steps the body to its first unanswered question.
     if (deck != null) SideEffect {
         deck.cardId = card.id
         deck.readState = {
@@ -588,7 +587,7 @@ internal fun CardPage(
                 requiredUnanswered = card.waitsOnAnswers(reading), isSecretsApproval = session.secrets?.use(card.id) != null,
             )
         }
-        deck.stepToUnanswered = { scope.launch { scroll.animateScrollTo(0) } }
+        deck.stepToUnanswered = { stepQuestion(1, true, false) }
         deck.prepareSend = ::prepare
         deck.runDirectAction = ::choose
     }
@@ -660,6 +659,8 @@ internal fun CardPage(
     }
     val foot: @Composable (String) -> Unit = { side -> footReply(side); footChoices(side) }
 
+    val shape = RoundedCornerShape(PhoneTheme.cardRadius)
+    val shadow = PhoneTheme.cardShadows(dark).firstOrNull()
     val surface = Modifier.fillMaxSize().cardSurface(dark, palette)
     val typing = LocalCardTyping.current
     val bar: @Composable () -> Unit = {

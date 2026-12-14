@@ -74,8 +74,8 @@ internal sealed interface SwipeTarget {
 }
 
 /**
- * Joins the shown card's page with the deck, so the deck reads the page's live state, scrolls the page to the top where its required
- * question waits, gets the exact send a tap would make, and flies the card off before a tapped button's press goes (the iPhone's
+ * Joins the shown card's page with the deck, so the deck reads the page's live state, steps the body to its first unanswered required
+ * question, gets the exact send a tap would make, and flies the card off before a tapped button's press goes (the iPhone's
  * `PhoneDeckBridge`).
  */
 internal class DeckBridge {
