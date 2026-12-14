@@ -493,12 +493,18 @@ internal class CardDeckModel(
         if (state.holdsDeck) state.returning = id else flyIn(id)
     }
 
+    /**
+     * Waits on the wall clock. A delay on the composition's own scope follows its frame clock, which a Compose test
+     * fast-forwards while it waits for idle: the 4 second hold would end before the test could look at its Undo.
+     */
+    private suspend fun wallClockDelay(millis: Long) = withContext(Dispatchers.Default) { delay(millis) }
+
     // MARK: not sent
 
     private fun showNotSent(words: String) {
         state.notSent = words
         notSentTask?.cancel()
-        notSentTask = scope.launch { delay((PhoneSwipeDecideMotion.UNDO_HOLD_SECONDS * 1000).toLong()); state.notSent = null }
+        notSentTask = scope.launch { wallClockDelay((PhoneSwipeDecideMotion.UNDO_HOLD_SECONDS * 1000).toLong()); state.notSent = null }
     }
 
     private fun clearNotSent() { notSentTask?.cancel(); notSentTask = null; state.notSent = null }
@@ -595,7 +601,7 @@ internal class CardDeckModel(
         state.menuOpen = true
         menuWake?.cancel()
         menuWake = scope.launch {
-            delay((PhoneSwipeDecideMotion.MENU_WAKE_SECONDS * 1000).toLong())
+            wallClockDelay((PhoneSwipeDecideMotion.MENU_WAKE_SECONDS * 1000).toLong())
             if (state.menuOpen) state.menuReady = true
         }
     }
@@ -691,7 +697,7 @@ internal class CardDeckModel(
             if (effect is PhoneSwipeHold.Effect.Send) sendVerified(effect.entry)
             rested()
             holdTask = scope.launch {
-                delay((PhoneSwipeDecideMotion.UNDO_HOLD_SECONDS * 1000).toLong())
+                wallClockDelay((PhoneSwipeDecideMotion.UNDO_HOLD_SECONDS * 1000).toLong())
                 val ended = state.hold.timerFired(holding)
                 state.syncHold()
                 holdTask = null
