@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "maximized-card-one-edge",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A maximized card lines up its drawings with its text",
+      "body": "In a maximized card, a drawing, its caption and the text around it now start on one edge, as they do at the usual size, and a picture's caption starts where the picture does. The blue line that marks a new part no longer runs through a drawing or a picture.",
+      "picture": {
+        "dark": "maximized-card-one-edge-dark.webp",
+        "light": "maximized-card-one-edge-light.webp",
+        "alt": "A maximized card whose paragraph, flow drawing and caption start on one edge, with the blue new-part line beside them"
+      },
+      "noDocsSite": "No docs site page describes how a maximized card lays out its body; the Maximizing a card section covers only its size and keys.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

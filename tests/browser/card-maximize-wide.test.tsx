@@ -9,8 +9,12 @@ import { openWindow } from "./window";
 
 // INF-10197's approved plan, question 4 (Widen): a maximized card in a wide
 // window no longer reads in its top left corner. Prose keeps its 66ch measure
-// and a drawing its own width, both centred; tables, code and pictures in the
-// reading flow take more room, up to a limit, centred. The captain's answers
+// and a drawing its own width, in one column centred in the window; tables,
+// code and pictures in the reading flow take more room, up to a limit, centred.
+// The captain's report on a maximized card beside it: a drawing started left
+// of the text and of its own caption, and a change bar ran through it. So text,
+// a drawing and its caption start on one edge, a lone picture's caption starts
+// where the picture does, and no bar crosses what its part draws. The captain's answers
 // on INF-10399's review: one in a folded section or a panel stays in its box,
 // and a preview keeps the Full card's 1,040 px, centred. The captain's rule beside
 // it all: nothing scales the card, so type keeps the size the display setting
@@ -31,7 +35,8 @@ const SMALL_SRC = `data:image/svg+xml,${encodeURIComponent(
 )}`;
 const READING_BODY =
   `<p>I recommend the second plan: it keeps billing and login in one release, so people sign in once and see one set of changes.</p>` +
-  `<figure aria-label="Two plans"><svg viewBox="0 0 ${DRAWING} 120" width="100%"><rect x="0" y="20" width="340" height="80"/></svg></figure>` +
+  `<figure aria-label="Two plans"><svg viewBox="0 0 ${DRAWING} 120" width="100%"><rect x="0" y="20" width="340" height="80"/></svg>` +
+  `<figcaption>The second plan ships billing and login together.</figcaption></figure>` +
   `<table><tr><th>Plan</th><th>Ships</th></tr><tr><td>One</td><td>Tuesday</td></tr></table>` +
   `<pre>pnpm release --plan two</pre>` +
   `<img src="${PICTURE_SRC}" alt="The release calendar" width="${PICTURE}" height="400">` +
@@ -45,9 +50,14 @@ const READING_BODY =
   `<details open><summary>Earlier plans</summary><section><table data-nested><tr><th>Plan</th><th>Ships</th></tr><tr><td>One</td><td>Monday</td></tr></table></section></details>` +
   `<section class="inf-panel"><pre data-sectioned>${"pnpm release --plan one ".repeat(12)}</pre></section>` +
   `<section><table data-in-section><tr><th>Plan</th><th>Ships</th></tr><tr><td>Three</td><td>Friday</td></tr></table></section>`;
-// The first mate's revision after the captain saw the card: a new paragraph and a
-// new table, each drawn with a change bar.
-const REVISED_BODY = `${READING_BODY}<p data-new>Login ships with billing.</p><table data-new><tr><td>Login</td><td>Tuesday</td></tr></table>`;
+// The first mate's revision after the captain saw the card: a new paragraph, a
+// new table, a new drawing and a new picture, each drawn with a change bar.
+const REVISED_BODY =
+  `${READING_BODY}<p data-new>Login ships with billing.</p><table data-new><tr><td>Login</td><td>Tuesday</td></tr></table>` +
+  `<figure data-new-drawing aria-label="The login plan"><svg viewBox="0 0 ${DRAWING} 80" width="100%"><rect x="0" y="10" width="${DRAWING}" height="60"/></svg>` +
+  `<figcaption>Login waits for the billing review.</figcaption></figure>` +
+  `<figure data-new-picture><img src="${PICTURE_SRC}" alt="The login calendar" width="${PICTURE}" height="400">` +
+  `<figcaption>Login moves to the billing Tuesday.</figcaption></figure>`;
 const PREVIEW_BODY = `<style>.page { display: grid; grid-template-columns: 200px 1fr; }</style><div class="page"><nav>Releases</nav><p>Release page</p></div>`;
 
 /** An element's box across the frame: its left edge, its width, and how far its centre is from the frame's. */
@@ -55,7 +65,7 @@ type Across = { left: number; width: number; offCentre: number };
 type Read = {
   boxes: Record<string, Across>;
   marked: string | null;
-  /** Each change bar's right edge less its new part's left edge: at most 0 when the bar sits beside it. */
+  /** Each change bar's right edge less the left edge of what its new part draws: at most 0 when the bar sits beside it. */
   barOverlap: number[];
   size: string;
   zoom: string;
@@ -81,7 +91,10 @@ function readBody(selectors: string[]): Read {
       const part = [...document.querySelectorAll("[data-inf-changed]")].find(
         (changed) => getComputedStyle(changed).getPropertyValue("anchor-name") === anchor,
       ) as Element;
-      return bar.getBoundingClientRect().right - part.getBoundingClientRect().left;
+      const drawn = [part, ...part.querySelectorAll("*")]
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      return bar.getBoundingClientRect().right - Math.min(...drawn.map((box) => box.left));
     }),
     size: getComputedStyle(document.querySelector("p") as Element).fontSize,
     zoom: getComputedStyle(document.documentElement).zoom,
@@ -131,20 +144,23 @@ test("a maximized card in a wide window centres its text and drawing and widens 
   const stage = await read(READING, "p", "svg");
   // On the stage the body still starts at its left edge.
   expect(stage.marked).toBe(null);
-  expect(stage.barOverlap).toHaveLength(2);
+  expect(stage.barOverlap).toHaveLength(4);
   expect(stage.boxes.svg?.left).toBe(stage.boxes.p?.left);
 
   await maximize();
   // The change bars' own style block does not make the revised card a preview.
   await expect.poll(async () => (await read(READING)).marked).toBe("reading");
-  await expect.poll(async () => (await box(READING, "p")).offCentre).toBeLessThanOrEqual(1);
+  await expect.poll(async () => (await box(READING, "svg")).offCentre).toBeLessThanOrEqual(1);
   const wide = await read(
     READING,
     "p",
     "svg",
+    "figure > figcaption",
     "table",
     "pre",
     "img",
+    "[data-new-picture] img",
+    "[data-new-picture] figcaption",
     "[data-in-row]",
     "table[data-fixed]",
     "table[data-fixed] td",
@@ -169,15 +185,22 @@ test("a maximized card in a wide window centres its text and drawing and widens 
   expect(text?.width).toBe(stage.boxes.p?.width);
   expect(drawing?.width).toBe(DRAWING);
   expect(drawing?.offCentre).toBeLessThanOrEqual(1);
+  expect(text?.left).toBe(drawing?.left);
+  expect(wide.boxes["figure > figcaption"]?.left).toBe(drawing?.left);
   expect(table?.width).toBeGreaterThanOrEqual(CARD_SIZES.full);
   expect(table?.offCentre).toBeLessThanOrEqual(1);
   expect(code?.offCentre).toBeLessThanOrEqual(1);
   expect(picture?.width).toBe(PICTURE);
   expect(picture?.offCentre).toBeLessThanOrEqual(1);
-  // A picture in a row stays in the row, inside the text's column.
+  expect(wide.boxes["[data-new-picture] figcaption"]?.left).toBe(
+    wide.boxes["[data-new-picture] img"]?.left,
+  );
+  // A picture in a row stays in the row, inside the column, which the drawing spans.
   const inRow = wide.boxes["[data-in-row]"] as Across;
-  expect(inRow.left).toBeGreaterThanOrEqual((text?.left ?? 0) - 1);
-  expect(inRow.left + inRow.width).toBeLessThanOrEqual((text?.left ?? 0) + (text?.width ?? 0) + 1);
+  expect(inRow.left).toBeGreaterThanOrEqual((drawing?.left ?? 0) - 1);
+  expect(inRow.left + inRow.width).toBeLessThanOrEqual(
+    (drawing?.left ?? 0) + (drawing?.width ?? 0) + 1,
+  );
   // A Before and After table keeps its columns even across the whole room, and
   // its pictures stand as tall as a picture on its own.
   const fixed = wide.boxes["table[data-fixed]"] as Across;
@@ -208,8 +231,9 @@ test("a maximized card in a wide window centres its text and drawing and widens 
   const inSection = wide.boxes["table[data-in-section]"] as Across;
   expect(inSection.width).toBeGreaterThanOrEqual(CARD_SIZES.full);
   expect(inSection.offCentre).toBeLessThanOrEqual(1);
-  // Each change bar sits beside its new part, the table that breaks out of the column too.
-  expect(wide.barOverlap).toHaveLength(2);
+  // Each change bar sits beside what its new part draws: the table that breaks
+  // out of the column, the drawing and the picture too.
+  expect(wide.barOverlap).toHaveLength(4);
   for (const overlap of wide.barOverlap) expect(overlap).toBeLessThanOrEqual(0);
   expect(wide.size).toBe(stage.size);
   expect(wide.zoom).toBe(stage.zoom);
