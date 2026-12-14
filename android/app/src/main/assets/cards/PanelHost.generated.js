@@ -230057,6 +230057,9 @@ ${FRAME_TAG_SCRIPT}
   visualStyle.textContent = "[data-inf-visual-caret]{position:absolute;width:2px;border-radius:1px;background:var(--accent);pointer-events:none;z-index:2147483647}[data-inf-cursor]{position:absolute;background:var(--accent);color:var(--bg-0);border-radius:2px;pointer-events:none;white-space:pre;text-align:center;overflow:hidden;z-index:2147483647}";
   document.head.appendChild(visualStyle);
 `;
+  const READING_FLOW = ":is(body, body > :is(section, article):not([class], [style]))";
+  const READING_FLOW_DRAWING = `:is(${READING_FLOW}, ${READING_FLOW} > figure:not(.inf-pictures)) > svg[width="100%"]`;
+  const READING_DRAWING_WIDTH = "--inf-drawing-width";
   function transferReadValue(previous, next) {
     const reuse = [];
     const compact = (before, after, key) => {
@@ -230206,6 +230209,20 @@ ${FRAME_HOLD_SCRIPT}
       var cap = box.width + "px";
       if (figure.style.maxWidth !== cap) figure.style.maxWidth = cap;
       capped.add(figure);
+    }
+    var widest = 0;
+    var drawings = document.querySelectorAll(${JSON.stringify(READING_FLOW_DRAWING)});
+    for (var j = 0; j < drawings.length; j++) {
+      var drawn = drawings[j].style.maxWidth;
+      if (drawn.slice(-2) === "px" && parseFloat(drawn) > widest) widest = parseFloat(drawn);
+    }
+    // Written only on a change: any write to the root's style wakes the size
+    // watch, whose resize measures again.
+    var root = document.documentElement.style;
+    var width = widest > 0 ? widest + "px" : "";
+    if (root.getPropertyValue("${READING_DRAWING_WIDTH}") !== width) {
+      if (width) root.setProperty("${READING_DRAWING_WIDTH}", width);
+      else root.removeProperty("${READING_DRAWING_WIDTH}");
     }
   }
   // Resolves at a frame on which no font face is still loading: a face
@@ -230879,7 +230896,7 @@ ${FRAME_KEYBOARD_SCRIPT}
   window.addEventListener("keydown", framePressed, true);
   post({ type: "ready", reuseReads: true });
 })();`;
-  const FRAME_BRIDGE_SHA256 = "sha256-ppc/nDl7iefRTBetII/JX/CsJk46oXev4tSRttxAQEM=";
+  const FRAME_BRIDGE_SHA256 = "sha256-9imkMWbk6RnaeEfKWA5Ip14sKBMyeg17mqPUuWbexjg=";
   const APP_FRAME_SCHEME = "app-frame";
   const FILE_VIEW_KEYS = [
     "Escape",

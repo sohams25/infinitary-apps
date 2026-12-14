@@ -227704,6 +227704,9 @@ ${FRAME_TAG_SCRIPT}
   visualStyle.textContent = "[data-inf-visual-caret]{position:absolute;width:2px;border-radius:1px;background:var(--accent);pointer-events:none;z-index:2147483647}[data-inf-cursor]{position:absolute;background:var(--accent);color:var(--bg-0);border-radius:2px;pointer-events:none;white-space:pre;text-align:center;overflow:hidden;z-index:2147483647}";
   document.head.appendChild(visualStyle);
 `;
+  const READING_FLOW = ":is(body, body > :is(section, article):not([class], [style]))";
+  const READING_FLOW_DRAWING = `:is(${READING_FLOW}, ${READING_FLOW} > figure:not(.inf-pictures)) > svg[width="100%"]`;
+  const READING_DRAWING_WIDTH = "--inf-drawing-width";
   function transferReadValue(previous, next2) {
     const reuse = [];
     const compact = (before, after, key) => {
@@ -227853,6 +227856,20 @@ ${FRAME_HOLD_SCRIPT}
       var cap = box.width + "px";
       if (figure.style.maxWidth !== cap) figure.style.maxWidth = cap;
       capped.add(figure);
+    }
+    var widest = 0;
+    var drawings = document.querySelectorAll(${JSON.stringify(READING_FLOW_DRAWING)});
+    for (var j = 0; j < drawings.length; j++) {
+      var drawn = drawings[j].style.maxWidth;
+      if (drawn.slice(-2) === "px" && parseFloat(drawn) > widest) widest = parseFloat(drawn);
+    }
+    // Written only on a change: any write to the root's style wakes the size
+    // watch, whose resize measures again.
+    var root = document.documentElement.style;
+    var width = widest > 0 ? widest + "px" : "";
+    if (root.getPropertyValue("${READING_DRAWING_WIDTH}") !== width) {
+      if (width) root.setProperty("${READING_DRAWING_WIDTH}", width);
+      else root.removeProperty("${READING_DRAWING_WIDTH}");
     }
   }
   // Resolves at a frame on which no font face is still loading: a face
@@ -228526,7 +228543,7 @@ ${FRAME_KEYBOARD_SCRIPT}
   window.addEventListener("keydown", framePressed, true);
   post({ type: "ready", reuseReads: true });
 })();`;
-  const FRAME_BRIDGE_SHA256 = "sha256-ppc/nDl7iefRTBetII/JX/CsJk46oXev4tSRttxAQEM=";
+  const FRAME_BRIDGE_SHA256 = "sha256-9imkMWbk6RnaeEfKWA5Ip14sKBMyeg17mqPUuWbexjg=";
   const APP_FRAME_SCHEME = "app-frame";
   const CARD_PICTURE_HOST = "images";
   const CARD_MEDIA_HOST = "media";
@@ -235309,20 +235326,21 @@ a:hover {
   const MAXIMIZED_WIDEST_PX = 2400;
   const MAXIMIZED_PICTURE_HEIGHT_PX = 720;
   const READING = 'html[data-inf-maximized="reading"] body';
-  const FLOW = `html[data-inf-maximized="reading"] :is(body, body > :is(section, article):not([class], [style]))`;
+  const FLOW = `html[data-inf-maximized="reading"] ${READING_FLOW}`;
   const BREAKOUT = "position: relative; inset-inline-start: 50%; translate: var(--inf-breakout-back) 0;";
   const CARD_MAXIMIZED_STYLE = `
   html[data-inf-maximized] body {
     position: relative; max-width: ${CARD_SIZES.full}px; margin-inline: auto;
   }
   ${READING} {
-    max-width: calc(66ch + 2 * var(--space-1));
+    --inf-column: max(66ch, var(${READING_DRAWING_WIDTH}, 0px));
+    max-width: calc(var(--inf-column) + 2 * var(--space-1));
     --inf-breakout: min(${MAXIMIZED_WIDEST_PX}px, 100vw - 2 * var(--space-3));
     --inf-breakout-back: -50%;
   }
   ${READING}:dir(rtl) { --inf-breakout-back: 50%; }
   ${READING}:has([data-inf-bars]) {
-    max-width: calc(66ch + 2 * var(--space-1) + ${CHANGE_GUTTER_PX}px);
+    max-width: calc(var(--inf-column) + 2 * var(--space-1) + ${CHANGE_GUTTER_PX}px);
     translate: -${CHANGE_GUTTER_PX / 2}px 0;
   }
   ${READING}:has([data-inf-bars]):dir(rtl) { translate: ${CHANGE_GUTTER_PX / 2}px 0; }
@@ -235338,12 +235356,13 @@ a:hover {
   ${READING} :is(.inf-pictures > img:first-of-type, td img, th img) {
     max-height: ${MAXIMIZED_PICTURE_HEIGHT_PX}px;
   }
-  :is(${FLOW}, ${FLOW} > figure:not(.inf-pictures)) > img {
+  ${FLOW} > img {
     max-width: var(--inf-breakout); max-height: ${MAXIMIZED_PICTURE_HEIGHT_PX}px; ${BREAKOUT}
   }
-  :is(${FLOW}, ${FLOW} > figure:not(.inf-pictures)) > svg[width="100%"] {
-    width: calc(100vw - 2 * var(--space-3)); ${BREAKOUT}
+  ${FLOW} > figure:not(.inf-pictures):has(> img) {
+    width: max-content; min-width: 100%; max-width: var(--inf-breakout); ${BREAKOUT}
   }
+  ${FLOW} > figure:not(.inf-pictures) > img { max-height: ${MAXIMIZED_PICTURE_HEIGHT_PX}px; }
   ${READING} [data-inf-bar] {
     inset-inline-start: min(calc(var(--space-1) - 2px), calc(anchor(start) - ${CHANGE_GUTTER_PX + 2}px));
   }

@@ -23,6 +23,7 @@ import { FRAME_PICTURE_SCRIPT } from "./framePictureScript";
 import { FRAME_PRESS_SCRIPT } from "./framePressScript";
 import { FRAME_SOUND_SCRIPT } from "./frameSoundScript";
 import { FRAME_VISUAL_SCRIPT } from "./frameVisualScript";
+import { READING_DRAWING_WIDTH, READING_FLOW_DRAWING } from "./readingFlow";
 import { READ_VALUE_DECODER } from "./readTransfer";
 
 /**
@@ -305,6 +306,20 @@ ${FRAME_HOLD_SCRIPT}
       var cap = box.width + "px";
       if (figure.style.maxWidth !== cap) figure.style.maxWidth = cap;
       capped.add(figure);
+    }
+    var widest = 0;
+    var drawings = document.querySelectorAll(${JSON.stringify(READING_FLOW_DRAWING)});
+    for (var j = 0; j < drawings.length; j++) {
+      var drawn = drawings[j].style.maxWidth;
+      if (drawn.slice(-2) === "px" && parseFloat(drawn) > widest) widest = parseFloat(drawn);
+    }
+    // Written only on a change: any write to the root's style wakes the size
+    // watch, whose resize measures again.
+    var root = document.documentElement.style;
+    var width = widest > 0 ? widest + "px" : "";
+    if (root.getPropertyValue("${READING_DRAWING_WIDTH}") !== width) {
+      if (width) root.setProperty("${READING_DRAWING_WIDTH}", width);
+      else root.removeProperty("${READING_DRAWING_WIDTH}");
     }
   }
   // Resolves at a frame on which no font face is still loading: a face
@@ -985,4 +1000,4 @@ ${FRAME_KEYBOARD_SCRIPT}
  * to the script moves it: re-pin it in the same change, or
  * frameBridgeHash.test.ts fails and every frame's CSP blocks the script.
  */
-export const FRAME_BRIDGE_SHA256 = "sha256-ppc/nDl7iefRTBetII/JX/CsJk46oXev4tSRttxAQEM=";
+export const FRAME_BRIDGE_SHA256 = "sha256-9imkMWbk6RnaeEfKWA5Ip14sKBMyeg17mqPUuWbexjg=";
