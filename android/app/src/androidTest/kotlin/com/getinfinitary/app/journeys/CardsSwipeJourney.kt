@@ -9,7 +9,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -341,9 +340,10 @@ class CardsSwipeJourney : JoinedJourney() {
     private fun showCard(title: String) {
         if (shows(heading(title))) return
         compose.onNodeWithTag("card-count").performClick()
+        // A menu item merges its label into its own node, so the text is matched on the node itself, not on a descendant.
         val item = SemanticsMatcher("a menu item named $title") { node ->
             node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("card-menu-") == true
-        } and hasAnyDescendant(hasText(title))
+        } and hasText(title)
         waitFor("$title in the count's menu") { compose.onAllNodes(item).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(item).performClick()
         waitFor("$title to show") { shows(heading(title)) }
